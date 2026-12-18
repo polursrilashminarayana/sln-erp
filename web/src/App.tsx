@@ -24,12 +24,15 @@ import Suppliers from './screens/Suppliers';
 import Money from './screens/Money';
 import Books from './screens/Books';
 import GstScreen from './screens/GstScreen';
+import Attendance from './screens/Attendance';
+import Payroll from './screens/Payroll';
 
-type Page = 'dashboard' | 'pos' | 'sales' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'pos' | 'sales' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
   { page: 'pos', label: 'billing', ownerOnly: false },
   { page: 'sales', label: 'sales', ownerOnly: false },
+  { page: 'attendance', label: 'attendance', ownerOnly: false },
   { page: 'products', label: 'products', ownerOnly: false },
   { page: 'stock', label: 'stockTitle', ownerOnly: true },
   { page: 'purchases', label: 'purchases', ownerOnly: true },
@@ -38,6 +41,7 @@ const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'money', label: 'moneyTitle', ownerOnly: true },
   { page: 'books', label: 'books', ownerOnly: true },
   { page: 'gst', label: 'gstReturns', ownerOnly: true },
+  { page: 'payroll', label: 'payroll', ownerOnly: true },
   { page: 'tags', label: 'priceTags', ownerOnly: false },
   { page: 'masters', label: 'masters', ownerOnly: true },
   { page: 'import', label: 'importItems', ownerOnly: true },
@@ -119,6 +123,8 @@ export default function App() {
         {current === 'money' && <Money />}
         {current === 'books' && <Books />}
         {current === 'gst' && <GstScreen />}
+        {current === 'attendance' && <Attendance />}
+        {current === 'payroll' && <Payroll />}
         {current === 'products' && <Products />}
         {current === 'tags' && <Tags />}
         {current === 'masters' && <MastersScreen />}

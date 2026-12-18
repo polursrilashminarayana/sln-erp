@@ -20,7 +20,7 @@ export default function Money() {
   const [recent, setRecent] = useState<V[]>([]);
   const [exp, setExp] = useState({ head: '', amount: '', from: 'cash', date: today(), note: '' });
   const [newHead, setNewHead] = useState('');
-  const [rec, setRec] = useState<{ who: Due; kind: 'customer' | 'staff_in' | 'staff_out'; amount: string; via: string } | null>(null);
+  const [rec, setRec] = useState<{ who: Due; kind: 'customer' | 'staff_in' | 'staff_out'; amount: string; via: string; adv?: 'advCash' | 'advOther' } | null>(null);
   const [msg, setMsg] = useState('');
 
   async function load() {
@@ -68,7 +68,7 @@ export default function Money() {
       lines: [{ ledger_id: money, amount: amt }, { ledger_id: sys('customer_dues'), amount: -amt }] };
     else if (rec.kind === 'staff_in') p = { vtype: 'RECEIPT', staff_id: rec.who.staff_id, narration: `${t('staffRepaid')} ${rec.who.name}`,
       lines: [{ ledger_id: money, amount: amt }, { ledger_id: sys('staff_advances'), amount: -amt }] };
-    else p = { vtype: 'PAYMENT', staff_id: rec.who.staff_id, narration: `${t('advanceTo')} ${rec.who.name}`,
+    else p = { vtype: 'PAYMENT', staff_id: rec.who.staff_id, narration: `${t(rec.adv ?? 'advCash')} · ${rec.who.name}`,
       lines: [{ ledger_id: sys('staff_advances'), amount: amt }, { ledger_id: money, amount: -amt }] };
     if (await saveVoucher(p)) setRec(null);
   }
@@ -156,11 +156,13 @@ export default function Money() {
 }
 
 function ReceiveForm({ rec, setRec, onSave }: {
-  rec: { amount: string; via: string }; setRec: (r: never) => void; onSave: () => void;
+  rec: { amount: string; via: string; kind?: string; adv?: string }; setRec: (r: never) => void; onSave: () => void;
 }) {
   const { t } = useSession();
   return (
     <span className="row">
+      {rec.kind === 'staff_out' && <select value={rec.adv ?? 'advCash'} onChange={(e) => setRec({ ...rec, adv: e.target.value } as never)} style={{ width: 'auto' }}>
+        <option value="advCash">{t('advCash')}</option><option value="advOther">{t('advOther')}</option></select>}
       <input className="price" inputMode="decimal" value={rec.amount} onChange={(e) => setRec({ ...rec, amount: e.target.value } as never)} />
       <select value={rec.via} onChange={(e) => setRec({ ...rec, via: e.target.value } as never)} style={{ width: 'auto' }}>
         <option value="cash">{t('pay_cash')}</option><option value="bank">{t('bankAccount')}</option></select>

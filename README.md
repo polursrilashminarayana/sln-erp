@@ -63,6 +63,13 @@ npm run dev
 - Tally XML export (ledger masters + vouchers, one sales voucher per day), bank statement CSV import and matching.
 - Every list now loads past the database's 1,000-row page limit.
 
+## Phase 6 · Attendance and salary (built 18 Dec 2026)
+- **Attendance** (all users): mark Present / Half day / Absent / Leave / Week off for each staff member, with a Late tick. Cashiers mark today only; the owner can change past days. Days not marked count as present. Month grid for the salary month.
+- **Staff & salary** (owner only): monthly salary, joining and leaving dates, paid leaves per month, cut per late (after the free lates), weekly off, and what each person owes the shop.
+- **Salary** (owner only): salary month is the 16th to the 15th. Salary for days = monthly salary × days paid ÷ days in the month, from the joining date. Leaves over the allowance and absences are unpaid; half day is half. Add a bonus, take back advances and staff credit, pay from cash or bank.
+- Paying posts one payment voucher per person to the books (Salary Dr, Staff advances Cr, Cash/Bank Cr), locks that month's attendance, and gives a WhatsApp payslip. Cancelling a salary run reverses all of it.
+- Advances are recorded as cash or other advances under Expenses & money in; dress taken by staff is the "staff credit" payment on bills.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.
