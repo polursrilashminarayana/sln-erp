@@ -1,0 +1,488 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { supabase } from '../lib/supabase';
+import { useSession } from '../lib/session';
+import type { CatalogueRow, Rule } from '../lib/catalogue';
+import { rs, toPaise } from '../lib/gst';
+import { balanceDue, calcBill, changeDue, upiLink, type CartLine, type PayMode, type Payment } from '../lib/billing';
+import {
+  cacheGet, cacheSet, localBills, mergeSeries, peekBillNo, retryBill, saveLocalBill, syncOutbox, takeBillNo,
+  type LocalBill, type SalePayload,
+} from '../lib/offline';
+import { billText, Receipt, whatsappUrl, type PaperSize, type ShopInfo } from '../components/Receipt';
+
+interface Staff { id: string; name: string; is_active: boolean; sort_order: number }
+interface Counter { id: string; code: string; name: string; is_active: boolean }
+interface PosData {
+  catalogue: CatalogueRow[]; rules: Rule[]; staff: Staff[]; counters: Counter[];
+  settings: Record<string, unknown>; shop: ShopInfo; loaded_at: string;
+}
+interface Held { id: string; at: string; cart: CartLine[]; mobile: string; name: string; staffId: string; billDisc: number }
+
+const uuid = () => crypto.randomUUID();
+const PAY_MODES: PayMode[] = ['cash', 'upi', 'card', 'credit', 'staff_credit', 'credit_note'];
+
+async function loadOnline(): Promise<PosData> {
+  const [cat, rules, staff, counters, settings, company] = await Promise.all([
+    supabase.from('catalogue').select('*').eq('is_active', true).limit(20000),
+    supabase.from('tax_rule').select('*'),
+    supabase.from('staff').select('*').eq('is_active', true).order('sort_order').order('name'),
+    supabase.from('counter').select('*').eq('is_active', true).order('code'),
+    supabase.from('setting').select('key,value'),
+    supabase.from('company').select('*').eq('id', 1).single(),
+  ]);
+  const err = cat.error || rules.error || staff.error || counters.error || company.error;
+  if (err) throw new Error(err.message);
+  return {
+    catalogue: cat.data as CatalogueRow[],
+    rules: ((rules.data ?? []) as Rule[]).map((r) => ({ ...r, rate_low: Number(r.rate_low), rate_high: r.rate_high == null ? null : Number(r.rate_high) })),
+    staff: staff.data as Staff[], counters: counters.data as Counter[],
+    settings: Object.fromEntries((settings.data ?? []).map((s) => [s.key, s.value])),
+    shop: { ...(company.data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png` },
+    loaded_at: new Date().toISOString(),
+  };
+}
+
+export default function Pos() {
+  const { t, me, isOwner, session } = useSession();
+  const [data, setData] = useState<PosData | null>(null);
+  const [loadErr, setLoadErr] = useState('');
+  const [online, setOnline] = useState(navigator.onLine);
+  const [counterId, setCounterId] = useState(() => { try { return localStorage.getItem('sln.counter') ?? ''; } catch { return ''; } });
+  const [nextNo, setNextNo] = useState<string | null>(null);
+
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [scan, setScan] = useState('');
+  const [returnMode, setReturnMode] = useState(false);
+  const [returnBill, setReturnBill] = useState('');
+  const [staffId, setStaffId] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [custName, setCustName] = useState('');
+  const [billDiscText, setBillDiscText] = useState('');
+  const [billDiscPct, setBillDiscPct] = useState(false);
+  const [pays, setPays] = useState<Payment[]>([]);
+  const [tendered, setTendered] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<LocalBill | null>(null);
+  const [pending, setPending] = useState<LocalBill[]>([]);
+  const [held, setHeld] = useState<Held[]>(() => { try { return JSON.parse(localStorage.getItem('sln.held') ?? '[]'); } catch { return []; } });
+  const [qr, setQr] = useState('');
+  const [camera, setCamera] = useState(false);
+  const scanRef = useRef<HTMLInputElement>(null);
+
+  // ---------- load: online first, else the copy on this device ----------
+  const refresh = useCallback(async () => {
+    try {
+      const d = await loadOnline();
+      await cacheSet('posData', d);
+      setData(d); setLoadErr('');
+    } catch (e) {
+      const c = await cacheGet<PosData>('posData');
+      if (c) setData(c); else setLoadErr((e as Error).message);
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const refreshPending = useCallback(async () => setPending((await localBills()).filter((b) => b.status !== 'synced')), []);
+
+  const sync = useCallback(async () => {
+    const r = await syncOutbox((p) => supabase.rpc('create_sale', { p }) as unknown as Promise<{ data: unknown; error: { message: string } | null }>,
+      (b) => setDone((cur) => (cur && cur.client_uuid === b.client_uuid ? b : cur)));
+    await refreshPending();
+    if (counterId) setNextNo(await peekBillNo(counterId));
+    return r;
+  }, [refreshPending, counterId]);
+
+  useEffect(() => {
+    const on = () => { setOnline(true); void sync(); void refresh(); };
+    const off = () => setOnline(false);
+    addEventListener('online', on); addEventListener('offline', off);
+    const timer = setInterval(() => { if (navigator.onLine) void sync(); }, 30000);
+    void sync();
+    return () => { removeEventListener('online', on); removeEventListener('offline', off); clearInterval(timer); };
+  }, [sync, refresh]);
+
+  // counter: device choice, else the user's counter, else the first
+  useEffect(() => {
+    if (!data) return;
+    if (!counterId || !data.counters.some((c) => c.id === counterId)) {
+      const c = data.counters.find((x) => x.id === me?.counter_id) ?? data.counters[0];
+      if (c) setCounterId(c.id);
+    }
+  }, [data, counterId, me]);
+  useEffect(() => {
+    if (!counterId) return;
+    try { localStorage.setItem('sln.counter', counterId); } catch { /* ignore */ }
+    (async () => {
+      const { data: ns } = await supabase.from('number_series').select('prefix,next_no,pad,financial_year!inner(is_current)')
+        .eq('counter_id', counterId).eq('doc_type', 'SALE').eq('financial_year.is_current', true).maybeSingle();
+      if (ns) await mergeSeries(counterId, { prefix: ns.prefix, next: ns.next_no, pad: ns.pad });
+      setNextNo(await peekBillNo(counterId));
+    })();
+  }, [counterId]);
+
+  const rules = useMemo(() => new Map((data?.rules ?? []).map((r) => [r.id, r])), [data]);
+  const bySku = useMemo(() => {
+    const m = new Map<string, CatalogueRow>();
+    for (const r of data?.catalogue ?? []) { m.set(r.sku.toUpperCase(), r); m.set(r.barcode.toUpperCase(), r); }
+    return m;
+  }, [data]);
+  const suggestions = useMemo(() => {
+    const s = scan.trim().toLowerCase();
+    if (s.length < 2 || !data) return [];
+    return data.catalogue.filter((r) => r.sku.toLowerCase().startsWith(s) || r.product_name.toLowerCase().includes(s) || (r.brand ?? '').toLowerCase().includes(s)).slice(0, 8);
+  }, [scan, data]);
+
+  const billDisc = useMemo(() => {
+    const gross = cart.filter((l) => l.qty > 0).reduce((a, l) => a + l.unit_price * l.qty, 0);
+    if (!billDiscText.trim()) return 0;
+    if (billDiscPct) { const p = parseFloat(billDiscText); return Number.isNaN(p) ? 0 : Math.round((gross * p) / 100 / 100) * 100; }
+    const v = toPaise(billDiscText); return Number.isNaN(v) ? 0 : v;
+  }, [billDiscText, billDiscPct, cart]);
+  const calc = useMemo(() => calcBill(cart, billDisc), [cart, billDisc]);
+  const maxPct = Number(data?.settings.cashier_max_discount_pct ?? 10);
+  const overLimit = !isOwner && calc.extra_discount_pct > maxPct + 0.001;
+  const due = calc.net > 0 ? balanceDue(calc.net, pays) : 0;
+  const cashPart = pays.filter((p) => p.mode === 'cash').reduce((a, p) => a + p.amount, 0);
+  const tenderedP = toPaise(tendered);
+  const change = !Number.isNaN(tenderedP) ? changeDue(cashPart, tenderedP) : 0;
+  const upiAmount = pays.filter((p) => p.mode === 'upi').reduce((a, p) => a + p.amount, 0);
+  const upiId = String(data?.settings.upi_id ?? '').trim();
+
+  useEffect(() => {
+    if (!upiAmount || !upiId) { setQr(''); return; }
+    QRCode.toDataURL(upiLink(upiId, String(data?.settings.upi_name ?? data?.shop.name ?? ''), upiAmount, nextNo ?? 'SLN bill'), { margin: 1, width: 220 })
+      .then(setQr).catch(() => setQr(''));
+  }, [upiAmount, upiId, data, nextNo]);
+
+  // ---------- cart ----------
+  function addItem(r: CatalogueRow) {
+    const qty = returnMode ? -1 : 1;
+    setCart((c) => {
+      const i = c.findIndex((l) => l.variant_id === r.variant_id && Math.sign(l.qty) === Math.sign(qty) && l.unit_price === r.price_paise && !l.return_of_bill);
+      if (i >= 0 && !returnBill) return c.map((l, j) => (j === i ? { ...l, qty: l.qty + qty } : l));
+      return [...c, {
+        key: uuid(), variant_id: r.variant_id, sku: r.sku, name: [r.brand, r.product_name].filter(Boolean).join(' '),
+        size: r.size, colour: r.colour, hsn: r.hsn_code, mrp: r.mrp_paise, list_price: r.price_paise, unit_price: r.price_paise,
+        qty, rule: r.tax_rule_id ? rules.get(r.tax_rule_id) ?? null : null, return_of_bill: returnMode && returnBill ? returnBill.trim() : undefined,
+      }];
+    });
+    setScan(''); setPays([]); setMsg('');
+    if (returnMode) { setReturnMode(false); setReturnBill(''); }
+    scanRef.current?.focus();
+  }
+  function onScanEnter() {
+    const code = scan.trim().toUpperCase();
+    if (!code) return;
+    const hit = bySku.get(code);
+    if (hit) addItem(hit);
+    else if (suggestions.length === 1) addItem(suggestions[0]);
+    else setMsg(suggestions.length ? '' : `${t('notFound')}: ${scan}`);
+  }
+  const setQty = (key: string, q: number) => { setCart((c) => c.map((l) => (l.key === key ? { ...l, qty: q } : l)).filter((l) => l.qty !== 0)); setPays([]); };
+  const setPrice = (key: string, v: string) => {
+    const p = toPaise(v); if (Number.isNaN(p)) return;
+    setCart((c) => c.map((l) => (l.key === key ? { ...l, unit_price: Math.min(p, l.mrp) } : l))); setPays([]);
+  };
+
+  // ---------- payments ----------
+  function payAll(mode: PayMode) { if (calc.net > 0) setPays([{ mode, amount: calc.net }]); setTendered(''); }
+  function setPay(i: number, patch: Partial<Payment>) { setPays((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p))); }
+  function addPay(mode: PayMode) { setPays((ps) => [...ps, { mode, amount: Math.max(0, due) }]); }
+
+  function reset() {
+    setCart([]); setPays([]); setTendered(''); setBillDiscText(''); setMobile(''); setCustName(''); setStaffId('');
+    setReturnMode(false); setReturnBill(''); setMsg(''); setDone(null); setScan('');
+    setTimeout(() => scanRef.current?.focus(), 50);
+  }
+
+  // customer name from mobile (online only)
+  useEffect(() => {
+    const m = mobile.replace(/\D/g, '');
+    if (m.length !== 10 || !navigator.onLine) return;
+    supabase.from('customer').select('name').eq('mobile', m).maybeSingle().then(({ data: c }) => { if (c?.name && !custName) setCustName(c.name); });
+  }, [mobile]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function check(): string | null {
+    if (!data || !counterId) return t('chooseCounter');
+    if (cart.length === 0) return t('emptyBill');
+    if (!staffId) return t('chooseStaff');
+    const m = mobile.replace(/\D/g, '');
+    if (m && !/^[6-9][0-9]{9}$/.test(m)) return t('badMobile');
+    if (overLimit) return `${t('overLimit')} (${maxPct}%)`;
+    if (calc.net > 0) {
+      if (pays.length === 0) return t('choosePayment');
+      if (due !== 0) return `${t('paymentsMismatch')} ${rs(Math.abs(due))}`;
+      if (pays.some((p) => p.amount <= 0)) return t('paymentsMismatch');
+      if (pays.some((p) => p.mode === 'credit') && !m) return t('creditNeedsMobile');
+      if (pays.some((p) => p.mode === 'staff_credit' && !p.staff_id)) return t('chooseStaffCredit');
+      if (pays.some((p) => p.mode === 'credit_note' && !p.ref?.trim())) return t('enterCnNo');
+    }
+    return null;
+  }
+
+  async function complete() {
+    const problem = check();
+    if (problem) { setMsg(problem); return; }
+    setBusy(true);
+    const billNo = await takeBillNo(counterId);
+    if (!billNo) { setMsg(t('needOnlineOnce')); setBusy(false); return; }
+    const m = mobile.replace(/\D/g, '');
+    const payload: SalePayload = {
+      client_uuid: uuid(), counter_id: counterId, bill_no: billNo, billed_at: new Date().toISOString(), staff_id: staffId,
+      customer: m ? { mobile: m, name: custName.trim() } : null,
+      lines: cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, return_of_bill: l.return_of_bill })),
+      bill_discount_paise: calc.bill_discount,
+      payments: calc.net > 0 ? pays.map((p) => ({ mode: p.mode, amount: p.amount, ref: p.ref?.trim() || undefined, staff_id: p.staff_id })) : [],
+    };
+    const bill: LocalBill = {
+      client_uuid: payload.client_uuid, bill_no: billNo, local_bill_no: billNo, status: 'pending', payload, calc,
+      staff_name: data!.staff.find((s) => s.id === staffId)?.name ?? '',
+      counter_name: data!.counters.find((c) => c.id === counterId)?.name ?? '',
+      cashier_name: me?.full_name || session?.user.email || '', created_at: payload.billed_at,
+    };
+    await saveLocalBill(bill);
+    setDone(bill);
+    if (navigator.onLine) {
+      const r = await sync();
+      const saved = (await localBills()).find((b) => b.client_uuid === bill.client_uuid);
+      if (saved) setDone(saved);
+      if (saved?.status === 'error') setMsg(`${t('notSaved')}: ${saved.error}`);
+      else if (r.offline) setMsg(t('savedOffline'));
+    } else setMsg(t('savedOffline'));
+    setNextNo(await peekBillNo(counterId));
+    setBusy(false);
+  }
+
+  // ---------- hold / recall ----------
+  function hold() {
+    if (!cart.length) return;
+    const h: Held[] = [...held, { id: uuid(), at: new Date().toISOString(), cart, mobile, name: custName, staffId, billDisc: billDisc }];
+    setHeld(h); try { localStorage.setItem('sln.held', JSON.stringify(h)); } catch { /* ignore */ }
+    reset();
+  }
+  function recall(h: Held) {
+    setCart(h.cart); setMobile(h.mobile); setCustName(h.name); setStaffId(h.staffId);
+    setBillDiscText(h.billDisc ? String(h.billDisc / 100) : ''); setBillDiscPct(false);
+    const rest = held.filter((x) => x.id !== h.id);
+    setHeld(rest); try { localStorage.setItem('sln.held', JSON.stringify(rest)); } catch { /* ignore */ }
+  }
+
+  // keyboard: F2 scan box, F9 complete
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'F2') { e.preventDefault(); scanRef.current?.focus(); }
+      if (e.key === 'F9') { e.preventDefault(); if (!done) void complete(); }
+    };
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+  });
+
+  if (loadErr && !data) return <div className="card"><p className="bad-text">{t('error')}: {loadErr}</p><p>{t('needOnlineOnce')}</p></div>;
+  if (!data) return <p className="muted">{t('loading')}</p>;
+  const paper = (String((data.settings.printer as { mode?: string } | undefined)?.mode ?? 'a4') as PaperSize);
+
+  // ---------- finished bill ----------
+  if (done) {
+    const wa = whatsappUrl(done.payload.customer?.mobile, billText(done, data.shop));
+    return (
+      <section>
+        <div className="no-print">
+          <div className="row between wrap">
+            <h1>✔ {t('billDone')} {done.bill_no}</h1>
+            <span className={`sync ${done.status}`}>{done.status === 'synced' ? t('synced') : done.status === 'error' ? t('notSaved') : t('savedOffline')}</span>
+          </div>
+          {done.status === 'synced' && done.bill_no !== done.local_bill_no && <p className="warn-text small">{t('renumbered')} {done.local_bill_no} → {done.bill_no}</p>}
+          {msg && <p className="msg">{msg}</p>}
+          <div className="row wrap big-actions">
+            <button className="btn primary" onClick={() => window.print()}>🖨 {t('print')}</button>
+            <a className="btn" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>
+            <button className="btn primary" onClick={reset} autoFocus>+ {t('newBill')}</button>
+          </div>
+        </div>
+        <div className="print-area receipt-preview"><Receipt bill={done} shop={data.shop} paper={paper} customerName={custName} /></div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="pos">
+      <div className="pos-top row wrap">
+        <select value={counterId} onChange={(e) => setCounterId(e.target.value)} aria-label={t('counter')}>
+          {data.counters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <span className="muted small">{t('nextBill')}: <b className="mono">{nextNo ?? '—'}</b></span>
+        <span className={online ? 'dot on' : 'dot off'}>{online ? t('online') : t('offlineShort')}</span>
+        {pending.length > 0 && <span className="pending-pill" title={pending.map((p) => `${p.bill_no}: ${p.error ?? t('waiting')}`).join('\n')}>
+          {pending.length} {t('waitingToSend')}
+          {pending.some((p) => p.status === 'error') && <button className="link" onClick={async () => { for (const p of pending) await retryBill(p); void sync(); }}> · {t('retry')}</button>}
+        </span>}
+        <div className="grow" />
+        {held.length > 0 && <select value="" onChange={(e) => { const h = held.find((x) => x.id === e.target.value); if (h) recall(h); }}>
+          <option value="">{t('held')} ({held.length})</option>
+          {held.map((h) => <option key={h.id} value={h.id}>{new Date(h.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · {h.cart.length} · {h.mobile || ''}</option>)}
+        </select>}
+      </div>
+
+      <div className="pos-grid">
+        <div className="pos-left">
+          <div className="scanbox card">
+            <div className="row">
+              <input ref={scanRef} className="scan" autoFocus value={scan} placeholder={returnMode ? t('scanReturn') : t('scanHere')}
+                onChange={(e) => setScan(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onScanEnter(); } if (e.key === 'Escape') setScan(''); }} />
+              {'BarcodeDetector' in window && <button className="btn" onClick={() => setCamera(true)} title={t('camera')}>📷</button>}
+              <button className={returnMode ? 'btn warn' : 'btn'} onClick={() => setReturnMode(!returnMode)}>↩ {t('returnItem')}</button>
+            </div>
+            {returnMode && <input className="small-input" placeholder={t('originalBill')} value={returnBill} onChange={(e) => setReturnBill(e.target.value)} />}
+            {suggestions.length > 0 && (
+              <div className="suggest">
+                {suggestions.map((r) => (
+                  <button key={r.variant_id} onClick={() => addItem(r)}>
+                    <b className="mono">{r.sku}</b> {r.brand} {r.product_name} · {r.size} {r.colour} · <b>{rs(r.price_paise)}</b>
+                    <span className={`stock ${r.stock_qty <= 0 ? 'out' : ''}`}>{r.stock_qty}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="card flush">
+            <table className="cart">
+              <thead><tr><th>{t('productName')}</th><th className="num">{t('rate')}</th><th className="c">{t('qty')}</th><th className="num">{t('amount')}</th><th /></tr></thead>
+              <tbody>
+                {cart.length === 0 && <tr><td colSpan={5} className="muted pad">{t('emptyBill')}</td></tr>}
+                {cart.map((l) => (
+                  <tr key={l.key} className={l.qty < 0 ? 'ret' : ''}>
+                    <td>{l.qty < 0 && <b className="ret-tag">{t('returnItem')}</b>} {l.name}
+                      <div className="muted small">{[l.size, l.colour].filter(Boolean).join(' / ')} · <span className="mono">{l.sku}</span>{l.mrp > l.unit_price && <> · <s>{rs(l.mrp)}</s></>}</div></td>
+                    <td className="num"><input className="price" inputMode="decimal" defaultValue={l.unit_price / 100} key={l.unit_price}
+                      onBlur={(e) => setPrice(l.key, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /></td>
+                    <td className="c nowrap">
+                      <button className="btn mini" onClick={() => setQty(l.key, l.qty < 0 ? l.qty + 1 : l.qty - 1)}>−</button>
+                      <b className="qty-n">{Math.abs(l.qty)}</b>
+                      <button className="btn mini" onClick={() => setQty(l.key, l.qty < 0 ? l.qty - 1 : l.qty + 1)}>+</button>
+                    </td>
+                    <td className="num"><b>{rs(l.unit_price * l.qty)}</b></td>
+                    <td><button className="btn ghost mini" aria-label="remove" onClick={() => setQty(l.key, 0)}>✕</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="pos-right">
+          <div className="card">
+            <label>{t('servedBy')} *
+              <select value={staffId} onChange={(e) => setStaffId(e.target.value)} className={staffId ? '' : 'need'}>
+                <option value="">— {t('chooseStaff')} —</option>
+                {data.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </label>
+            <div className="row">
+              <label className="grow">{t('mobile')}<input inputMode="tel" value={mobile} maxLength={14} onChange={(e) => setMobile(e.target.value)} placeholder="98765 43210" /></label>
+              <label className="grow">{t('name')}<input value={custName} onChange={(e) => setCustName(e.target.value)} /></label>
+            </div>
+          </div>
+
+          <div className="card totals">
+            <div className="tl"><span>{t('items')}</span><span>{calc.items_qty}</span></div>
+            <div className="tl"><span>{t('mrp')}</span><span className="muted">{rs(calc.mrp_total)}</span></div>
+            <div className="tl"><span>{t('billDiscount')}</span>
+              <span className="row">
+                <input className="tiny" inputMode="decimal" value={billDiscText} onChange={(e) => { setBillDiscText(e.target.value); setPays([]); }} placeholder="0" />
+                <button className="btn mini" onClick={() => { setBillDiscPct(!billDiscPct); setPays([]); }}>{billDiscPct ? '%' : '₹'}</button>
+              </span></div>
+            {calc.bill_discount > 0 && <div className="tl muted small"><span /><span>− {rs(calc.bill_discount)}</span></div>}
+            {calc.round_off !== 0 && <div className="tl muted small"><span>{t('roundOff')}</span><span>{rs(calc.round_off)}</span></div>}
+            <div className="tl net"><span>{calc.net < 0 ? t('creditNoteToGive') : t('total')}</span><span>{rs(Math.abs(calc.net))}</span></div>
+            {calc.saved > 0 && <div className="tl saved"><span>{t('customerSaves')}</span><span>{rs(calc.saved)}</span></div>}
+            <div className="tl muted small"><span>GST</span><span>{rs(calc.cgst + calc.sgst)}</span></div>
+            {overLimit && <p className="bad-text small">{t('overLimit')} ({maxPct}%)</p>}
+          </div>
+
+          {calc.net > 0 && (
+            <div className="card pay">
+              <div className="row wrap">
+                <button className="btn" onClick={() => payAll('cash')}>{t('allCash')}</button>
+                <button className="btn" onClick={() => payAll('upi')}>{t('allUpi')}</button>
+                <button className="btn" onClick={() => payAll('card')}>{t('allCard')}</button>
+              </div>
+              {pays.map((p, i) => (
+                <div key={i} className="pay-row">
+                  <select value={p.mode} onChange={(e) => setPay(i, { mode: e.target.value as PayMode })}>
+                    {PAY_MODES.map((m) => <option key={m} value={m}>{t(`pay_${m}` as never)}</option>)}
+                  </select>
+                  <input className="price" inputMode="decimal" value={p.amount / 100} onChange={(e) => { const v = toPaise(e.target.value); setPay(i, { amount: Number.isNaN(v) ? 0 : v }); }} />
+                  {p.mode === 'staff_credit' && <select value={p.staff_id ?? ''} onChange={(e) => setPay(i, { staff_id: e.target.value })}>
+                    <option value="">— {t('whichStaff')} —</option>{data.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
+                  {p.mode === 'credit_note' && <input placeholder="CN/A/26-27/0001" value={p.ref ?? ''} onChange={(e) => setPay(i, { ref: e.target.value })} />}
+                  {(p.mode === 'card' || p.mode === 'upi') && <input placeholder={t('refOptional')} value={p.ref ?? ''} onChange={(e) => setPay(i, { ref: e.target.value })} />}
+                  <button className="btn ghost mini" onClick={() => setPays((ps) => ps.filter((_, j) => j !== i))}>✕</button>
+                </div>
+              ))}
+              {pays.length > 0 && due > 0 && <button className="link small" onClick={() => addPay('upi')}>+ {t('splitPayment')} ({rs(due)})</button>}
+              {cashPart > 0 && (
+                <div className="tl"><span>{t('cashGiven')}</span>
+                  <span className="row"><input className="price" inputMode="decimal" value={tendered} onChange={(e) => setTendered(e.target.value)} />
+                    {change > 0 && <b className="change">{t('change')} {rs(change)}</b>}</span></div>
+              )}
+              {upiAmount > 0 && (upiId
+                ? qr && <div className="qr"><img src={qr} alt="UPI QR" /><div className="small">{upiId} · {rs(upiAmount)}</div></div>
+                : <p className="small warn-text">{t('setUpi')}</p>)}
+              {due !== 0 && pays.length > 0 && <p className="bad-text small">{due > 0 ? t('stillDue') : t('tooMuch')} {rs(Math.abs(due))}</p>}
+            </div>
+          )}
+
+          {msg && <p className="msg">{msg}</p>}
+          <div className="row wrap">
+            <button className="btn primary big" disabled={busy || cart.length === 0} onClick={complete}>✔ {t('completeBill')} (F9)</button>
+            <button className="btn" disabled={!cart.length} onClick={hold}>{t('hold')}</button>
+            <button className="btn ghost" disabled={!cart.length} onClick={reset}>{t('clear')}</button>
+          </div>
+        </div>
+      </div>
+
+      {camera && <CameraScan onClose={() => setCamera(false)} onCode={(code) => {
+        const hit = bySku.get(code.trim().toUpperCase());
+        if (hit) { addItem(hit); setCamera(false); } else setMsg(`${t('notFound')}: ${code}`);
+      }} />}
+    </section>
+  );
+}
+
+// Camera barcode scanning with the browser's built-in BarcodeDetector (Chrome on Android/Chromebook)
+function CameraScan({ onClose, onCode }: { onClose: () => void; onCode: (c: string) => void }) {
+  const { t } = useSession();
+  const video = useRef<HTMLVideoElement>(null);
+  const cb = useRef(onCode); cb.current = onCode;
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let stream: MediaStream | null = null; let stop = false;
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        if (!video.current) return;
+        video.current.srcObject = stream; await video.current.play();
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const det = new (window as any).BarcodeDetector({ formats: ['code_128', 'ean_13', 'ean_8', 'code_39', 'qr_code', 'upc_a'] });
+        const loop = async () => {
+          if (stop || !video.current) return;
+          try { const codes = await det.detect(video.current); if (codes.length) { cb.current(codes[0].rawValue); return; } } catch { /* keep trying */ }
+          setTimeout(loop, 250);
+        };
+        void loop();
+      } catch (e) { setErr((e as Error).message); }
+    })();
+    return () => { stop = true; stream?.getTracks().forEach((tr) => tr.stop()); };
+  }, []);
+  return (
+    <div className="modal" onClick={onClose}>
+      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+        <video ref={video} playsInline muted className="cam" />
+        {err && <p className="bad-text small">{err}</p>}
+        <button className="btn" onClick={onClose}>{t('cancel')}</button>
+      </div>
+    </div>
+  );
+}

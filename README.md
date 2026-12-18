@@ -38,6 +38,15 @@ npm run dev
 - Bulk import from Excel/CSV with a template, row-by-row checks, new colours added automatically.
 - Price tags on A4 sticker sheets (12/24/40/65 per sheet), CODE128 barcode = SKU, start at any sticker.
 
+## Phase 3 · Billing (POS) (built 18 Dec 2026)
+- Scan (USB scanner or phone camera) or type SKU/name; staff "served by" required on every bill; customer mobile optional.
+- GST per piece and totals are recalculated by the database (`create_sale`), which also numbers the bill and moves stock.
+- Bill discount (₹ or %), cashier discount limit (setting), round-off to the rupee.
+- Payments: cash (with change), UPI (QR from the shop UPI ID), card, credit, staff credit, credit note; split payments.
+- Exchange only: returned items come off the bill; if returns are worth more, a credit note is issued (CN/A/26-27/0001).
+- Works offline: bills are kept on the device with the counter's next number and sent when online (renumbered if the number was taken).
+- Print on A4, 80 mm or 58 mm; WhatsApp bill; Sales list with reprint and owner-only cancel (stock goes back).
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

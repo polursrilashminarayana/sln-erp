@@ -20,7 +20,33 @@ export default function ShopDetails() {
   const [c, setC] = useState<Company | null>(null);
   const [msg, setMsg] = useState('');
 
-  useEffect(() => { supabase.from('company').select('*').eq('id', 1).single().then(({ data }) => setC(data)); }, []);
+  const [upiId, setUpiId] = useState('');
+  const [upiName, setUpiName] = useState('');
+  const [maxDisc, setMaxDisc] = useState('10');
+  const [paper, setPaper] = useState('a4');
+  const [msg2, setMsg2] = useState('');
+  useEffect(() => {
+    supabase.from('company').select('*').eq('id', 1).single().then(({ data }) => setC(data));
+    supabase.from('setting').select('key,value').in('key', ['upi_id', 'upi_name', 'cashier_max_discount_pct', 'printer']).then(({ data }) => {
+      const m = Object.fromEntries((data ?? []).map((x) => [x.key, x.value]));
+      setUpiId(String(m.upi_id ?? '')); setUpiName(String(m.upi_name ?? ''));
+      setMaxDisc(String(m.cashier_max_discount_pct ?? 10)); setPaper(String((m.printer as { mode?: string })?.mode ?? 'a4'));
+    });
+  }, []);
+
+  async function saveBilling() {
+    if (upiId && !/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(upiId.trim())) { setMsg2('UPI ID looks wrong, e.g. 9876543210@okaxis'); return; }
+    const pct = Number(maxDisc);
+    if (Number.isNaN(pct) || pct < 0 || pct > 100) { setMsg2('Discount limit: 0 to 100'); return; }
+    const rows = [
+      { key: 'upi_id', value: upiId.trim(), owner_only: false },
+      { key: 'upi_name', value: upiName.trim(), owner_only: false },
+      { key: 'cashier_max_discount_pct', value: pct, owner_only: false },
+      { key: 'printer', value: { mode: paper, thermal_width_mm: paper === 'a4' ? null : parseInt(paper, 10) }, owner_only: false },
+    ];
+    const { error } = await supabase.from('setting').upsert(rows);
+    setMsg2(error ? error.message : t('saved'));
+  }
   if (!c) return <p className="muted">{t('loading')}</p>;
 
   async function save() {
@@ -42,6 +68,20 @@ export default function ShopDetails() {
           </label>
         ))}
         <div className="row"><button className="btn primary" onClick={save}>{t('save')}</button><span className="msg">{msg}</span></div>
+      </div>
+      <h2>{t('billingSettings')}</h2>
+      <div className="card form">
+        <label>{t('upiId')}<input value={upiId} placeholder="9876543210@okaxis" onChange={(e) => setUpiId(e.target.value)} /></label>
+        <label>{t('upiName')}<input value={upiName} onChange={(e) => setUpiName(e.target.value)} /></label>
+        <label>{t('cashierMaxDiscount')}<input className="tiny" inputMode="decimal" value={maxDisc} onChange={(e) => setMaxDisc(e.target.value)} /></label>
+        <label>{t('paper')}
+          <select value={paper} onChange={(e) => setPaper(e.target.value)}>
+            <option value="a4">A4 (normal printer)</option>
+            <option value="80mm">80 mm thermal (3 inch)</option>
+            <option value="58mm">58 mm thermal (2 inch)</option>
+          </select>
+        </label>
+        <div className="row"><button className="btn primary" onClick={saveBilling}>{t('save')}</button><span className="msg">{msg2}</span></div>
       </div>
     </section>
   );
