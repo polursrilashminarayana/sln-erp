@@ -90,6 +90,14 @@ npm run dev
 - **Website** (owner): show/hide each product, mark "our pick", write a description, upload photos per colour (shrunk automatically, never cropped); settings for the strip, banners, WhatsApp number, delivery areas and charges (Tamil Nadu by pincode; add all-India later), pickup, UPI/COD, COD limit, auto-confirm when in stock, sale countdown, and all policy texts — changes show on the website at once.
 - Public database functions: `site_public`, `shop_catalogue`, `place_order` (prices and stock checked on the server, 5 orders per mobile per hour), `track_order`. Photos in the public `shop` storage bucket; only the owner can upload.
 
+## Phase 10 · Apps (built 18 Dec 2026)
+All apps open the same live ERP, so they update by themselves and every device sees the same bills and stock.
+- **Install from Chrome / Edge** (Windows, Android, Chromebook, Mac): the ERP and the shop website are installable apps (manifest with icons and shortcuts) and a service worker (`web/public/sw.js`) keeps the app files so they open without internet after the first visit; billing works offline as before.
+- **Windows app** (`desktop/`, Tauri 2): a Windows program with its own window, Start-menu entry and desktop shortcut that opens the ERP. Installer: `SLN-ERP-Windows-Setup.exe` (or `.msi`).
+- **Android app** (`mobile/`, Capacitor 7): an APK that opens the ERP, with camera permission for barcode scanning. `SLN-ERP-Android.apk`.
+- `.github/workflows/apps.yml` builds both on GitHub (free) and puts them on the **apps** release: https://github.com/polursrilashminarayana/sln-erp/releases/tag/apps — the ERP's **Apps** page links to them.
+- The installers are not paid code-signed, so Windows shows "protected your PC" (More info → Run anyway) and Android asks to allow installing from Chrome.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

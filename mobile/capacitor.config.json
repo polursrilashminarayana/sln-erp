@@ -1,0 +1,11 @@
+{
+  "appId": "in.srilashminarayana.erp",
+  "appName": "SLN ERP",
+  "webDir": "www",
+  "server": {
+    "url": "https://polursrilashminarayana.github.io/sln-erp/",
+    "androidScheme": "https",
+    "allowNavigation": ["polursrilashminarayana.github.io", "nwkdovpkxsfeuyqouowa.supabase.co"]
+  },
+  "android": { "backgroundColor": "#fffaf0" }
+}

@@ -100,13 +100,13 @@ export default function ShopApp() {
       <footer className="sh-foot">
         <div>
           <b>Sri Lashmi Narayana Silks &amp; Readymades</b>
-          <p>{site?.shop.address}{site?.shop.district ? `, ${site.shop.district} District` : ''}{site?.shop.pincode ? ` – ${site.shop.pincode}` : ''}</p>
-          <p>{[...new Set([site?.shop.phone, '8072558985', '9943048759'].filter(Boolean))].join(' · ')}</p>
-          {site?.shop.gstin && <p className="sh-muted">GSTIN {site.shop.gstin}</p>}
+          <p>{site?.shop?.address}{site?.shop?.district ? `, ${site.shop.district} District` : ''}{site?.shop?.pincode ? ` – ${site.shop.pincode}` : ''}</p>
+          <p>{[...new Set([site?.shop?.phone, '8072558985', '9943048759'].filter(Boolean))].join(' · ')}</p>
+          {site?.shop?.gstin && <p className="sh-muted">GSTIN {site.shop.gstin}</p>}
           <p className="row-links">
             <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Sri Lashmi Narayana Silks Polur')}`} target="_blank" rel="noreferrer">📍 {t('directions')}</a>
             {site && <a href={wa(site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
-            {site?.shop.phone && <a href={`tel:+91${site.shop.phone.replace(/\D/g, '').slice(-10)}`}>📞 {t('call')}</a>}
+            {site?.shop?.phone && <a href={`tel:+91${site.shop.phone.replace(/\D/g, '').slice(-10)}`}>📞 {t('call')}</a>}
           </p>
         </div>
         <div>

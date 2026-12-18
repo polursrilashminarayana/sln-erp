@@ -31,8 +31,9 @@ import FeedbackPage from './screens/FeedbackPage';
 import Reports from './screens/Reports';
 import OnlineOrders from './screens/OnlineOrders';
 import WebsiteAdmin from './screens/WebsiteAdmin';
+import AppsPage from './screens/AppsPage';
 
-type Page = 'dashboard' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
   { page: 'reports', label: 'reports', ownerOnly: true },
@@ -61,6 +62,7 @@ const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'users', label: 'users', ownerOnly: true },
   { page: 'activity', label: 'activity', ownerOnly: true },
   { page: 'backup', label: 'backup', ownerOnly: true },
+  { page: 'apps', label: 'apps', ownerOnly: false },
 ];
 
 function pageFromHash(): Page {
@@ -140,6 +142,7 @@ export default function App() {
         {current === 'reports' && <Reports />}
         {current === 'online' && <OnlineOrders />}
         {current === 'website' && <WebsiteAdmin />}
+        {current === 'apps' && <AppsPage />}
         {current === 'products' && <Products />}
         {current === 'tags' && <Tags />}
         {current === 'masters' && <MastersScreen />}

@@ -406,3 +406,7 @@ tr.sel td { background: #fbf1df; }
 .timeline { padding-left: 18px; }
 label.inline-check { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; margin: 0; }
 label.inline-check input { width: auto; margin: 0; }
+.app-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 12px; }
+.app-card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.app-card.best { border-color: #7a1f2b; box-shadow: inset 4px 0 0 #7a1f2b; }
+.app-card h3 { margin: 0; }

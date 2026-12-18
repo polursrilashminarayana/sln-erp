@@ -1,12 +1,23 @@
 {
+  "id": "./",
   "name": "SLN ERP · Sri Lashmi Narayana Silks & Readymades",
   "short_name": "SLN ERP",
+  "description": "Billing, stock, accounts, staff and online orders for Sri Lashmi Narayana Silks & Readymades",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#fffaf0",
   "theme_color": "#7a1f2b",
   "icons": [
     { "src": "logo-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "logo-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "logo-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Billing", "url": "./#/pos", "icons": [{ "src": "logo-192.png", "sizes": "192x192" }] },
+    { "name": "Dashboard", "url": "./#/dashboard", "icons": [{ "src": "logo-192.png", "sizes": "192x192" }] },
+    { "name": "Online orders", "url": "./#/online", "icons": [{ "src": "logo-192.png", "sizes": "192x192" }] }
   ]
 }
