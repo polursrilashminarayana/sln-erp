@@ -31,6 +31,7 @@ npm run dev
 ## Phase 2 · Products, sizes, colours, price tags (done 18 Dec 2026)
 - Brands, categories (with HSN and GST rule), size sets, colours, GST rules — all editable under *Brands, sizes & GST*.
 - GST: garments 5% up to ₹2,500 per piece (value before GST), 18% above; fabric/sarees 5%. Prices ₹2,626–₹2,950 are flagged as a grey zone.
+- Discount % or ₹ on MRP works out the selling price (rounded to the rupee); shown on the product list and price tags. Bulk import has Discount % and Discount ₹ columns.
 - Products with a size × colour grid; SKU typed by the owner (leading zeros kept) with an optional SKU filler (size prefix + colour card number).
 - Cost is owner-only (separate table, hidden from cashiers by the database).
 - Opening stock goes into an append-only stock ledger.

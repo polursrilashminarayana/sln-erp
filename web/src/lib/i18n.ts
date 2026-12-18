@@ -160,6 +160,10 @@ export const en = {
   clear: 'Clear',
   offer: 'Offer',
   rate: 'Rate',
+  discountPct: 'Discount %',
+  discountImportHelp: 'Price: fill Selling price, or leave it empty and fill Discount % (e.g. 10) or Discount ₹ (e.g. 60). Empty everywhere = sold at MRP.',
+  discountRs: 'Discount ₹',
+  discountHelp: 'Type a discount % or ₹ and the selling price is worked out from MRP (rounded to the rupee). Or type the selling price directly.',
 } as const;
 
 export type Key = keyof typeof en;
@@ -323,6 +327,10 @@ export const ta: Record<Key, string> = {
   clear: 'அழி',
   offer: 'சலுகை',
   rate: 'விகிதம்',
+  discountPct: 'தள்ளுபடி %',
+  discountImportHelp: 'விலை: விற்பனை விலையை நிரப்பவும், அல்லது அதைக் காலியாக விட்டு தள்ளுபடி % (எ.கா. 10) அல்லது தள்ளுபடி ₹ (எ.கா. 60) நிரப்பவும். எதுவும் இல்லையெனில் MRP விலையில் விற்கப்படும்.',
+  discountRs: 'தள்ளுபடி ₹',
+  discountHelp: 'தள்ளுபடி % அல்லது ₹ உள்ளிட்டால் MRP-லிருந்து விற்பனை விலை கணக்கிடப்படும் (ரூபாய்க்கு முழுமையாக்கப்படும்). அல்லது விற்பனை விலையை நேரடியாக உள்ளிடவும்.',
 };
 
 export const dict: Record<Lang, Record<Key, string>> = { en, ta };

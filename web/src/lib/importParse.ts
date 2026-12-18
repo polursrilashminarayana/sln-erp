@@ -1,8 +1,9 @@
 // Turns spreadsheet rows into save_product() payloads, with a list of problems per row.
 import { categoryOptions, SKU_RE, type Masters } from './catalogue';
+import { priceFromFlat, priceFromPercent } from './pricing';
 
 export const TEMPLATE_HEADERS = [
-  'Brand', 'Product name', 'Category', 'Size', 'Colour', 'SKU', 'MRP', 'Selling price', 'Cost', 'Opening stock', 'HSN', 'Reorder at',
+  'Brand', 'Product name', 'Category', 'Size', 'Colour', 'SKU', 'MRP', 'Discount %', 'Discount ₹', 'Selling price', 'Cost', 'Opening stock', 'HSN', 'Reorder at',
 ] as const;
 
 export interface ExistingProduct { product_id: string; brand: string | null; product_name: string; category_id: string }
@@ -45,7 +46,7 @@ export function parseRows(sheet: Cell[][], masters: Masters, existingSkus: Set<s
   const header = sheet[headerIdx].map((c) => lower(norm(c)));
   const col = (name: string) => header.indexOf(lower(name));
   const cols = Object.fromEntries(TEMPLATE_HEADERS.map((h) => [h, col(h)])) as Record<(typeof TEMPLATE_HEADERS)[number], number>;
-  for (const h of ['Product name', 'Category', 'SKU', 'MRP', 'Selling price'] as const) {
+  for (const h of ['Product name', 'Category', 'SKU', 'MRP'] as const) {
     if (cols[h] < 0) problems.push({ row: headerIdx + 1, message: `Column "${h}" is missing` });
   }
   if (problems.length) return { products: [], problems, newColours: [], numericSkus: 0, rowCount: 0 };
@@ -80,9 +81,32 @@ export function parseRows(sheet: Cell[][], masters: Masters, existingSkus: Set<s
     const catText = norm(get('Category'));
     const cat = catByLabel.get(lower(catText));
     if (!cat) errs.push(`Category "${catText}" not found`);
-    const mrp = money(get('MRP')), price = money(get('Selling price'));
+    const mrp = money(get('MRP'));
     if (Number.isNaN(mrp)) errs.push('MRP is not a number');
-    if (Number.isNaN(price)) errs.push('Selling price is not a number');
+    // Selling price: typed directly, or worked out from Discount % / Discount ₹ (rounded to the rupee), else = MRP
+    const pctText = norm(get('Discount %')).replace('%', '').trim();
+    const flatText = norm(get('Discount ₹'));
+    const priceText = norm(get('Selling price'));
+    let price = NaN;
+    let fromDiscount = NaN;
+    if (pctText !== '') {
+      const pct = Number(pctText);
+      if (Number.isNaN(pct) || pct < 0 || pct > 100) errs.push('Discount % must be 0 to 100');
+      else if (!Number.isNaN(mrp)) fromDiscount = priceFromPercent(mrp, pct);
+    } else if (flatText !== '') {
+      const flat = money(get('Discount ₹'));
+      if (Number.isNaN(flat)) errs.push('Discount ₹ is not a number');
+      else if (!Number.isNaN(mrp)) {
+        fromDiscount = priceFromFlat(mrp, flat);
+        if (Number.isNaN(fromDiscount)) errs.push('Discount ₹ is more than MRP');
+      }
+    }
+    if (priceText !== '') {
+      price = money(get('Selling price'));
+      if (Number.isNaN(price)) errs.push('Selling price is not a number');
+      else if (!Number.isNaN(fromDiscount) && Math.abs(fromDiscount - price) > 100)
+        errs.push(`Selling price ₹${price / 100} does not match the discount (₹${fromDiscount / 100})`);
+    } else price = Number.isNaN(fromDiscount) ? mrp : fromDiscount;
     if (!Number.isNaN(mrp) && !Number.isNaN(price) && price > mrp) errs.push('Selling price is more than MRP');
     const costCell = norm(get('Cost'));
     const cost = costCell === '' ? null : money(get('Cost'));

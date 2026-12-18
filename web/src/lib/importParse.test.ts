@@ -58,6 +58,24 @@ describe('bulk import', () => {
     expect(r.products[0].id).toBe('p1');
   });
 
+  it('works out selling price from Discount % or Discount ₹', () => {
+    const r = parseRows([
+      H,
+      row({ 'Product name': 'P1', Category: 'Leggings', SKU: 'A1', MRP: 280, 'Discount %': '21.43%' }),
+      row({ 'Product name': 'P2', Category: 'Leggings', SKU: 'A2', MRP: 280, 'Discount ₹': 60 }),
+      row({ 'Product name': 'P3', Category: 'Leggings', SKU: 'A3', MRP: 280 }),
+      row({ 'Product name': 'P4', Category: 'Leggings', SKU: 'A4', MRP: 280, 'Discount %': 10, 'Selling price': 220 }),
+      row({ 'Product name': 'P5', Category: 'Leggings', SKU: 'A5', MRP: 280, 'Discount ₹': 300 }),
+      row({ 'Product name': 'P6', Category: 'Leggings', SKU: 'A6', MRP: 280, 'Discount %': 150 }),
+    ], masters, new Set(), []);
+    expect(r.products.map((p) => [p.name, p.price_paise])).toEqual([['P1', 22000], ['P2', 22000], ['P3', 28000]]);
+    expect(r.problems).toEqual([
+      { row: 5, message: 'Selling price ₹220 does not match the discount (₹252)' },
+      { row: 6, message: 'Discount ₹ is more than MRP' },
+      { row: 7, message: 'Discount % must be 0 to 100' },
+    ]);
+  });
+
   it('needs the key columns', () => {
     const r = parseRows([['Brand', 'SKU']], masters, new Set(), []);
     expect(r.problems.map((p) => p.message)).toContain('Column "Product name" is missing');

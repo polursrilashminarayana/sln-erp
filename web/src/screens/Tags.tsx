@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import type { CatalogueRow } from '../lib/catalogue';
 import { rs } from '../lib/gst';
+import { offLabel } from '../lib/pricing';
 import { layoutSheets, LAYOUTS, type SheetLayout } from '../lib/sheets';
 
 const barcodeCache = new Map<string, string>();
@@ -37,6 +38,7 @@ function Tag({ r, l }: { r: CatalogueRow; l: SheetLayout }) {
       <div className="tag-foot">
         <span className="tag-sku">{r.sku}</span>
         <span className="tag-price">
+          {offLabel(r.mrp_paise, r.price_paise) && <span className="tag-off">{offLabel(r.mrp_paise, r.price_paise)}</span>}
           {r.mrp_paise > r.price_paise && <s>{rs(r.mrp_paise)}</s>} <b>{rs(r.price_paise)}</b>
         </span>
       </div>

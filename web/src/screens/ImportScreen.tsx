@@ -6,6 +6,7 @@ import { useSession } from '../lib/session';
 import { categoryOptions, loadMasters, type Masters } from '../lib/catalogue';
 import { parseRows, TEMPLATE_HEADERS, type ExistingProduct, type ParseResult } from '../lib/importParse';
 import { rs } from '../lib/gst';
+import { offLabel } from '../lib/pricing';
 
 type Cell = string | number | boolean | Date | null;
 
@@ -40,9 +41,9 @@ export default function ImportScreen() {
   async function template() {
     const m = masters ?? await loadMasters(); setMasters(m);
     const example: (string | number)[][] = [
-      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'L', 'Black', '01', 280, 220, 130, 5, '', 3],
-      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'XL', 'Black', '001', 280, 220, 130, 4, '', 3],
-      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'XXL', 'Black', '0001', 280, 220, 130, 2, '', 2],
+      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'L', 'Black', '01', 280, '', 60, '', 130, 5, '', 3],
+      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'XL', 'Black', '001', 280, '', 60, '', 130, 4, '', 3],
+      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'XXL', 'Black', '0001', 280, 10, '', '', 130, 2, '', 2],
     ];
     const head = TEMPLATE_HEADERS.map((h) => ({ value: h, fontWeight: 'bold' as const }));
     const body = example.map((r) => r.map((v, i) => (i === 5 ? { value: String(v), type: String, format: '@' } : v)));
@@ -101,6 +102,7 @@ export default function ImportScreen() {
       <div className="card narrow-left">
         <p>{t('importHelp')}</p>
         <p className="muted small">{t('skuZeroHelp')}</p>
+        <p className="muted small">{t('discountImportHelp')}</p>
         <div className="row wrap">
           <button className="btn" onClick={template}>⬇ {t('downloadTemplate')}</button>
           <label className="btn primary file-btn">{t('chooseFile')}
@@ -121,11 +123,11 @@ export default function ImportScreen() {
               <tbody>{result.problems.slice(0, 200).map((p, i) => <tr key={i}><td>{p.row}</td><td>{p.message}</td></tr>)}</tbody></table>
           )}
           <table className="list">
-            <thead><tr><th>{t('brand')} / {t('productName')}</th><th>{t('category')}</th><th>{t('mrp')}</th><th>{t('sellingPrice')}</th><th>{t('sku')}</th></tr></thead>
+            <thead><tr><th>{t('brand')} / {t('productName')}</th><th>{t('category')}</th><th>{t('mrp')}</th><th>{t('sellingPrice')}</th><th>{t('discountPct')}</th><th>{t('sku')}</th></tr></thead>
             <tbody>{result.products.slice(0, 200).map((p) => (
               <tr key={p.key}>
                 <td>{p.brand_name} {p.name}{p.id && <span className="muted small"> (+ existing)</span>}</td>
-                <td className="small">{p.category_label}</td><td>{rs(p.mrp_paise)}</td><td>{rs(p.price_paise)}</td>
+                <td className="small">{p.category_label}</td><td>{rs(p.mrp_paise)}</td><td>{rs(p.price_paise)}</td><td>{offLabel(p.mrp_paise, p.price_paise) || '—'}</td>
                 <td className="mono small">{p.variants.map((v) => `${v.sku}${v.opening_qty ? `×${v.opening_qty}` : ''}`).join('  ')}</td>
               </tr>))}</tbody>
           </table>

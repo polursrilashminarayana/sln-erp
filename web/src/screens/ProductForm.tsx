@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { categoryOptions, fillSku, SKU_RE, type Masters } from '../lib/catalogue';
 import { greyZoneRange, gstForPiece, rs, toPaise } from '../lib/gst';
+import { discountOf, priceFromFlat, priceFromPercent } from '../lib/pricing';
 
 interface Cell { id?: string; sku: string; qty: string; stock?: number }
 const NO_COLOUR = '_none';
@@ -23,6 +24,8 @@ export default function ProductForm({ masters, productId, onDone }:
   const [mrp, setMrp] = useState('');
   const [price, setPrice] = useState('');
   const [cost, setCost] = useState('');
+  const [discPct, setDiscPct] = useState('');
+  const [discFlat, setDiscFlat] = useState('');
   const [ruleId, setRuleId] = useState('');
   const [hsn, setHsn] = useState('');
   const [cells, setCells] = useState<Record<string, Cell>>({});
@@ -46,6 +49,7 @@ export default function ProductForm({ masters, productId, onDone }:
       setBrand(p.brand?.name ?? ''); setName(p.name); setDescription(p.description ?? '');
       setCategoryId(p.category_id); setSizeSetId(p.size_set_id ?? '');
       setMrp(String(p.mrp_paise / 100)); setPrice(String(p.price_paise / 100));
+      showDiscount(p.mrp_paise, p.price_paise);
       setRuleId(p.tax_rule_id ?? ''); setHsn(p.hsn_code ?? '');
       const stock = Object.fromEntries((st ?? []).map((s) => [s.variant_id, s.stock_qty]));
       const c: Record<string, Cell> = {}; const sz: string[] = []; const cl: string[] = [];
@@ -69,6 +73,40 @@ export default function ProductForm({ masters, productId, onDone }:
   const pricePaise = toPaise(price);
   const gst = effectiveRule && !Number.isNaN(pricePaise) && pricePaise > 0 ? gstForPiece(pricePaise, effectiveRule) : null;
   const grey = effectiveRule ? greyZoneRange(effectiveRule) : null;
+
+  // ----- MRP / discount / selling price stay in step -----
+  const asText = (paise: number) => (Number.isNaN(paise) ? '' : String(paise / 100));
+  function showDiscount(m: number, p: number) {
+    const d = discountOf(m, p);
+    setDiscPct(d.flat ? String(d.pct) : ''); setDiscFlat(d.flat ? String(d.flat / 100) : '');
+  }
+  function onMrp(v: string) {
+    setMrp(v);
+    const m = toPaise(v); if (Number.isNaN(m)) return;
+    const pct = parseFloat(discPct);
+    if (discPct && !Number.isNaN(pct)) { const p = priceFromPercent(m, pct); setPrice(asText(p)); setDiscFlat(Number.isNaN(p) ? '' : String((m - p) / 100)); }
+    else if (!price) setPrice(v);
+    else showDiscount(m, toPaise(price));
+  }
+  function onPct(v: string) {
+    setDiscPct(v);
+    const m = toPaise(mrp), pct = v.trim() === '' ? 0 : parseFloat(v);
+    if (Number.isNaN(m) || Number.isNaN(pct)) return;
+    const p = priceFromPercent(m, pct);
+    setPrice(asText(p)); setDiscFlat(!Number.isNaN(p) && m > p ? String((m - p) / 100) : '');
+  }
+  function onFlat(v: string) {
+    setDiscFlat(v);
+    const m = toPaise(mrp), f = v.trim() === '' ? 0 : toPaise(v);
+    if (Number.isNaN(m) || Number.isNaN(f)) return;
+    const p = priceFromFlat(m, f);
+    setPrice(asText(p)); setDiscPct(!Number.isNaN(p) && f > 0 ? String(discountOf(m, p).pct) : '');
+  }
+  function onPrice(v: string) {
+    setPrice(v);
+    const m = toPaise(mrp), p = toPaise(v);
+    if (!Number.isNaN(m) && !Number.isNaN(p)) showDiscount(m, p);
+  }
 
   function chooseCategory(id: string) {
     setCategoryId(id);
@@ -154,8 +192,12 @@ export default function ProductForm({ masters, productId, onDone }:
             {masters.sizeSets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>
-        <label>{t('mrp')} (₹) *<input inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} /></label>
-        <label>{t('sellingPrice')} (₹) *<input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        <label>{t('mrp')} (₹) *<input inputMode="decimal" value={mrp} onChange={(e) => onMrp(e.target.value)} /></label>
+        <div className="disc-pair">
+          <label>{t('discountPct')}<input inputMode="decimal" value={discPct} placeholder="0" onChange={(e) => onPct(e.target.value)} /></label>
+          <label>{t('discountRs')}<input inputMode="decimal" value={discFlat} placeholder="0" onChange={(e) => onFlat(e.target.value)} /></label>
+        </div>
+        <label>{t('sellingPrice')} (₹) *<input className="strong" inputMode="decimal" value={price} onChange={(e) => onPrice(e.target.value)} /></label>
         <label>{t('cost')} (₹) <span className="tag-owner">{t('ownerOnly')}</span><input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></label>
         <label>{t('gstRule')}
           <select value={ruleId} onChange={(e) => setRuleId(e.target.value)}>

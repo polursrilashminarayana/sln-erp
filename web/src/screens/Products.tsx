@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { categoryOptions, loadMasters, type CatalogueRow, type Masters } from '../lib/catalogue';
 import { rs } from '../lib/gst';
+import { offLabel } from '../lib/pricing';
 import ProductForm from './ProductForm';
 
 export default function Products() {
@@ -72,7 +73,7 @@ export default function Products() {
                     <td>{r.size}</td>
                     <td>{r.colour_hex && <span className="swatch" style={{ background: r.colour_hex }} />}{r.colour ?? '—'}</td>
                     <td className="num muted">{rs(r.mrp_paise)}</td>
-                    <td className="num"><b>{rs(r.price_paise)}</b></td>
+                    <td className="num"><b>{rs(r.price_paise)}</b>{offLabel(r.mrp_paise, r.price_paise) && <div><span className="off">{offLabel(r.mrp_paise, r.price_paise)}</span></div>}</td>
                     <td className="num">
                       <span className={`stock ${low}`} title={low === 'out' ? t('outOfStock') : low === 'low' ? t('lowStock') : ''}>{r.stock_qty}</span>
                     </td>
