@@ -7,7 +7,7 @@ import type { Key } from '../lib/i18n';
 import AttendanceQr from './AttendanceQr';
 
 interface Staff { id: string; name: string }
-interface Att { staff_id: string; day: string; status: Mark; late: boolean; in_at: string | null; out_at: string | null; via: string | null }
+interface Att { staff_id: string; day: string; status: Mark; late: boolean; perm_min: number; in_at: string | null; out_at: string | null; via: string | null }
 const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '');
 type Tab = 'day' | 'month' | 'qr';
 
@@ -42,7 +42,7 @@ export default function Attendance() {
 
   const range = tab === 'month' ? period : { start: day, end: day };
   async function load() {
-    const { data } = await supabase.from('attendance').select('staff_id,day,status,late,in_at,out_at,via').gte('day', range.start).lte('day', range.end).limit(5000);
+    const { data } = await supabase.from('attendance').select('staff_id,day,status,late,in_at,out_at,via,perm_min').gte('day', range.start).lte('day', range.end).limit(5000);
     setAtt((data as Att[]) ?? []);
   }
   useEffect(() => { void load(); }, [tab, day, period.start]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -54,6 +54,12 @@ export default function Attendance() {
   async function mark(d: string, marks: { staff_id: string; status: Mark | null; late?: boolean }[]) {
     setMsg('');
     const { error } = await supabase.rpc('mark_attendance', { p: { day: d, marks } });
+    if (error) setMsg(error.message); else await load();
+  }
+
+  async function setPerm(staffId: string, min: number) {
+    setMsg('');
+    const { error } = await supabase.rpc('set_permission', { p_staff: staffId, p_day: day, p_min: min });
     if (error) setMsg(error.message); else await load();
   }
 
@@ -99,6 +105,9 @@ export default function Attendance() {
                       <label className="small"><input type="checkbox" disabled={!canEdit(day) || !a || !['P', 'H'].includes(a.status)} checked={!!a?.late}
                         onChange={(e) => a && mark(day, [{ staff_id: s.id, status: a.status, late: e.target.checked }])} /> {t('late')}</label>
                     </td>
+                    <td><label className="small inline" title={t('permissionHelp')}>{t('permissionMin')}
+                      <input key={`${s.id}${day}${a?.perm_min ?? 0}`} className="tiny" inputMode="numeric" disabled={!canEdit(day)} defaultValue={a?.perm_min || ''} placeholder="0"
+                        onBlur={(e) => { const v = Math.max(0, parseInt(e.target.value, 10) || 0); if (v !== (a?.perm_min ?? 0)) void setPerm(s.id, v); }} /></label></td>
                   </tr>
                 );
               })}

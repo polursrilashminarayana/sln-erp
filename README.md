@@ -120,6 +120,11 @@ All apps open the same live ERP, so they update by themselves and every device s
 - Owner sets each staff PIN (stored hashed), opening time and grace minutes on the same tab. 5 wrong PINs lock that name for 15 minutes.
 - Public functions `att_staff_list`, `att_punch` (need a fresh signed QR token); `att_qr_token` for logged-in counters.
 
+## Fingerprint, shop location and automatic salary rules (added 18 Dec 2026)
+- **Phone fingerprint**: after one PIN mark, the staff phone offers "Use fingerprint"; from then the phone's own fingerprint / face lock marks IN/OUT (WebAuthn passkey, checked by the `attendance` Edge Function). PIN stays as a fallback unless the owner turns it off. Owner can remove a person's fingerprint phones (lost phone).
+- **Shop location**: owner stands in the shop and taps *Set shop location*; with *Check shop location* on, a mark is accepted only within the allowed distance (default 150 m). Location is saved with each IN/OUT.
+- **Salary rules** (Salary → Salary rules): closing time; free lates per month and either ₹ per extra late or half a day per N extra lates; very late (more than N minutes after opening) = half day; free permission minutes per month, with permission minutes (Attendance → Day) plus early leaving (from the QR OUT time) beyond that cut at the per-minute pay; incentive = % of sales above the monthly target, or % of all sales once the target is reached (target and % per person on Staff & salary). Joining / leaving mid-month pays only those days. The salary page shows each cut and the incentive (tick to include) and the payslip lists them.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

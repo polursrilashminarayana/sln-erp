@@ -38,3 +38,11 @@ describe('pay', () => {
     expect(nextMark('O')).toBe(null);
   });
 });
+
+
+describe('automatic cuts and incentive', () => {
+  it('takes off the permission cut and adds the incentive', () => {
+    expect(calcPay({ gross: 975000, late_cut: 0, perm_cut: 4167, incentive: 50000, due: 0 }, 0, 0)).toEqual({ earned: 1020833, recovered: 0, net: 1020833 });
+    expect(calcPay({ gross: 975000, late_cut: 0, perm_cut: 4167, incentive: 50000, due: 0 }, 0, 0, false)).toEqual({ earned: 970833, recovered: 0, net: 970833 });
+  });
+});

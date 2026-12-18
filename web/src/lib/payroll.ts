@@ -48,6 +48,9 @@ export interface PayRow {
   half: number; absent: number; leave: number; extra_leave: number; unmarked: number;
   absent_days: number; paid_days: number; lates: number; late_free: number; gross: number; late_cut: number; due: number;
   from: string; to: string;
+  // automatic rules (older saved payslips may not have these)
+  very_late?: number; perm_min?: number; early_min?: number; perm_free?: number; perm_extra?: number; perm_cut?: number;
+  sales?: number; target?: number; inc_pct?: number; incentive?: number;
 }
 
 /** Same rounding as Postgres round(): half away from zero. */
@@ -58,9 +61,9 @@ export function grossPay(monthly: number, paidDays: number, periodDays: number) 
   return pgRound((monthly * paidDays) / periodDays);
 }
 
-/** Pay after bonus and recovery; recovery is capped at what is owed and at the earned pay. */
-export function calcPay(r: Pick<PayRow, 'gross' | 'late_cut' | 'due'>, bonus: number, recover: number) {
-  const earned = r.gross - r.late_cut + Math.max(0, bonus);
+/** Pay after the automatic cuts and incentive, bonus and recovery; recovery is capped at what is owed and at the earned pay. */
+export function calcPay(r: Pick<PayRow, 'gross' | 'late_cut' | 'due' | 'perm_cut' | 'incentive'>, bonus: number, recover: number, withIncentive = true) {
+  const earned = r.gross - r.late_cut - (r.perm_cut ?? 0) + (withIncentive ? r.incentive ?? 0 : 0) + Math.max(0, bonus);
   const recovered = Math.max(0, Math.min(Math.max(0, recover), Math.max(0, r.due), earned));
   return { earned, recovered, net: earned - recovered };
 }
@@ -69,14 +72,19 @@ const rupee = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFr
 const dmy = (s: string) => s.split('-').reverse().join('-');
 
 /** Plain-text payslip for WhatsApp. */
-export function payslipText(shop: string, r: PayRow, pay: { bonus: number; recovered: number; net: number; earned: number }, period: { start: string; end: string }) {
+export function payslipText(shop: string, r: PayRow, pay: { bonus: number; recovered: number; net: number; earned: number; incentive?: number; perm_cut?: number }, period: { start: string; end: string }) {
   const lines = [
     `*${shop}*`, `Salary slip · ${dmy(period.start)} to ${dmy(period.end)}`, `${r.name}`, '',
     `Monthly salary: ${rupee(r.monthly_salary)}`,
     `Days paid: ${r.paid_days} of ${r.period_days}` + (r.absent_days ? ` (absent ${r.absent_days})` : ''),
     `Salary for days: ${rupee(r.gross)}`,
   ];
-  if (r.late_cut) lines.push(`Late cut (${r.lates} lates): −${rupee(r.late_cut)}`);
+  if (r.very_late) lines.push(`Very late (half day): ${r.very_late} day(s)`);
+  if (r.late_cut) lines.push(`Late cut (${r.lates} lates, ${r.late_free} free): −${rupee(r.late_cut)}`);
+  const pc = pay.perm_cut ?? r.perm_cut ?? 0;
+  if (pc) lines.push(`Permission / early leaving ${(r.perm_min ?? 0) + (r.early_min ?? 0)} min (${r.perm_free ?? 0} free): −${rupee(pc)}`);
+  const inc = pay.incentive ?? r.incentive ?? 0;
+  if (inc) lines.push(`Incentive (sales ${rupee(r.sales ?? 0)}${r.target ? `, target ${rupee(r.target)}` : ''}): +${rupee(inc)}`);
   if (pay.bonus) lines.push(`Bonus: +${rupee(pay.bonus)}`);
   if (pay.recovered) lines.push(`Advance / staff credit taken: −${rupee(pay.recovered)}`);
   lines.push(`*Paid: ${rupee(pay.net)}*`);

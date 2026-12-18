@@ -444,3 +444,9 @@ input.tiny { width: 90px; }
 .att-punch .btn.big { width: 100%; font-size: 1.2rem; padding: 14px; }
 .att-done { text-align: center; }
 .att-big { font-size: 3.5rem; color: #1d6b36; line-height: 1; }
+.link-btn { background: none; border: 0; padding: 0 2px; cursor: pointer; color: var(--red, #7a1f2b); font: inherit; }
+.att-offer { border-top: 1px dashed #ddd; margin-top: 12px; padding-top: 10px; }
+.rule-lines { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.rule-lines label { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pay-rules h4 { margin: 12px 0 6px; }
+.att-loc { margin-top: 8px; }

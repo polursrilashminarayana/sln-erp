@@ -4,7 +4,7 @@ import { useSession } from '../lib/session';
 import { rs, toPaise } from '../lib/gst';
 
 interface Staff { id: string; name: string; phone: string | null; is_active: boolean; sort_order: number }
-interface Pay { staff_id: string; monthly_salary: number; joining_date: string | null; leaving_date: string | null; paid_leaves: number; late_cut: number; weekly_off: number | null }
+interface Pay { staff_id: string; monthly_salary: number; joining_date: string | null; leaving_date: string | null; paid_leaves: number; late_cut: number; weekly_off: number | null; sales_target: number; inc_pct: number | null }
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
@@ -49,7 +49,7 @@ export default function StaffScreen() {
         <div className="pay-scroll">
           <table className="staff-table">
             <thead><tr><th>{t('name')}</th><th>{t('phone')}</th><th>{t('monthlySalary')} ₹</th><th>{t('joiningDate')}</th><th>{t('leavingDate')}</th>
-              <th>{t('paidLeaves')}</th><th>{t('lateCutEach')} ₹</th><th>{t('weeklyOff')}</th><th className="num">{t('staffOwes')}</th><th>{t('active')}</th></tr></thead>
+              <th>{t('paidLeaves')}</th><th>{t('lateCutEach')} ₹</th><th>{t('weeklyOff')}</th><th>{t('salesTarget')} ₹</th><th>{t('incentivePct')}</th><th className="num">{t('staffOwes')}</th><th>{t('active')}</th></tr></thead>
             <tbody>
               {list.map((s) => {
                 const p = pay[s.id];
@@ -67,6 +67,10 @@ export default function StaffScreen() {
                       onBlur={(e) => toPaise(e.target.value || '0') !== (p?.late_cut ?? 0) && savePay(s.id, { late_cut: toPaise(e.target.value || '0') })} /></td>
                     <td><select value={p?.weekly_off ?? ''} onChange={(e) => savePay(s.id, { weekly_off: e.target.value === '' ? null : Number(e.target.value) })}>
                       <option value="">—</option>{DAYS.map((d, i) => <option key={d} value={i}>{t(d)}</option>)}</select></td>
+                    <td><input className="w-small" inputMode="decimal" defaultValue={p?.sales_target ? String(p.sales_target / 100) : ''} placeholder="0"
+                      onBlur={(e) => toPaise(e.target.value || '0') !== (p?.sales_target ?? 0) && savePay(s.id, { sales_target: toPaise(e.target.value || '0') })} /></td>
+                    <td><input className="w-small" inputMode="decimal" defaultValue={p?.inc_pct != null ? String(p.inc_pct) : ''} placeholder={t('asRule')}
+                      onBlur={(e) => { const v = e.target.value.trim() === '' ? null : Math.min(100, Math.max(0, Number(e.target.value) || 0)); if (v !== (p?.inc_pct ?? null)) savePay(s.id, { inc_pct: v }); }} /></td>
                     <td className="num">{due[s.id] ? rs(due[s.id]) : '—'}</td>
                     <td><button className={s.is_active ? 'chip on' : 'chip'} onClick={() => run(supabase.from('staff').update({ is_active: !s.is_active }).eq('id', s.id))}>{s.is_active ? t('active') : t('inactive')}</button></td>
                   </tr>
