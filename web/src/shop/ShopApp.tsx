@@ -368,20 +368,26 @@ function CartPage(c: Ctx) {
 function Checkout(c: Ctx) {
   const s = c.site!;
   const [f, setF] = useState(() => load('shop.me', { name: '', mobile: '', address: '', city: '', pincode: '' }));
+  const abroadOn = !!s.delivery.abroad?.on && (s.delivery.abroad?.countries.length ?? 0) > 0;
+  const [country, setCountry] = useState(''); // '' = India
+  const intl = abroadOn && country !== '';
   const [how, setHow] = useState<'courier' | 'pickup'>('courier');
-  const [pay, setPay] = useState<'upi' | 'cod'>(s.payments.upi ? 'upi' : 'cod');
+  const [payIn, setPay] = useState<'upi' | 'cod'>(s.payments.upi ? 'upi' : 'cod');
+  const pay: 'upi' | 'cod' | 'bank' = intl ? 'bank' : payIn;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   if (!c.cart.length) return <div className="center-pad"><p>{c.t('emptyCart')}</p><a className="sh-btn" href="#/">{c.t('continueShopping')}</a></div>;
   const items = itemsTotal(c.cart);
-  const area = how === 'courier' ? areaFor(f.pincode, s.delivery.areas) : null;
-  const fee = how === 'pickup' ? 0 : area ? deliveryFee(items, area, false) : null;
+  const ctry = intl ? s.delivery.abroad!.countries.find((x) => x.name === country) ?? null : null;
+  const area = intl ? (ctry ? { code: 'WORLD', name: ctry.name, fee: ctry.fee ?? 0, free_above: null, days: ctry.days } : null)
+    : how === 'courier' ? areaFor(f.pincode, s.delivery.areas) : null;
+  const fee = !intl && how === 'pickup' ? 0 : area ? deliveryFee(items, area, false) : null;
   const cod = pay === 'cod' ? s.payments.cod_fee : 0;
   const codTooHigh = pay === 'cod' && items > s.payments.cod_max;
   async function place() {
     setBusy(true); setErr(''); save('shop.me', f);
-    const { data, error } = await db.rpc('place_order', { p: { ...f, delivery: how, payment: pay, note, items: c.cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty })) } });
+    const { data, error } = await db.rpc('place_order', { p: { ...f, country: intl ? country : null, delivery: intl ? 'courier' : how, payment: pay, note, items: c.cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty })) } });
     setBusy(false);
     if (error) { setErr(error.message); return; }
     const r = data as { order_no: string; track_key: string; total: number };
@@ -397,20 +403,29 @@ function Checkout(c: Ctx) {
         <div className="sh-card">
           <h3>{c.t('yourDetails')}</h3>
           <label>{c.t('name')}<input value={f.name} autoComplete="name" onChange={(e) => set('name', e.target.value)} /></label>
-          <label>{c.t('mobile')}<input value={f.mobile} inputMode="tel" autoComplete="tel" maxLength={14} onChange={(e) => set('mobile', e.target.value)} /></label>
+          {abroadOn && <label>{c.t('country')}<select value={country} autoComplete="country-name" onChange={(e) => { setCountry(e.target.value); if (e.target.value) setHow('courier'); }}>
+            <option value="">{c.t('india')}</option>
+            {s.delivery.abroad!.countries.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+          </select></label>}
+          <label>{intl ? c.t('mobileIntl') : c.t('mobile')}<input value={f.mobile} inputMode="tel" autoComplete="tel" maxLength={18} onChange={(e) => set('mobile', e.target.value)} /></label>
+          {intl && <p className="sh-muted small">{c.t('abroadNote')}</p>}
           <h3>{c.t('howGet')}</h3>
           <label className="radio"><input type="radio" checked={how === 'courier'} onChange={() => setHow('courier')} /> {c.t('courier')}</label>
-          {s.delivery.pickup && <label className="radio"><input type="radio" checked={how === 'pickup'} onChange={() => setHow('pickup')} /> {c.t('pickup')}</label>}
+          {s.delivery.pickup && !intl && <label className="radio"><input type="radio" checked={how === 'pickup'} onChange={() => setHow('pickup')} /> {c.t('pickup')}</label>}
           {how === 'courier' && (<>
             <label>{c.t('address')}<textarea rows={2} value={f.address} autoComplete="street-address" onChange={(e) => set('address', e.target.value)} /></label>
             <div className="two"><label>{c.t('city')}<input value={f.city} autoComplete="address-level2" onChange={(e) => set('city', e.target.value)} /></label>
-              <label>{c.t('pincode')}<input value={f.pincode} inputMode="numeric" maxLength={6} autoComplete="postal-code" onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))} /></label></div>
-            {f.pincode.length === 6 && !area && <p className="bad small">{c.t('notDeliver')}</p>}
+              {intl
+                ? <label>{c.t('postal')}<input value={f.pincode} maxLength={12} autoComplete="postal-code" onChange={(e) => set('pincode', e.target.value.toUpperCase().replace(/[^A-Z0-9 -]/g, ''))} /></label>
+                : <label>{c.t('pincode')}<input value={f.pincode} inputMode="numeric" maxLength={6} autoComplete="postal-code" onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))} /></label>}</div>
+            {!intl && f.pincode.length === 6 && !area && <p className="bad small">{c.t('notDeliver')}</p>}
+            {intl && ctry?.fee == null && <p className="sh-muted small">{c.t('feeLater')}</p>}
             {area?.days && <p className="sh-muted small">{c.t('deliveryDays')} {area.days}</p>}
           </>)}
           <h3>{c.t('payment')}</h3>
-          {s.payments.upi && <label className="radio"><input type="radio" checked={pay === 'upi'} onChange={() => setPay('upi')} /> {c.t('upi')}</label>}
-          {s.payments.cod && <label className="radio"><input type="radio" checked={pay === 'cod'} onChange={() => setPay('cod')} /> {c.t('cod')}{s.payments.cod_fee > 0 ? ` (+${rs(s.payments.cod_fee)})` : ''}</label>}
+          {intl && <label className="radio"><input type="radio" checked readOnly /> {c.t('bank')}</label>}
+          {!intl && s.payments.upi && <label className="radio"><input type="radio" checked={pay === 'upi'} onChange={() => setPay('upi')} /> {c.t('upi')}</label>}
+          {!intl && s.payments.cod && <label className="radio"><input type="radio" checked={pay === 'cod'} onChange={() => setPay('cod')} /> {c.t('cod')}{s.payments.cod_fee > 0 ? ` (+${rs(s.payments.cod_fee)})` : ''}</label>}
           {codTooHigh && <p className="bad small">COD ≤ {rs(s.payments.cod_max)}</p>}
           <label>{c.t('note')}<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
@@ -447,6 +462,13 @@ function Done(c: Ctx & { keyId: string }) {
         </div>
       )}
       {o.payment === 'cod' && <p>💵 {c.t('codPay')}</p>}
+      {o.payment === 'bank' && (
+        <div className="upi-box">
+          <h3>{c.t('bank')}</h3>
+          <p className="sh-muted small">{c.t('bankPay')}</p>
+          <p style={{ whiteSpace: 'pre-line' }}><b>{s.payments.bank_note || 'Ask on WhatsApp'}</b></p>
+        </div>
+      )}
       <p className="sh-muted">{c.t('sendWhatsappHelp')}</p>
       <a className="sh-btn wa" target="_blank" rel="noreferrer" href={wa(s.whatsapp, orderMessage({ order_no: o.order_no, total: o.total, payment: o.payment, track: trackUrl }, o.lines, o.name))}>💬 {c.t('sendWhatsapp')}</a>
       <p><a href={`#/track/${c.keyId}`}>{c.t('track')} →</a></p>

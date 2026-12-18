@@ -10,7 +10,7 @@ type Status = 'new' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancel
 interface Line { id: number; description: string; qty: number; price: number; mrp: number; variant_id: string }
 interface Order {
   id: string; order_no: string; track_key: string; name: string; mobile: string; address: string | null; city: string | null; pincode: string | null;
-  delivery: 'courier' | 'pickup'; payment: 'upi' | 'cod'; payment_status: 'pending' | 'paid' | 'cod'; payment_ref: string | null;
+  delivery: 'courier' | 'pickup'; payment: 'upi' | 'cod' | 'bank'; country?: string | null; payment_status: 'pending' | 'paid' | 'cod'; payment_ref: string | null;
   items_total: number; delivery_fee: number; cod_fee: number; total: number; status: Status; courier: string | null; tracking_no: string | null;
   note: string | null; owner_note: string | null; sale_bill_id: string | null; timeline: { at: string; status: string; by?: string; note?: string }[];
   created_at: string; online_order_line: Line[]; bill: { bill_no: string; status: string } | null; ship: Ship;
@@ -62,7 +62,7 @@ export default function OnlineOrders() {
                 <tr key={x.id} className={`click ${open === x.id ? 'sel' : ''}`} onClick={() => setOpen(x.id)}>
                   <td><b className="mono">{x.order_no}</b><div className="small muted">{inDateTime(x.created_at)}</div></td>
                   <td>{x.name}<div className="small muted">{x.delivery === 'pickup' ? t('shopPickup') : `${x.city ?? ''} ${x.pincode ?? ''}`}</div></td>
-                  <td className="num"><b>{rs(x.total)}</b><div className="small">{x.payment === 'upi' ? (x.payment_status === 'paid' ? <span className="ok-text">UPI ✓</span> : <span className="warn">UPI ?</span>) : 'COD'}</div></td>
+                  <td className="num"><b>{rs(x.total)}</b><div className="small">{x.payment !== 'cod' ? (x.payment_status === 'paid' ? <span className="ok-text">{x.payment === 'bank' ? t('bankTransfer') : 'UPI'} ✓</span> : <span className="warn">{x.payment === 'bank' ? t('bankTransfer') : 'UPI'} ?</span>) : 'COD'}{x.country ? ` · ${x.country}` : ''}</div></td>
                   <td className="small nowrap">🛍 × {x.online_order_line.reduce((s, l) => s + l.qty, 0)}{x.bill && <div className="mono">{x.bill.bill_no}</div>}</td>
                 </tr>
               ))}
@@ -104,7 +104,7 @@ function Detail({ o, staff, counters, courierReady, onDone }: { o: Order; staff:
   const msgFor = (s: string) => {
     const head = `Hello ${o.name.split(' ')[0]}, your order ${o.order_no} from Sri Lashmi Narayana Silks & Readymades`;
     const tail = `\nTrack: ${trackUrl(o.track_key)}`;
-    if (s === 'confirmed') return `${head} is confirmed ✅. Total ${rs(o.total)}${o.payment === 'upi' && o.payment_status !== 'paid' ? ' — please pay by UPI and send the screenshot.' : '.'}${tail}`;
+    if (s === 'confirmed') return `${head} is confirmed ✅. Total ${rs(o.total)}${o.payment !== 'cod' && o.payment_status !== 'paid' ? (o.payment === 'bank' ? ' — please pay by bank transfer and send the receipt.' : ' — please pay by UPI and send the screenshot.') : '.'}${tail}`;
     if (s === 'packed') return `${head} is packed and will be sent soon 📦.${tail}`;
     if (s === 'shipped') return `${head} is shipped 🚚${courier ? ` by ${courier}` : ''}${trk ? `, tracking no. ${trk}` : ''}.${tail}`;
     if (s === 'delivered') return `${head} is delivered. Thank you for shopping with us 🙏. For exchange within 7 days, reply here.`;
@@ -138,10 +138,10 @@ function Detail({ o, staff, counters, courierReady, onDone }: { o: Order; staff:
         <div className="row gap wrap">
           <select value={staffId} onChange={(e) => setStaffId(e.target.value)}><option value="">— {t('servedBy')} —</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
           {counters.length > 1 && <select value={counterId || counters[0]?.id} onChange={(e) => setCounterId(e.target.value)}>{counters.map((c) => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select>}
-          <button className="btn mini" disabled={busy || (o.payment === 'upi' && o.payment_status !== 'paid')} onClick={makeBill}>🧾 {t('makeBill')}</button>
+          <button className="btn mini" disabled={busy || (o.payment !== 'cod' && o.payment_status !== 'paid')} onClick={makeBill}>🧾 {t('makeBill')}</button>
         </div>
       )}
-      {!billOk && o.payment === 'upi' && o.payment_status !== 'paid' && <p className="small muted">{t('billAfterPay')}</p>}
+      {!billOk && o.payment !== 'cod' && o.payment_status !== 'paid' && <p className="small muted">{t('billAfterPay')}</p>}
 
       {o.delivery === 'courier' && (<>
         <h4>{t('courierDetails')}</h4>

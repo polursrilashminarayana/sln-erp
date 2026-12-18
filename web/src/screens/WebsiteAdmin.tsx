@@ -112,6 +112,30 @@ function Settings() {
         </div>
         <p className="small muted">{t('upiFromShop')}</p>
         <hr />
+        <h3>{t('abroadTitle')}</h3>
+        {(() => {
+          const ab = s.delivery.abroad ?? { on: false, courier: 'Shiprocket X', countries: [] };
+          const setAb = (p: Partial<typeof ab>) => set({ delivery: { ...s.delivery, abroad: { ...ab, ...p } } });
+          const setC = (i: number, p: Partial<(typeof ab.countries)[number]>) => setAb({ countries: ab.countries.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+          return (<>
+            <label className="row"><input type="checkbox" checked={ab.on} onChange={(e) => setAb({ on: e.target.checked })} /> {t('abroadOn')}</label>
+            <p className="small muted">{t('abroadHelp')}</p>
+            <label>{t('courierName')}<input value={ab.courier} onChange={(e) => setAb({ courier: e.target.value })} /></label>
+            <table className="list"><thead><tr><th>{t('countryName')}</th><th>{t('deliveryCharge')} ₹</th><th>{t('daysToArrive')}</th><th /></tr></thead><tbody>
+              {ab.countries.map((x, i) => (
+                <tr key={i}>
+                  <td><input value={x.name} onChange={(e) => setC(i, { name: e.target.value })} /></td>
+                  <td><input className="w-num" inputMode="decimal" value={x.fee == null ? '' : x.fee / 100} placeholder="WhatsApp" onChange={(e) => setC(i, { fee: e.target.value === '' ? null : toPaise(e.target.value) })} /></td>
+                  <td><input className="w-num" value={x.days ?? ''} onChange={(e) => setC(i, { days: e.target.value })} /></td>
+                  <td><button className="btn ghost mini" aria-label="Remove" onClick={() => setAb({ countries: ab.countries.filter((_, j) => j !== i) })}>✕</button></td>
+                </tr>
+              ))}
+            </tbody></table>
+            <button className="link small" onClick={() => setAb({ countries: [...ab.countries, { name: '', fee: null, days: '7–12 days' }] })}>+ {t('addCountry')}</button>
+            <label>{t('bankNote')}<textarea rows={4} value={s.payments.bank_note ?? ''} onChange={(e) => set({ payments: { ...s.payments, bank_note: e.target.value } })} /></label>
+          </>);
+        })()}
+        <hr />
         <label className="row"><input type="checkbox" checked={s.auto_confirm} onChange={(e) => set({ auto_confirm: e.target.checked })} /> {t('autoConfirm')}</label>
       </div>
 

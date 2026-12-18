@@ -7,11 +7,14 @@ export interface Product {
   description: string | null; featured: boolean; mrp: number; price: number; photos: string[]; colours: Colour[];
 }
 export interface Area { code: string; name: string; fee: number; free_above: number | null; days?: string }
+/** Other countries: courier (Shiprocket X), paid by bank transfer. fee null = told on WhatsApp after packing. */
+export interface Country { name: string; fee: number | null; days?: string }
+export interface Abroad { on: boolean; courier: string; countries: Country[] }
 export interface Site {
   open: boolean; strip: string; tagline: string; about: string; whatsapp: string;
   banners: { path: string; title?: string; link?: string }[];
-  delivery: { areas: Area[]; pickup: boolean };
-  payments: { upi: boolean; cod: boolean; cod_fee: number; cod_max: number };
+  delivery: { areas: Area[]; pickup: boolean; abroad?: Abroad };
+  payments: { upi: boolean; cod: boolean; cod_fee: number; cod_max: number; bank_note?: string };
   auto_confirm: boolean;
   countdown: { on: boolean; title: string; ends_at: string | null };
   policies: { shipping: string; returns: string; privacy: string; terms: string };
@@ -63,7 +66,7 @@ export function orderMessage(o: { order_no: string; total: number; payment: stri
   return [
     `Hello, I placed order *${o.order_no}* on your website.`,
     ...cart.map((l) => `• ${l.name} ${[l.colour, l.size].filter(Boolean).join(' / ')} × ${l.qty} = ${r(l.price * l.qty)}`),
-    `Total: *${r(o.total)}* (${o.payment === 'upi' ? 'UPI' : 'Cash on delivery'})`,
+    `Total: *${r(o.total)}* (${o.payment === 'upi' ? 'UPI' : o.payment === 'bank' ? 'Bank transfer' : 'Cash on delivery'})`,
     `Name: ${name}`,
     `Track: ${o.track}`,
   ].join('\n');
