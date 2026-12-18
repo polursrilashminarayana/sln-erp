@@ -3,7 +3,7 @@
   "productName": "SLN ERP",
   "version": "1.0.0",
   "identifier": "in.srilashminarayana.erp",
-  "build": { "frontendDist": "../dist" },
+  "build": { "frontendDist": "../www" },
   "app": {
     "windows": [
       {
