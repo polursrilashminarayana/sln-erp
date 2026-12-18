@@ -28,10 +28,12 @@ import Attendance from './screens/Attendance';
 import Payroll from './screens/Payroll';
 import Customers from './screens/Customers';
 import FeedbackPage from './screens/FeedbackPage';
+import Reports from './screens/Reports';
 
-type Page = 'dashboard' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'reports' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
+  { page: 'reports', label: 'reports', ownerOnly: true },
   { page: 'pos', label: 'billing', ownerOnly: false },
   { page: 'sales', label: 'sales', ownerOnly: false },
   { page: 'customers', label: 'customers', ownerOnly: true },
@@ -131,6 +133,7 @@ export default function App() {
         {current === 'attendance' && <Attendance />}
         {current === 'payroll' && <Payroll />}
         {current === 'customers' && <Customers />}
+        {current === 'reports' && <Reports />}
         {current === 'products' && <Products />}
         {current === 'tags' && <Tags />}
         {current === 'masters' && <MastersScreen />}

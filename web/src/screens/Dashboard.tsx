@@ -3,8 +3,14 @@ import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { inDate } from '../lib/format';
 import { rs } from '../lib/gst';
+import OwnerDashboard from './OwnerDashboard';
 
 export default function Dashboard() {
+  const { isOwner } = useSession();
+  return isOwner ? <OwnerDashboard /> : <CashierDashboard />;
+}
+
+function CashierDashboard() {
   const { t, me, session } = useSession();
   const [fy, setFy] = useState<{ label: string; start_date: string; end_date: string } | null>(null);
   const [counters, setCounters] = useState<number>(0);

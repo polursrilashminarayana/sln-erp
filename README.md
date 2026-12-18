@@ -78,6 +78,12 @@ npm run dev
 - **Reminders**: birthdays and anniversaries in the next 7 days, regulars not seen for 3–12 months, credit dues, unhappy feedback — each with a ready WhatsApp message.
 - **Feedback**: WhatsApp bills end with a "Rate your visit" link (`#/f/<bill key>`, no login, one answer per bill, 60 days). Ratings by staff member; follow up on low ratings.
 
+## Phase 8 · Owner dashboard and reports (built 18 Dec 2026, owner only)
+- **Dashboard** (owner's home screen, works on the phone): today's sales vs the same day last week, bills, average bill, profit and margin, expected cash in the drawer, month so far vs the same days last month, profit after expenses; alerts for reorder, dead stock, dues, unused credit notes and attendance; 30-day and hourly charts, payment split, staff today, best sellers this week, stock value. Refreshes every minute; any past day can be opened.
+- **Daily summary**: one tap sends today's numbers to the owner's WhatsApp (free WhatsApp link; the number is asked once).
+- **39 reports** in 8 groups — sales (day, month, hour, weekday, payment, counter, bill register, discounts, returns, cancelled bills, credit notes, HSN/GST), what sells (category / brand / product profit, sizes, colours, sell-through), stock (value by category, reorder list, dead stock, stock age, adjustments), purchases (by supplier, register, supplier balances), customers (top, by month, dues, points, feedback), money (profit by month, expenses, cash by day), staff (performance, daily incentive sheet, attendance, salary) and price-change audit. Date presets, sort, filter, totals, charts, Excel download and Print/PDF.
+- One server function `report(name, from, to)` builds every report; `dashboard(day)` builds the home screen. Profit uses each item's average cost.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.
