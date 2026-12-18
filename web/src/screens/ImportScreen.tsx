@@ -42,9 +42,9 @@ export default function ImportScreen() {
   async function template() {
     const m = masters ?? await loadMasters(); setMasters(m);
     const example: (string | number)[][] = [
-      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'L', 'Black', '01', 280, '', 60, '', 130, 5, '', 3],
-      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'XL', 'Black', '001', 280, '', 60, '', 130, 4, '', 3],
-      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'XXL', 'Black', '0001', 280, 10, '', '', 130, 2, '', 2],
+      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'L', 'Black', '01', 280, '', 60, '', 130, 5, '', 3, 15],
+      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'XL', 'Black', '001', 280, '', 60, '', 130, 4, '', 3, 15],
+      ['Fly Feel', 'Full Length Leggings', 'Leggings', 'XXL', 'Black', '0001', 280, 10, '', '', 130, 2, '', 2, 10],
     ];
     const head = TEMPLATE_HEADERS.map((h) => ({ value: h, fontWeight: 'bold' as const }));
     const body = example.map((r) => r.map((v, i) => (i === 5 ? { value: String(v), type: String, format: '@' } : v)));
@@ -86,7 +86,7 @@ export default function ImportScreen() {
       const { error } = await supabase.rpc('save_product', { p: {
         id: p.id, brand_name: p.brand_name, name: p.name, category_id: p.category_id, size_set_id: p.size_set_id,
         mrp_paise: p.mrp_paise, price_paise: p.price_paise, hsn_code: p.hsn_code,
-        variants: p.variants.map((v) => ({ size: v.size, colour_id: colourId(v.colour), sku: v.sku, opening_qty: v.opening_qty, cost_paise: v.cost_paise, reorder_level: v.reorder_level })),
+        variants: p.variants.map((v) => ({ size: v.size, colour_id: colourId(v.colour), sku: v.sku, opening_qty: v.opening_qty, cost_paise: v.cost_paise, reorder_level: v.reorder_level, max_stock: v.max_stock })),
       } });
       if (error) log.push(`${t('row')} ${p.rows.join(', ')}: ${error.message}`); else ok++;
     }

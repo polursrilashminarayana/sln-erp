@@ -125,6 +125,10 @@ All apps open the same live ERP, so they update by themselves and every device s
 - **Shop location**: owner stands in the shop and taps *Set shop location*; with *Check shop location* on, a mark is accepted only within the allowed distance (default 150 m). Location is saved with each IN/OUT.
 - **Salary rules** (Salary → Salary rules): closing time; free lates per month and either ₹ per extra late or half a day per N extra lates; very late (more than N minutes after opening) = half day; free permission minutes per month, with permission minutes (Attendance → Day) plus early leaving (from the QR OUT time) beyond that cut at the per-minute pay; incentive = % of sales above the monthly target, or % of all sales once the target is reached (target and % per person on Staff & salary). Joining / leaving mid-month pays only those days. The salary page shows each cut and the incentive (tick to include) and the payslip lists them.
 
+## Stock limits (added 18 Dec 2026)
+- Each item (size / colour) has a **min stock** (= reorder level: low-stock alert and reorder list) and an optional **max stock**. Set both in *Add / edit product* (applies to all its sizes and colours), in *Bulk import* (columns `Reorder at` and `Max stock`), or per row on the Stock page (Min – Max boxes).
+- Max stock: purchase orders made from the reorder list fill up to the max; Smart reorder never suggests buying above it; Stock page filter *Over max*. Max can't be below min.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

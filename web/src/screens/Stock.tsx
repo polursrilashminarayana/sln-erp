@@ -23,7 +23,8 @@ export default function Stock() {
   const [branch, setBranch] = useState('');
   const [suppliers, setSuppliers] = useState<Record<string, string>>({});
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<'all' | 'low' | 'out' | 'old'>('all');
+  const [filter, setFilter] = useState<'all' | 'low' | 'out' | 'old' | 'over'>('all');
+  const [maxOf, setMaxOf] = useState<Map<string, number>>(new Map());
   const [hist, setHist] = useState<{ row: SRow; moves: Move[] } | null>(null);
   const [adj, setAdj] = useState<{ row: SRow; qty: string; reason: string } | null>(null);
   const [count, setCount] = useState<Record<string, number>>({});
@@ -36,6 +37,8 @@ export default function Stock() {
       fetchAll<{ variant_id: string; branch_id: string; qty: number }>((a, b) => supabase.from('stock_balance').select('variant_id,branch_id,qty').order('variant_id').order('branch_id').range(a, b))]);
     setRaw((s.data as SRow[]) ?? []);
     setBranches(br.data ?? []);
+    const mx = await fetchAll<{ id: string; max_stock: number | null }>((a, b) => supabase.from('product_variant').select('id,max_stock').not('max_stock', 'is', null).order('id').range(a, b));
+    setMaxOf(new Map(mx.data.map((x) => [x.id, x.max_stock as number])));
     setBal(new Map(sb.data.map((x) => [`${x.variant_id}|${x.branch_id}`, x.qty])));
     setSuppliers(Object.fromEntries((sup.data ?? []).map((x) => [x.id, x.name])));
   }
@@ -48,9 +51,10 @@ export default function Stock() {
     const s = q.trim().toLowerCase();
     return rows.filter((r) => (!s || r.sku.toLowerCase().startsWith(s) || r.product_name.toLowerCase().includes(s) || (r.brand ?? '').toLowerCase().includes(s))
       && (filter === 'all' || (filter === 'out' && r.stock_qty <= 0) || (filter === 'low' && r.stock_qty > 0 && r.stock_qty <= r.reorder_level)
-        || (filter === 'old' && r.stock_qty > 0 && (days(r.last_in_at) ?? 0) > 90)))
+        || (filter === 'old' && r.stock_qty > 0 && (days(r.last_in_at) ?? 0) > 90)
+        || (filter === 'over' && maxOf.has(r.variant_id) && r.stock_qty > maxOf.get(r.variant_id)!)))
       .sort((a, b) => a.product_name.localeCompare(b.product_name) || a.sku.localeCompare(b.sku));
-  }, [rows, q, filter]);
+  }, [rows, q, filter, maxOf]);
   const totals = useMemo(() => ({
     pieces: rows.reduce((a, r) => a + Math.max(0, r.stock_qty), 0),
     value: rows.reduce((a, r) => a + Math.max(0, r.value_at_cost), 0),
@@ -66,6 +70,10 @@ export default function Stock() {
     return [...g.entries()];
   }, [reorder]);
 
+  async function saveLimit(id: string, patch: { reorder_level?: number; max_stock?: number | null }) {
+    const { error } = await supabase.from('product_variant').update(patch).eq('id', id);
+    if (error) setMsg(error.message.includes('Max stock') ? t('maxBelowMin') : error.message); else { setMsg(t('saved')); void load(); }
+  }
   async function showHistory(r: SRow) {
     const { data } = await supabase.from('stock_ledger').select('id,at,qty,kind,note,ref_type').eq('variant_id', r.variant_id).order('at', { ascending: false }).limit(300);
     setHist({ row: r, moves: (data as Move[]) ?? [] }); setTab('history');
@@ -87,7 +95,7 @@ export default function Stock() {
   }
   function makePo(supplierId: string, items: SRow[]) {
     const chosen = items.filter((r) => pick[r.variant_id] !== false);
-    stagePo(supplierId || null, chosen.map((r) => ({ variant_id: r.variant_id, qty: Math.max(1, r.reorder_level * 2 - Math.max(0, r.stock_qty)), cost: r.last_cost ?? r.cost_paise ?? 0 })));
+    stagePo(supplierId || null, chosen.map((r) => ({ variant_id: r.variant_id, qty: Math.max(1, (maxOf.get(r.variant_id) ?? r.reorder_level * 2) - Math.max(0, r.stock_qty)), cost: r.last_cost ?? r.cost_paise ?? 0 })));
     location.hash = '#/orders';
   }
 
@@ -112,7 +120,7 @@ export default function Stock() {
         <div className="row wrap filters">
           <input className="grow" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
           <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} style={{ width: 'auto' }}>
-            <option value="all">{t('all')}</option><option value="low">{t('lowStock')}</option><option value="out">{t('outOfStock')}</option><option value="old">{t('oldStock')}</option>
+            <option value="all">{t('all')}</option><option value="low">{t('lowStock')}</option><option value="out">{t('outOfStock')}</option><option value="old">{t('oldStock')}</option><option value="over">{t('overMax')}</option>
           </select>
         </div>
         {adj && (
@@ -126,14 +134,15 @@ export default function Stock() {
         )}
         <div className="card flush">
           <table className="list">
-            <thead><tr><th>{t('sku')}</th><th>{t('productName')}</th><th>{t('size')}</th><th>{t('colour')}</th><th className="num">{t('stock')}</th><th className="num">{t('cost')}</th><th className="num">{t('valueAtCost')}</th><th className="num">{t('age')}</th><th /></tr></thead>
+            <thead><tr><th>{t('sku')}</th><th>{t('productName')}</th><th>{t('size')}</th><th>{t('colour')}</th><th className="num">{t('stock')}</th><th className="num">{t('minMax')}</th><th className="num">{t('cost')}</th><th className="num">{t('valueAtCost')}</th><th className="num">{t('age')}</th><th /></tr></thead>
             <tbody>{shown.slice(0, 600).map((r) => {
               const low = r.stock_qty <= 0 ? 'out' : r.stock_qty <= r.reorder_level ? 'low' : '';
               const age = days(r.last_in_at);
               return (
                 <tr key={r.variant_id}>
                   <td className="mono"><b>{r.sku}</b></td><td><span className="muted small">{r.brand}</span> {r.product_name}</td><td>{r.size}</td><td>{r.colour ?? '—'}</td>
-                  <td className="num"><span className={`stock ${low}`}>{r.stock_qty}</span></td>
+                  <td className="num"><span className={`stock ${low}`}>{r.stock_qty}</span>{maxOf.has(r.variant_id) && r.stock_qty > maxOf.get(r.variant_id)! && <div className="small warn-text">{t('overMax')}</div>}</td>
+                  <td className="num nowrap"><Limit v={r.reorder_level} on={(n) => saveLimit(r.variant_id, { reorder_level: n ?? 0 })} /> – <Limit v={maxOf.get(r.variant_id) ?? null} on={(n) => saveLimit(r.variant_id, { max_stock: n })} /></td>
                   <td className="num small">{r.cost_paise != null ? rs(r.cost_paise) : '—'}</td><td className="num">{rs(Math.max(0, r.value_at_cost))}</td>
                   <td className={`num small ${age != null && age > 90 ? 'warn-text' : 'muted'}`}>{age != null ? `${age} ${t('days')}` : ''}</td>
                   <td className="nowrap"><button className="btn ghost mini" onClick={() => showHistory(r)}>{t('itemHistory')}</button>
@@ -190,4 +199,10 @@ export default function Stock() {
       )}
     </section>
   );
+}
+
+/** Small number box that saves when you leave it; empty = no limit. */
+function Limit({ v, on }: { v: number | null; on: (n: number | null) => void }) {
+  return <input key={String(v)} className="tiny limit" inputMode="numeric" defaultValue={v ?? ''} placeholder="—"
+    onBlur={(e) => { const t = e.target.value.trim(); const n = t === '' ? null : Math.max(0, parseInt(t, 10) || 0); if (n !== v) on(n); }} />;
 }

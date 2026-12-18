@@ -81,3 +81,16 @@ describe('bulk import', () => {
     expect(r.problems.map((p) => p.message)).toContain('Column "Product name" is missing');
   });
 });
+
+describe('stock limits in bulk import', () => {
+  it('reads Reorder at and Max stock, and checks max is not below min', () => {
+    const r = parseRows([
+      H,
+      row({ 'Product name': 'A', Category: 'Leggings', Size: 'L', SKU: 'A1', MRP: 100, 'Reorder at': 3, 'Max stock': 15 }),
+      row({ 'Product name': 'A', Category: 'Leggings', Size: 'XL', SKU: 'A2', MRP: 100, 'Reorder at': 3 }),
+      row({ 'Product name': 'B', Category: 'Leggings', SKU: 'B1', MRP: 100, 'Reorder at': 5, 'Max stock': 2 }),
+    ], masters, new Set(), []);
+    expect(r.products[0].variants.map((v) => [v.reorder_level, v.max_stock])).toEqual([[3, 15], [3, null]]);
+    expect(r.problems).toEqual([{ row: 4, message: 'Max stock is below Reorder at' }]);
+  });
+});

@@ -24,6 +24,8 @@ export default function ProductForm({ masters, productId, onDone }:
   const [mrp, setMrp] = useState('');
   const [price, setPrice] = useState('');
   const [cost, setCost] = useState('');
+  const [minStock, setMinStock] = useState('');
+  const [maxStock, setMaxStock] = useState('');
   const [discPct, setDiscPct] = useState('');
   const [discFlat, setDiscFlat] = useState('');
   const [ruleId, setRuleId] = useState('');
@@ -58,6 +60,8 @@ export default function ProductForm({ masters, productId, onDone }:
         c[key(v.size, ck)] = { id: v.id, sku: v.sku, qty: '', stock: stock[v.id] ?? 0 };
         if (!sz.includes(v.size)) sz.push(v.size);
         if (!cl.includes(ck)) cl.push(ck);
+        if (v.reorder_level) setMinStock(String(v.reorder_level));
+        if (v.max_stock != null) setMaxStock(String(v.max_stock));
         const vc = Array.isArray(v.variant_cost) ? v.variant_cost[0] : v.variant_cost;
         if (vc?.cost_paise != null) setCost(String(vc.cost_paise / 100));
       }
@@ -145,6 +149,11 @@ export default function ProductForm({ masters, productId, onDone }:
     if (pricePaise > mrpP) return setMsg('Selling price cannot be more than MRP');
     if (costP != null && Number.isNaN(costP)) return setMsg(`${t('cost')}?`);
     if (hsn && !/^[0-9]{4,8}$/.test(hsn)) return setMsg('HSN: 4 to 8 digits');
+    const minN = minStock.trim() ? parseInt(minStock, 10) : 0;
+    const maxN = maxStock.trim() ? parseInt(maxStock, 10) : null;
+    if (Number.isNaN(minN) || minN < 0) return setMsg(`${t('minStock')}?`);
+    if (maxN != null && (Number.isNaN(maxN) || maxN < 0)) return setMsg(`${t('maxStock')}?`);
+    if (maxN != null && maxN < minN) return setMsg(t('maxBelowMin'));
     const variants = [];
     for (const ck of colourRows) for (const s of sizes) {
       const c = cells[key(s, ck)];
@@ -152,7 +161,7 @@ export default function ProductForm({ masters, productId, onDone }:
       if (!SKU_RE.test(c.sku.trim())) return setMsg(`SKU "${c.sku}": letters, numbers, / _ - only`);
       const qty = c.qty ? parseInt(c.qty, 10) : 0;
       if (Number.isNaN(qty) || qty < 0) return setMsg(`${t('openingQty')} "${c.qty}"?`);
-      variants.push({ id: c.id, size: s, colour_id: ck === NO_COLOUR ? null : ck, sku: c.sku.trim(), opening_qty: c.id ? 0 : qty });
+      variants.push({ id: c.id, size: s, colour_id: ck === NO_COLOUR ? null : ck, sku: c.sku.trim(), opening_qty: c.id ? 0 : qty, reorder_level: minN, max_stock: maxN });
     }
     if (variants.length === 0) return setMsg('Type at least one SKU in the grid.');
     setBusy(true);
@@ -199,6 +208,10 @@ export default function ProductForm({ masters, productId, onDone }:
         </div>
         <label>{t('sellingPrice')} (₹) *<input className="strong" inputMode="decimal" value={price} onChange={(e) => onPrice(e.target.value)} /></label>
         <label>{t('cost')} (₹) <span className="tag-owner">{t('ownerOnly')}</span><input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></label>
+        <div className="disc-pair">
+          <label>{t('minStock')} <span className="small muted">({t('perSizeColour')})</span><input inputMode="numeric" value={minStock} placeholder="0" onChange={(e) => setMinStock(e.target.value.replace(/\D/g, ''))} /></label>
+          <label>{t('maxStock')} <span className="small muted">({t('perSizeColour')})</span><input inputMode="numeric" value={maxStock} placeholder={t('noLimit')} onChange={(e) => setMaxStock(e.target.value.replace(/\D/g, ''))} /></label>
+        </div>
         <label>{t('gstRule')}
           <select value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
             <option value="">{category ? `${masters.rules.find((r) => r.id === category.tax_rule_id)?.name ?? '—'} (${t('fromCategory')})` : '—'}</option>

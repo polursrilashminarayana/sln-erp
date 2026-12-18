@@ -450,3 +450,4 @@ input.tiny { width: 90px; }
 .rule-lines label { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .pay-rules h4 { margin: 12px 0 6px; }
 .att-loc { margin-top: 8px; }
+input.limit { width: 52px; text-align: center; padding: 4px; }

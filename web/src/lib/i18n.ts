@@ -950,6 +950,13 @@ export const en = {
   asRule: 'as rule',
   permissionMin: 'Permission min',
   permissionHelp: 'Minutes of permission given today (short leave). Leaving early is counted automatically from the QR OUT time.',
+  minStock: 'Min stock (reorder at)',
+  maxStock: 'Max stock',
+  perSizeColour: 'each size / colour',
+  noLimit: 'no limit',
+  maxBelowMin: 'Max stock cannot be below the min stock',
+  overMax: 'Over max',
+  minMax: 'Min – Max',
 } as const;
 
 export type Key = keyof typeof en;
@@ -1903,6 +1910,13 @@ export const ta: Record<Key, string> = {
   asRule: 'விதிப்படி',
   permissionMin: 'அனுமதி நிமி',
   permissionHelp: 'இன்று கொடுத்த அனுமதி நிமிடங்கள். சீக்கிரம் சென்றது QR OUT நேரத்திலிருந்து தானாகக் கணக்கிடப்படும்.',
+  minStock: 'குறைந்தபட்ச இருப்பு (மறு ஆர்டர்)',
+  maxStock: 'அதிகபட்ச இருப்பு',
+  perSizeColour: 'ஒவ்வொரு அளவு / நிறம்',
+  noLimit: 'வரம்பு இல்லை',
+  maxBelowMin: 'அதிகபட்ச இருப்பு குறைந்தபட்சத்தைவிடக் குறைவாக இருக்கக்கூடாது',
+  overMax: 'அதிகபட்சத்துக்கு மேல்',
+  minMax: 'குறை – அதிக',
 };
 
 export const dict: Record<Lang, Record<Key, string>> = { en, ta };

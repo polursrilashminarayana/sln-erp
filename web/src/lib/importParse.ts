@@ -3,12 +3,12 @@ import { categoryOptions, SKU_RE, type Masters } from './catalogue';
 import { priceFromFlat, priceFromPercent } from './pricing';
 
 export const TEMPLATE_HEADERS = [
-  'Brand', 'Product name', 'Category', 'Size', 'Colour', 'SKU', 'MRP', 'Discount %', 'Discount ₹', 'Selling price', 'Cost', 'Opening stock', 'HSN', 'Reorder at',
+  'Brand', 'Product name', 'Category', 'Size', 'Colour', 'SKU', 'MRP', 'Discount %', 'Discount ₹', 'Selling price', 'Cost', 'Opening stock', 'HSN', 'Reorder at', 'Max stock',
 ] as const;
 
 export interface ExistingProduct { product_id: string; brand: string | null; product_name: string; category_id: string }
 export interface Problem { row: number; message: string }
-export interface ImportVariant { size: string; colour: string; sku: string; opening_qty: number; cost_paise: number | null; reorder_level: number }
+export interface ImportVariant { size: string; colour: string; sku: string; opening_qty: number; cost_paise: number | null; reorder_level: number; max_stock: number | null }
 export interface ImportProduct {
   key: string; id: string | null; brand_name: string; name: string; category_id: string; category_label: string;
   mrp_paise: number; price_paise: number; hsn_code: string | null; size_set_id: string | null;
@@ -115,6 +115,10 @@ export function parseRows(sheet: Cell[][], masters: Masters, existingSkus: Set<s
     if (Number.isNaN(qty) || qty < 0) errs.push('Opening stock must be a whole number');
     const reorder = int(get('Reorder at'));
     if (Number.isNaN(reorder) || reorder < 0) errs.push('Reorder at must be a whole number');
+    const maxCell = norm(get('Max stock'));
+    const maxStock = maxCell === '' ? null : int(get('Max stock'));
+    if (maxStock != null && (Number.isNaN(maxStock) || maxStock < 0)) errs.push('Max stock must be a whole number');
+    else if (maxStock != null && !Number.isNaN(reorder) && maxStock < reorder) errs.push('Max stock is below Reorder at');
     const hsn = norm(get('HSN'));
     if (hsn && !/^[0-9]{4,8}$/.test(hsn)) errs.push('HSN must be 4 to 8 digits');
     const colour = norm(get('Colour'));
@@ -137,7 +141,7 @@ export function parseRows(sheet: Cell[][], masters: Masters, existingSkus: Set<s
       problems.push({ row: rowNo, message: `Size ${size || '—'} / colour ${colour || '—'} repeats in this product` });
       continue;
     }
-    p.variants.push({ size, colour, sku, opening_qty: qty, cost_paise: cost, reorder_level: reorder });
+    p.variants.push({ size, colour, sku, opening_qty: qty, cost_paise: cost, reorder_level: reorder, max_stock: maxStock });
     p.rows.push(rowNo);
   }
 
