@@ -36,3 +36,25 @@ describe('ai helpers', () => {
     await expect(ask({ gemini_key: 'bad', model: 'm' }, 'q', [], 's', vi.fn())).rejects.toThrow('not valid');
   });
 });
+
+describe('model and history', () => {
+  it('moves old 2.x model names to the current default', async () => {
+    const { modelOf, DEFAULT_MODEL } = await import('./ai');
+    expect(modelOf({ gemini_key: 'k', model: 'gemini-2.5-flash' })).toBe(DEFAULT_MODEL);
+    expect(modelOf({ gemini_key: 'k', model: '' })).toBe(DEFAULT_MODEL);
+    expect(modelOf({ gemini_key: 'k', model: 'gemini-3.6-flash' })).toBe('gemini-3.6-flash');
+  });
+  it('keeps history starting at a question', async () => {
+    const { trimHistory } = await import('./ai');
+    const h = [
+      { role: 'user' as const, parts: [{ text: 'q1' }] },
+      { role: 'model' as const, parts: [{ functionCall: { name: 'dashboard', args: {} } }] },
+      { role: 'user' as const, parts: [{ functionResponse: { name: 'dashboard', response: {} } }] },
+      { role: 'model' as const, parts: [{ text: 'a1' }] },
+      { role: 'user' as const, parts: [{ text: 'q2' }] },
+      { role: 'model' as const, parts: [{ text: 'a2' }] },
+    ];
+    expect(trimHistory(h, 4).map((c) => c.parts[0].text ?? '·')).toEqual(['q2', 'a2']);
+    expect(trimHistory(h, 12)).toHaveLength(6);
+  });
+});

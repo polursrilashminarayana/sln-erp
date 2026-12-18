@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { rs } from '../lib/gst';
 import { inDate, inDateTime } from '../lib/format';
-import { ask, forModel, paiseToRupees, systemPrompt, type AiCfg, type Content } from '../lib/ai';
+import { DEFAULT_MODEL, ask, forModel, modelOf, paiseToRupees, systemPrompt, type AiCfg, type Content } from '../lib/ai';
 import { REPORTS, presetRange } from '../lib/reports';
 import { stagePo } from './PurchaseOrders';
 
@@ -13,7 +13,7 @@ const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 1
 export function useAiCfg() {
   const [cfg, setCfg] = useState<AiCfg | null>(null);
   const reload = () => supabase.from('setting').select('value').eq('key', 'ai').maybeSingle()
-    .then(({ data }) => setCfg((data as { value: AiCfg } | null)?.value ?? { gemini_key: '', model: 'gemini-2.5-flash' }));
+    .then(({ data }) => setCfg((data as { value: AiCfg } | null)?.value ?? { gemini_key: '', model: DEFAULT_MODEL }));
   useEffect(() => { void reload(); }, []);
   return { cfg, reload };
 }
@@ -244,7 +244,7 @@ function Watch({ cfg }: { cfg: AiCfg | null }) {
 function Setup({ cfg, onSaved }: { cfg: AiCfg; onSaved: () => void }) {
   const { t } = useSession();
   const [key, setKey] = useState('');
-  const [model, setModel] = useState(cfg.model || 'gemini-2.5-flash');
+  const [model, setModel] = useState(modelOf(cfg));
   const [msg, setMsg] = useState('');
   async function save(k: string) {
     const { error } = await supabase.from('setting').upsert({ key: 'ai', value: { gemini_key: k, model }, owner_only: true });
@@ -261,9 +261,9 @@ function Setup({ cfg, onSaved }: { cfg: AiCfg; onSaved: () => void }) {
       <p className="small">{cfg.gemini_key ? <span className="ok-text">✓ {t('aiKeySaved')} (…{cfg.gemini_key.slice(-4)})</span> : <span className="warn">{t('aiNoKey')}</span>}</p>
       <label>{t('aiKey')}<input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value.trim())} placeholder="AIza…" /></label>
       <label>{t('aiModel')}<select value={model} onChange={(e) => setModel(e.target.value)}>
-        <option value="gemini-2.5-flash">gemini-2.5-flash ({t('aiRecommended')})</option><option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite ({t('aiFaster')})</option></select></label>
+        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite ({t('aiRecommended')})</option><option value="gemini-3.6-flash">Gemini 3.6 Flash ({t('aiSmarter')})</option></select></label>
       <div className="row gap">
-        <button className="btn primary" disabled={!key && model === cfg.model} onClick={() => save(key || cfg.gemini_key)}>{t('save')}</button>
+        <button className="btn primary" disabled={!key && model === cfg.model && cfg.model === modelOf(cfg)} onClick={() => save(key || cfg.gemini_key)}>{t('save')}</button>
         {cfg.gemini_key && <button className="btn ghost danger" onClick={() => save('')}>{t('aiRemoveKey')}</button>}
       </div>
       <span className="msg">{msg}</span>

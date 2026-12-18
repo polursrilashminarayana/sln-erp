@@ -68,32 +68,46 @@ export function paiseToRupees(v: unknown): unknown {
   return v;
 }
 
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+/** Old 2.x model names are no longer given to new keys: use the current default instead. */
+export const modelOf = (cfg: AiCfg) => (!cfg.model || /^gemini-2/.test(cfg.model) ? DEFAULT_MODEL : cfg.model);
+
+/** Keep the chat short, starting at one of the person's own questions (a cut call/answer pair would be refused). */
+export function trimHistory(h: Content[], max = 12): Content[] {
+  const cut = h.slice(-max);
+  const i = cut.findIndex((c) => c.role === 'user' && c.parts.some((p) => p.text));
+  return i < 0 ? [] : cut.slice(i);
+}
+
 async function call(cfg: AiCfg, body: unknown): Promise<Content> {
-  const res = await fetch(`${API}/${cfg.model || 'gemini-2.5-flash'}:generateContent`, {
+  const res = await fetch(`${API}/${modelOf(cfg)}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini_key }, body: JSON.stringify(body),
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = (j as { error?: { message?: string; status?: string } }).error;
     if (res.status === 400 && /API key/i.test(m?.message ?? '')) throw new Error('The Gemini key is not valid. Check it in Smart helpers → AI setup.');
+    if (res.status === 404 || /no longer available|not found for API version|is not found/i.test(m?.message ?? '')) throw new Error(`Gemini model ${modelOf(cfg)} is not available for this key. Choose another model in Smart helpers → AI setup.`);
     if (res.status === 429) throw new Error('The free Gemini limit is used up for now. Try again in a minute (or tomorrow).');
     throw new Error(m?.message ?? `Gemini error ${res.status}`);
   }
   const c = (j as { candidates?: { content?: Content }[] }).candidates?.[0]?.content;
   if (!c) throw new Error('Gemini gave no answer. Try asking in other words.');
+  // keep every part as sent (Gemini 3 needs its thought signatures back on the next turn)
   return { role: 'model', parts: c.parts ?? [] };
 }
 
 /** One question → answer. `run` executes the tool calls against the shop database. Returns the answer and which reports were used. */
 export async function ask(cfg: AiCfg, question: string, history: Content[], system: string, run: Runner): Promise<{ answer: string; used: string[]; history: Content[] }> {
-  const contents: Content[] = [...history, { role: 'user', parts: [{ text: question }] }];
+  const contents: Content[] = [...trimHistory(history), { role: 'user', parts: [{ text: question }] }];
   const used: string[] = [];
   for (let step = 0; step < 5; step++) {
-    const reply = await call(cfg, { systemInstruction: { parts: [{ text: system }] }, contents, tools: TOOLS, generationConfig: { temperature: 0.2 } });
+    const reply = await call(cfg, { systemInstruction: { parts: [{ text: system }] }, contents, tools: TOOLS, generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } });
     contents.push(reply);
     const calls = reply.parts.filter((p) => p.functionCall);
     if (!calls.length) {
-      return { answer: reply.parts.map((p) => p.text ?? '').join('').trim() || '—', used, history: contents.slice(-12) };
+      return { answer: reply.parts.map((p) => p.text ?? '').join('').trim() || '—', used, history: trimHistory(contents) };
     }
     const responses: Part[] = [];
     for (const p of calls) {
@@ -118,6 +132,6 @@ export async function writeDescription(cfg: AiCfg, p: { name: string; brand?: st
     `Write ${lang === 'ta' ? 'in simple Tamil' : 'in simple English'}: one warm sentence, then 3–4 short lines starting with "• " about fabric/feel, fit, occasions and care.`,
     'Only say what is likely true for this kind of product; do not invent brand claims, certifications or exact fabric percentages unless given. No price, no emojis, under 70 words.',
   ].filter(Boolean).join('\n');
-  const r = await call(cfg, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6 } });
+  const r = await call(cfg, { contents: [{ role: 'user', parts: [{ text: prompt }] }] });
   return r.parts.map((x) => x.text ?? '').join('').trim();
 }

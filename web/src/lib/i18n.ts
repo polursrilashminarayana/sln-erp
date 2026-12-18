@@ -882,6 +882,7 @@ export const en = {
   cancelCourier: 'Cancel courier',
   cancelCourierQ: 'Cancel this courier booking in Shiprocket?',
   sentQty: 'Sent',
+  aiSmarter: 'smarter, slower',
 } as const;
 
 export type Key = keyof typeof en;
@@ -1767,6 +1768,7 @@ export const ta: Record<Key, string> = {
   cancelCourier: 'கூரியர் ரத்து',
   cancelCourierQ: 'இந்தக் கூரியர் புக்கிங்கை Shiprocket-ல் ரத்து செய்யவா?',
   sentQty: 'அனுப்பியது',
+  aiSmarter: 'அதிக திறன், சற்று மெதுவு',
 };
 
 export const dict: Record<Lang, Record<Key, string>> = { en, ta };
