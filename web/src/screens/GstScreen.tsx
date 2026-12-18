@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { fetchAll } from '../lib/fetchAll';
 import { rs } from '../lib/gst';
-import { gstr1B2cs, gstr1Docs, gstr1Hsn, gstr3b, tallyXml, toTallyVouchers, type Entry, type PurchaseG, type SaleLineG } from '../lib/accounts';
+import { gstr1B2cs, gstr1Docs, gstr1Eco, gstr1Hsn, gstr3b, type EcoGstins, tallyXml, toTallyVouchers, type Entry, type PurchaseG, type SaleLineG } from '../lib/accounts';
 
 const thisMonth = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
 const monthRange = (m: string) => {
@@ -22,6 +22,7 @@ export default function GstScreen() {
   const [cns, setCns] = useState<{ bill_no: string; status: string }[]>([]);
   const [purch, setPurch] = useState<PurchaseG[]>([]);
   const [gstin, setGstin] = useState<string | null>(null);
+  const [eco, setEco] = useState<EcoGstins>({});
   const [loading, setLoading] = useState(true);
   const [tFrom, setTFrom] = useState<string>(monthRange(thisMonth())[0]);
   const [tTo, setTTo] = useState<string>(monthRange(thisMonth())[1]);
@@ -32,23 +33,28 @@ export default function GstScreen() {
     const [from, to] = monthRange(month);
     setLoading(true);
     (async () => {
-      const [l, b, c, p, co] = await Promise.all([
-        fetchAll<{ hsn_code: string | null; qty: number; gst_rate: number; taxable: number; cgst: number; sgst: number; line_total: number; sale_bill: { bill_no: string; status: string; counter_id: string } }>((a, z) =>
-          supabase.from('sale_line').select('hsn_code,qty,gst_rate,taxable,cgst,sgst,line_total,sale_bill!inner(bill_no,status,counter_id,bill_date)')
+      const [l, b, c, p, co, mp] = await Promise.all([
+        fetchAll<{ hsn_code: string | null; qty: number; gst_rate: number; taxable: number; cgst: number; sgst: number; igst: number; line_total: number; sale_bill: { bill_no: string; status: string; counter_id: string; pos_state: string; channel: string | null } }>((a, z) =>
+          supabase.from('sale_line').select('hsn_code,qty,gst_rate,taxable,cgst,sgst,igst,line_total,sale_bill!inner(bill_no,status,counter_id,bill_date,pos_state,channel)')
             .gte('sale_bill.bill_date', from).lte('sale_bill.bill_date', to).order('id').range(a, z) as never),
         fetchAll<{ bill_no: string; status: string }>((a, z) => supabase.from('sale_bill').select('bill_no,status').gte('bill_date', from).lte('bill_date', to).order('bill_no').range(a, z)),
         supabase.from('credit_note').select('cn_no,status,created_at').gte('created_at', `${from}T00:00:00+05:30`).lte('created_at', `${to}T23:59:59+05:30`),
         supabase.from('purchase').select('kind,status,taxable_total,cgst_total,sgst_total,igst_total').gte('entry_date', from).lte('entry_date', to),
         supabase.from('company').select('gstin').eq('id', 1).single(),
+        supabase.from('setting').select('value').eq('key', 'marketplace').maybeSingle(),
       ]);
+      const ch = (mp.data?.value as { channels?: Record<string, { eco_gstin?: string }> } | undefined)?.channels ?? {};
+      setEco(Object.fromEntries(Object.entries(ch).map(([k, v]) => [k, (v.eco_gstin ?? '').trim().toUpperCase()]).filter(([, v]) => v)));
       setLines(l.data.map((x) => ({ bill_no: x.sale_bill.bill_no, bill_status: x.sale_bill.status, counter: x.sale_bill.counter_id, hsn_code: x.hsn_code, qty: x.qty,
-        gst_rate: Number(x.gst_rate), taxable: x.taxable, cgst: x.cgst, sgst: x.sgst, line_total: x.line_total })));
+        gst_rate: Number(x.gst_rate), taxable: x.taxable, cgst: x.cgst, sgst: x.sgst, igst: x.igst ?? 0, line_total: x.line_total,
+        pos_state: x.sale_bill.pos_state ?? '33', channel: x.sale_bill.channel })));
       setBills(b.data); setCns((c.data ?? []).map((x) => ({ bill_no: x.cn_no, status: x.status === 'void' ? 'void' : 'final' })));
       setPurch((p.data as PurchaseG[]) ?? []); setGstin(co.data?.gstin ?? null); setLoading(false);
     })();
   }, [month]);
 
-  const b2cs = useMemo(() => gstr1B2cs(lines), [lines]);
+  const b2cs = useMemo(() => gstr1B2cs(lines, eco), [lines, eco]);
+  const ecoRows = useMemo(() => gstr1Eco(lines, eco), [lines, eco]);
   const hsn = useMemo(() => gstr1Hsn(lines), [lines]);
   const docs = useMemo(() => [...gstr1Docs(bills), ...gstr1Docs(cns)], [bills, cns]);
   const g3b = useMemo(() => gstr3b(lines, purch), [lines, purch]);
@@ -56,17 +62,19 @@ export default function GstScreen() {
   async function excel() {
     const bold = (v: string) => ({ value: v, fontWeight: 'bold' as const });
     await writeExcelFile([
-      { sheet: 'GSTR-1 B2CS (7)', data: [[bold('Type'), bold('Place of supply'), bold('Rate %'), bold('Taxable value'), bold('CGST'), bold('SGST'), bold('Cess')],
-        ...b2cs.map((r) => ['OE', r.pos, r.rate, r2(r.taxable), r2(r.cgst), r2(r.sgst), 0])] },
+      { sheet: 'GSTR-1 B2CS (7)', data: [[bold('Type'), bold('Place of supply'), bold('Rate %'), bold('Taxable value'), bold('IGST'), bold('CGST'), bold('SGST'), bold('Cess'), bold('E-commerce GSTIN')],
+        ...b2cs.map((r) => [r.type, r.pos, r.rate, r2(r.taxable), r2(r.igst), r2(r.cgst), r2(r.sgst), 0, r.eco_gstin])] },
       { sheet: 'GSTR-1 HSN (12)', data: [[bold('HSN'), bold('Description'), bold('UQC'), bold('Total quantity'), bold('Total value'), bold('Rate %'), bold('Taxable value'), bold('IGST'), bold('CGST'), bold('SGST'), bold('Cess')],
-        ...hsn.map((h) => [h.hsn, '', h.uqc, h.qty, r2(h.value), h.rate, r2(h.taxable), 0, r2(h.cgst), r2(h.sgst), 0])] },
+        ...hsn.map((h) => [h.hsn, '', h.uqc, h.qty, r2(h.value), h.rate, r2(h.taxable), r2(h.igst), r2(h.cgst), r2(h.sgst), 0])] },
+      ...(ecoRows.length ? [{ sheet: 'GSTR-1 E-commerce (14)', data: [[bold('Marketplace'), bold('E-commerce GSTIN'), bold('Taxable value'), bold('IGST'), bold('CGST'), bold('SGST')],
+        ...ecoRows.map((r) => [r.channel, r.eco_gstin, r2(r.taxable), r2(r.igst), r2(r.cgst), r2(r.sgst)])] }] : []),
       { sheet: 'GSTR-1 Docs (13)', data: [[bold('Nature of document'), bold('Sr. No. From'), bold('Sr. No. To'), bold('Total number'), bold('Cancelled'), bold('Net issued')],
         ...docs.map((d) => [d.series.startsWith('CN') ? 'Credit Note' : 'Invoices for outward supply', d.from, d.to, d.total, d.cancelled, d.net])] },
       { sheet: 'GSTR-3B', data: [
         [bold('Section'), bold('Taxable value'), bold('IGST'), bold('CGST'), bold('SGST')],
-        ['3.1(a) Outward taxable supplies', r2(g3b.outward.taxable), 0, r2(g3b.outward.cgst), r2(g3b.outward.sgst)],
+        ['3.1(a) Outward taxable supplies', r2(g3b.outward.taxable), r2(g3b.outward.igst), r2(g3b.outward.cgst), r2(g3b.outward.sgst)],
         ['4(A)(5) All other ITC', '', r2(g3b.itc.igst), r2(g3b.itc.cgst), r2(g3b.itc.sgst)],
-        ['Tax to pay in cash (estimate)', '', 0, r2(g3b.payable.cgst), r2(g3b.payable.sgst)],
+        ['Tax to pay in cash (estimate)', '', r2(g3b.payable.igst), r2(g3b.payable.cgst), r2(g3b.payable.sgst)],
       ] },
     ]).toFile(`SLN-GST-${month}.xlsx`);
   }
@@ -98,22 +106,27 @@ export default function GstScreen() {
       <p className="small muted">{t('gstNote')}</p>
       {loading ? <p className="muted">{t('loading')}</p> : (<>
         <div className="tiles">
-          <div className="tile"><div className="tile-label">{t('outputTax')}</div><div className="tile-value">{rs(g3b.outward.cgst + g3b.outward.sgst)}</div></div>
+          <div className="tile"><div className="tile-label">{t('outputTax')}</div><div className="tile-value">{rs(g3b.outward.igst + g3b.outward.cgst + g3b.outward.sgst)}</div></div>
           <div className="tile"><div className="tile-label">{t('gstInput')}</div><div className="tile-value">{rs(g3b.itc.cgst + g3b.itc.sgst + g3b.itc.igst)}</div></div>
           <div className="tile"><div className="tile-label">{t('taxToPay')}</div><div className="tile-value">{rs(g3b.payable.total)}</div></div>
         </div>
         <div className="card flush"><h3 className="pad">GSTR-1 · {t('table7')}</h3>
-          <table className="list"><thead><tr><th>{t('placeOfSupply')}</th><th className="num">{t('rate')}</th><th className="num">{t('taxable')}</th><th className="num">CGST</th><th className="num">SGST</th></tr></thead>
-            <tbody>{b2cs.map((r) => <tr key={r.rate}><td>{r.pos}</td><td className="num">{r.rate}%</td><td className="num">{rs(r.taxable)}</td><td className="num">{rs(r.cgst)}</td><td className="num">{rs(r.sgst)}</td></tr>)}
-              {b2cs.length === 0 && <tr><td colSpan={5} className="muted pad">{t('nothingYet')}</td></tr>}</tbody></table></div>
+          <table className="list"><thead><tr><th>{t('placeOfSupply')}</th><th className="num">{t('rate')}</th><th className="num">{t('taxable')}</th><th className="num">IGST</th><th className="num">CGST</th><th className="num">SGST</th></tr></thead>
+            <tbody>{b2cs.map((r) => <tr key={r.pos + r.rate + r.eco_gstin}><td>{r.pos}{r.eco_gstin && <div className="small muted">{t('viaMarketplace')} · {r.eco_gstin}</div>}</td><td className="num">{r.rate}%</td><td className="num">{rs(r.taxable)}</td><td className="num">{rs(r.igst)}</td><td className="num">{rs(r.cgst)}</td><td className="num">{rs(r.sgst)}</td></tr>)}
+              {b2cs.length === 0 && <tr><td colSpan={6} className="muted pad">{t('nothingYet')}</td></tr>}</tbody></table></div>
         <div className="card flush"><h3 className="pad">GSTR-1 · {t('table12')}</h3>
-          <table className="list"><thead><tr><th>HSN</th><th className="num">{t('rate')}</th><th className="num">{t('qty')}</th><th className="num">{t('totalValue')}</th><th className="num">{t('taxable')}</th><th className="num">CGST</th><th className="num">SGST</th></tr></thead>
-            <tbody>{hsn.map((h) => <tr key={h.hsn + h.rate}><td className="mono">{h.hsn || <span className="bad-text">{t('missingHsn')}</span>}</td><td className="num">{h.rate}%</td><td className="num">{h.qty}</td><td className="num">{rs(h.value)}</td><td className="num">{rs(h.taxable)}</td><td className="num">{rs(h.cgst)}</td><td className="num">{rs(h.sgst)}</td></tr>)}</tbody></table></div>
+          <table className="list"><thead><tr><th>HSN</th><th className="num">{t('rate')}</th><th className="num">{t('qty')}</th><th className="num">{t('totalValue')}</th><th className="num">{t('taxable')}</th><th className="num">IGST</th><th className="num">CGST</th><th className="num">SGST</th></tr></thead>
+            <tbody>{hsn.map((h) => <tr key={h.hsn + h.rate}><td className="mono">{h.hsn || <span className="bad-text">{t('missingHsn')}</span>}</td><td className="num">{h.rate}%</td><td className="num">{h.qty}</td><td className="num">{rs(h.value)}</td><td className="num">{rs(h.taxable)}</td><td className="num">{rs(h.igst)}</td><td className="num">{rs(h.cgst)}</td><td className="num">{rs(h.sgst)}</td></tr>)}</tbody></table></div>
+        {ecoRows.length > 0 && <div className="card flush"><h3 className="pad">GSTR-1 · {t('table14')}</h3>
+          <table className="list"><thead><tr><th>{t('marketplace')}</th><th>GSTIN</th><th className="num">{t('taxable')}</th><th className="num">IGST</th><th className="num">CGST + SGST</th></tr></thead>
+            <tbody>{ecoRows.map((r) => <tr key={r.channel}><td>{r.channel}</td><td className="mono small">{r.eco_gstin || <span className="bad-text">{t('ecoGstinMissing')}</span>}</td><td className="num">{rs(r.taxable)}</td><td className="num">{rs(r.igst)}</td><td className="num">{rs(r.cgst + r.sgst)}</td></tr>)}</tbody></table>
+          <p className="small muted pad">{t('tcsNote')}</p></div>}
         <div className="card flush"><h3 className="pad">GSTR-1 · {t('table13')}</h3>
           <table className="list"><thead><tr><th>{t('series')}</th><th>{t('from')}</th><th>{t('to')}</th><th className="num">{t('total')}</th><th className="num">{t('cancelled')}</th><th className="num">{t('netIssued')}</th></tr></thead>
             <tbody>{docs.map((d) => <tr key={d.series}><td className="mono">{d.series}</td><td className="mono small">{d.from}</td><td className="mono small">{d.to}</td><td className="num">{d.total}</td><td className="num">{d.cancelled}</td><td className="num">{d.net}</td></tr>)}</tbody></table></div>
         <div className="card totals narrow-left"><h3>GSTR-3B</h3>
           <div className="tl"><span>3.1(a) {t('taxable')}</span><span>{rs(g3b.outward.taxable)}</span></div>
+          <div className="tl"><span>3.1(a) IGST</span><span>{rs(g3b.outward.igst)}</span></div>
           <div className="tl"><span>3.1(a) CGST + SGST</span><span>{rs(g3b.outward.cgst + g3b.outward.sgst)}</span></div>
           <div className="tl"><span>4(A)(5) ITC IGST / CGST / SGST</span><span>{rs(g3b.itc.igst)} / {rs(g3b.itc.cgst)} / {rs(g3b.itc.sgst)}</span></div>
           <div className="tl net"><span>{t('taxToPay')}</span><span>{rs(g3b.payable.total)}</span></div>

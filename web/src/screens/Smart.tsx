@@ -160,7 +160,7 @@ function Reorder() {
                 <tr key={r.variant_id} className={`u${r.urgency}`}>
                   <td><input type="checkbox" checked={(pick[r.variant_id] ?? 0) > 0} onChange={(e) => setPick({ ...pick, [r.variant_id]: e.target.checked ? r.suggest : 0 })} /></td>
                   <td><b className="mono">{r.sku}</b> {r.product_name} <span className="muted">{[r.size, r.colour].filter(Boolean).join(' / ')}</span>
-                    <div className="small"><span className={`tag u${r.urgency}`}>{label[r.urgency]}</span></div></td>
+                    <div className="small"><span className={`pill u${r.urgency}`}>{label[r.urgency]}</span></div></td>
                   <td className="num">{r.stock}</td><td className="num">{r.on_order || '—'}</td><td className="num">{r.s30}</td>
                   <td className="num">{r.per_day}</td><td className="num">{r.days_left ?? '—'}</td>
                   <td className="small">{r.season > 1.15 ? `📈 ×${r.season}` : r.season < 0.85 ? `📉 ×${r.season}` : '—'}</td>

@@ -33,8 +33,10 @@ import OnlineOrders from './screens/OnlineOrders';
 import WebsiteAdmin from './screens/WebsiteAdmin';
 import AppsPage from './screens/AppsPage';
 import Smart from './screens/Smart';
+import Transfers from './screens/Transfers';
+import Marketplaces from './screens/Marketplaces';
 
-type Page = 'dashboard' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'transfers' | 'marketplaces' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
   { page: 'reports', label: 'reports', ownerOnly: true },
@@ -42,10 +44,12 @@ const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'pos', label: 'billing', ownerOnly: false },
   { page: 'sales', label: 'sales', ownerOnly: false },
   { page: 'online', label: 'onlineOrders', ownerOnly: true },
+  { page: 'marketplaces', label: 'marketplaces', ownerOnly: true },
   { page: 'customers', label: 'customers', ownerOnly: true },
   { page: 'attendance', label: 'attendance', ownerOnly: false },
   { page: 'products', label: 'products', ownerOnly: false },
   { page: 'stock', label: 'stockTitle', ownerOnly: true },
+  { page: 'transfers', label: 'transfers', ownerOnly: false },
   { page: 'purchases', label: 'purchases', ownerOnly: true },
   { page: 'orders', label: 'purchaseOrders', ownerOnly: true },
   { page: 'suppliers', label: 'suppliers', ownerOnly: true },
@@ -146,6 +150,8 @@ export default function App() {
         {current === 'website' && <WebsiteAdmin />}
         {current === 'apps' && <AppsPage />}
         {current === 'smart' && <Smart />}
+        {current === 'transfers' && <Transfers />}
+        {current === 'marketplaces' && <Marketplaces />}
         {current === 'products' && <Products />}
         {current === 'tags' && <Tags />}
         {current === 'masters' && <MastersScreen />}

@@ -31,13 +31,15 @@ export const REPORTS: ReportDef[] = [
   { key: 'sales_hour', section: 'sales', en: 'Busy hours', ta: 'பரபரப்பான நேரம்', help: 'Plan staff and breaks around the busiest hours.', cols: [t('hour'), n('bills'), m('sales'), mn('avg_bill')], chart: { x: 'hour', y: 'bills' } },
   { key: 'sales_weekday', section: 'sales', en: 'Sales by day of week', ta: 'வாரநாள் விற்பனை', cols: [t('weekday'), nn('days'), n('bills'), m('sales'), mn('per_day')], chart: { x: 'weekday', y: 'per_day' } },
   { key: 'sales_payment', section: 'sales', en: 'Payment types', ta: 'பணம் செலுத்தும் முறை', cols: [t('mode'), n('payments'), m('amount')] },
+  { key: 'branch_sales', section: 'sales', en: 'Sales by branch', ta: 'கிளைவாரி விற்பனை', cols: [t('branch'), n('bills'), n('items'), m('sales'), mn('avg_bill')], chart: { x: 'branch', y: 'sales' } },
+  { key: 'mp_sales', section: 'sales', en: 'Marketplace sales', ta: 'ஆன்லைன் சந்தை விற்பனை', help: 'Meesho, Amazon and Flipkart bills; returns reduce the sales.', cols: [t('channel'), n('bills'), n('returns'), n('items'), m('sales'), m('taxable'), m('igst'), m('cgst_sgst')] },
   { key: 'sales_counter', section: 'sales', en: 'Sales by counter', ta: 'கவுண்டர்வாரி விற்பனை', cols: [t('counter'), n('bills'), m('sales'), mn('avg_bill')] },
   { key: 'bill_register', section: 'sales', en: 'Bill register', ta: 'பில் பதிவேடு', cols: [t('bill_no'), d('date'), t('time'), t('staff'), t('customer'), n('items'), m('taxable'), m('gst'), m('total'), t('status')] },
   { key: 'discounts', section: 'sales', en: 'Discounts given', ta: 'கொடுத்த தள்ளுபடி', help: 'Discount = MRP value − price sold, by the staff member who served.', cols: [t('staff'), n('bills'), m('mrp_value'), m('sold_value'), m('discount'), p('discount_pct'), m('bill_discount')] },
   { key: 'returns', section: 'sales', en: 'Exchanges and returns', ta: 'மாற்றம் / திரும்பப் பெற்றவை', cols: [d('date'), t('bill_no'), t('sku'), t('description'), n('qty'), m('amount'), t('original_bill'), t('staff')] },
   { key: 'void_bills', section: 'sales', en: 'Cancelled bills', ta: 'ரத்தான பில்கள்', cols: [t('bill_no'), d('date'), m('total'), t('reason'), t('voided_at'), t('voided_by')] },
   { key: 'credit_notes', section: 'sales', en: 'Credit notes', ta: 'கிரெடிட் நோட்டுகள்', cols: [t('cn_no'), d('date'), m('amount'), m('balance'), t('status'), t('customer')] },
-  { key: 'sales_gst', section: 'sales', en: 'Sales by HSN and GST rate', ta: 'HSN / GST வாரி விற்பனை', cols: [t('hsn'), nn('rate'), n('qty'), m('value'), m('taxable'), m('cgst'), m('sgst')] },
+  { key: 'sales_gst', section: 'sales', en: 'Sales by HSN and GST rate', ta: 'HSN / GST வாரி விற்பனை', cols: [t('hsn'), nn('rate'), n('qty'), m('value'), m('taxable'), m('igst'), m('cgst'), m('sgst')] },
   // What sells
   { key: 'sales_category', section: 'items', en: 'Category sales and profit', ta: 'வகைவாரி விற்பனை & லாபம்', cols: [t('category'), n('qty'), m('sales'), m('taxable'), m('cost'), m('profit'), p('margin_pct')], chart: { x: 'category', y: 'sales' } },
   { key: 'sales_brand', section: 'items', en: 'Brand sales and profit', ta: 'பிராண்ட்வாரி விற்பனை', cols: [t('brand'), n('qty'), m('sales'), m('profit'), p('margin_pct')] },
@@ -50,6 +52,7 @@ export const REPORTS: ReportDef[] = [
   { key: 'low_stock', section: 'stock', en: 'Reorder list (low and out of stock)', ta: 'மறு ஆர்டர் பட்டியல்', usesDates: false, help: 'Items at or below their reorder level, and items sold in the last 60 days that are now out of stock.', cols: [t('sku'), t('product'), t('size'), t('colour'), nn('stock'), nn('reorder_level'), nn('sold_30d'), t('last_supplier')] },
   { key: 'dead_stock', section: 'stock', en: 'Dead stock (no sale in 90 days)', ta: '90 நாள் விற்காத இருப்பு', help: 'Bought more than 90 days before the end date and not sold since. Consider a sale or return to supplier.', cols: [t('sku'), t('product'), t('size'), t('colour'), n('stock'), m('value_cost'), d('last_in'), d('last_sold')] },
   { key: 'stock_ageing', section: 'stock', en: 'Stock age', ta: 'இருப்பின் வயது', usesDates: false, cols: [t('age_band'), n('items'), n('pieces'), m('value_cost')] },
+  { key: 'transfers', section: 'stock', en: 'Stock transfers', ta: 'இருப்பு இடமாற்றம்', help: 'Stock sent between branches, and any pieces that did not arrive.', cols: [t('doc_no'), d('sent_on'), t('from_branch'), t('to_branch'), t('status'), n('sent'), n('received'), n('short')] },
   { key: 'stock_moves', section: 'stock', en: 'Stock adjustments', ta: 'இருப்பு திருத்தங்கள்', help: 'Opening stock, counts and corrections — check these for mistakes or loss.', cols: [t('at'), t('kind'), t('sku'), t('product'), t('size'), n('qty'), t('note'), t('by_user')] },
   // Purchases
   { key: 'purchase_supplier', section: 'purchases', en: 'Purchases by supplier', ta: 'சப்ளையர்வாரி கொள்முதல்', cols: [t('supplier'), n('bills'), n('qty'), m('taxable'), m('gst'), m('net'), m('returns')] },
@@ -76,6 +79,9 @@ export const REPORTS: ReportDef[] = [
 
 /** Column headings (English / Tamil). */
 export const COL_LABEL: Record<string, [string, string]> = {
+  branch: ['Branch', 'கிளை'], channel: ['Marketplace', 'சந்தை'], igst: ['IGST ₹', 'IGST ₹'], cgst_sgst: ['CGST + SGST ₹', 'CGST + SGST ₹'],
+  sent_on: ['Sent on', 'அனுப்பிய நாள்'], from_branch: ['From', 'இருந்து'], to_branch: ['To', 'க்கு'], sent: ['Sent', 'அனுப்பியது'], received: ['Received', 'வந்தது'],
+  short: ['Short', 'குறைவு'],
   day: ['Day', 'நாள்'], month: ['Month', 'மாதம்'], hour: ['Hour', 'நேரம்'], weekday: ['Weekday', 'வாரநாள்'], days: ['Days', 'நாட்கள்'],
   bills: ['Bills', 'பில்கள்'], items: ['Items', 'பொருட்கள்'], sales: ['Sales ₹', 'விற்பனை ₹'], taxable: ['Before GST ₹', 'GST முன் ₹'], gst: ['GST ₹', 'GST ₹'],
   bill_discount: ['Bill discount ₹', 'பில் தள்ளுபடி ₹'], avg_bill: ['Avg bill ₹', 'சராசரி பில் ₹'], per_day: ['Per day ₹', 'நாளுக்கு ₹'], mode: ['Paid by', 'முறை'],

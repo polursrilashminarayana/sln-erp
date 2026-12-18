@@ -72,7 +72,7 @@ export default function Attendance() {
             {canEdit(day) && unmarked.length > 0 &&
               <button className="btn" onClick={() => mark(day, unmarked.map((s) => ({ staff_id: s.id, status: isOwner && weeklyOff[s.id] === weekday(day) ? 'O' : 'P' })))}>
                 {t('markAllPresent')} ({unmarked.length})</button>}
-            {locked(day) && <span className="tag warn">{t('attLocked')}</span>}
+            {locked(day) && <span className="pill warn">{t('attLocked')}</span>}
           </div>
           {staff.length === 0 && <p className="muted pad">{t('noStaffYet')}</p>}
           <table className="att-day">
@@ -82,7 +82,7 @@ export default function Attendance() {
                 const off = isOwner && weeklyOff[s.id] === weekday(day);
                 return (
                   <tr key={s.id}>
-                    <td><b>{s.name}</b>{off && <span className="tag">{t('weeklyOff')}</span>}</td>
+                    <td><b>{s.name}</b>{off && <span className="pill">{t('weeklyOff')}</span>}</td>
                     <td className="att-btns">
                       {MARKS.map((m) => (
                         <button key={m} disabled={!canEdit(day)} className={`att m${m} ${a?.status === m ? 'on' : ''}`}
@@ -111,7 +111,7 @@ export default function Attendance() {
             <button className="btn ghost" onClick={() => setPeriod(shiftPeriod(period.start, -1))}>‹</button>
             <b>{inDate(period.start)} – {inDate(period.end)}</b>
             <button className="btn ghost" disabled={period.start >= salaryPeriod(today()).start} onClick={() => setPeriod(shiftPeriod(period.start, 1))}>›</button>
-            {paidPeriods.includes(period.start) && <span className="tag warn">{t('attLocked')}</span>}
+            {paidPeriods.includes(period.start) && <span className="pill warn">{t('attLocked')}</span>}
           </div>
           <div className="att-scroll">
             <table className="att-grid">

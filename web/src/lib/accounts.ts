@@ -59,28 +59,55 @@ export function profitLoss(rows: LedgerTotal[], openingStock: number, closingSto
 }
 
 // ---------------- GST ----------------
-export interface SaleLineG { bill_no: string; bill_status: string; counter: string; hsn_code: string | null; qty: number; gst_rate: number; taxable: number; cgst: number; sgst: number; line_total: number }
+export interface SaleLineG {
+  bill_no: string; bill_status: string; counter: string; hsn_code: string | null; qty: number; gst_rate: number; taxable: number;
+  cgst: number; sgst: number; igst?: number; line_total: number; pos_state?: string; channel?: string | null;
+}
 export interface PurchaseG { kind: 'purchase' | 'return'; status: string; taxable_total: number; cgst_total: number; sgst_total: number; igst_total: number }
+export type EcoGstins = Partial<Record<string, string>>;
 
-/** GSTR-1 Table 7 (B2C others): intra-state, place of supply Tamil Nadu (33), by rate. Returns reduce the figures. */
-export function gstr1B2cs(lines: SaleLineG[]) {
-  const m = new Map<number, { rate: number; pos: string; taxable: number; cgst: number; sgst: number }>();
+const STATE_LABEL: Record<string, string> = {
+  '01': 'Jammu and Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi',
+  '08': 'Rajasthan', '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh', '13': 'Nagaland', '14': 'Manipur',
+  '15': 'Mizoram', '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal', '20': 'Jharkhand', '21': 'Odisha', '22': 'Chhattisgarh',
+  '23': 'Madhya Pradesh', '24': 'Gujarat', '26': 'Dadra and Nagar Haveli and Daman and Diu', '27': 'Maharashtra', '29': 'Karnataka', '30': 'Goa',
+  '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu', '34': 'Puducherry', '35': 'Andaman and Nicobar Islands', '36': 'Telangana',
+  '37': 'Andhra Pradesh', '38': 'Ladakh',
+};
+export const posLabel = (code = '33') => `${code}-${STATE_LABEL[code] ?? ''}`;
+
+/** GSTR-1 Table 7 (B2C others), by place of supply and rate. Sales through a marketplace that collects TCS are type E with its GSTIN.
+ *  Returns reduce the figures; cancelled bills are left out. */
+export function gstr1B2cs(lines: SaleLineG[], eco: EcoGstins = {}) {
+  const m = new Map<string, { rate: number; pos: string; type: 'OE' | 'E'; eco_gstin: string; taxable: number; igst: number; cgst: number; sgst: number }>();
   for (const l of lines.filter((x) => x.bill_status === 'final')) {
-    const r = m.get(l.gst_rate) ?? { rate: l.gst_rate, pos: '33-Tamil Nadu', taxable: 0, cgst: 0, sgst: 0 };
-    r.taxable += l.taxable; r.cgst += l.cgst; r.sgst += l.sgst; m.set(l.gst_rate, r);
+    const g = (l.channel && eco[l.channel]) || '';
+    const k = `${l.pos_state ?? '33'}|${l.gst_rate}|${g}`;
+    const r = m.get(k) ?? { rate: l.gst_rate, pos: posLabel(l.pos_state ?? '33'), type: g ? 'E' as const : 'OE' as const, eco_gstin: g, taxable: 0, igst: 0, cgst: 0, sgst: 0 };
+    r.taxable += l.taxable; r.igst += l.igst ?? 0; r.cgst += l.cgst; r.sgst += l.sgst; m.set(k, r);
   }
-  return [...m.values()].sort((a, b) => a.rate - b.rate);
+  return [...m.values()].sort((a, b) => a.pos.localeCompare(b.pos) || a.rate - b.rate || a.eco_gstin.localeCompare(b.eco_gstin));
 }
 
 /** GSTR-1 Table 12 (HSN summary), unit PCS. */
 export function gstr1Hsn(lines: SaleLineG[]) {
-  const m = new Map<string, { hsn: string; rate: number; uqc: string; qty: number; value: number; taxable: number; cgst: number; sgst: number }>();
+  const m = new Map<string, { hsn: string; rate: number; uqc: string; qty: number; value: number; taxable: number; igst: number; cgst: number; sgst: number }>();
   for (const l of lines.filter((x) => x.bill_status === 'final')) {
     const k = `${l.hsn_code ?? ''}|${l.gst_rate}`;
-    const r = m.get(k) ?? { hsn: l.hsn_code ?? '', rate: l.gst_rate, uqc: 'PCS-PIECES', qty: 0, value: 0, taxable: 0, cgst: 0, sgst: 0 };
-    r.qty += l.qty; r.value += l.line_total; r.taxable += l.taxable; r.cgst += l.cgst; r.sgst += l.sgst; m.set(k, r);
+    const r = m.get(k) ?? { hsn: l.hsn_code ?? '', rate: l.gst_rate, uqc: 'PCS-PIECES', qty: 0, value: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0 };
+    r.qty += l.qty; r.value += l.line_total; r.taxable += l.taxable; r.igst += l.igst ?? 0; r.cgst += l.cgst; r.sgst += l.sgst; m.set(k, r);
   }
   return [...m.values()].sort((a, b) => a.hsn.localeCompare(b.hsn) || a.rate - b.rate);
+}
+
+/** GSTR-1 Table 14: sales made through each marketplace (e-commerce operator). */
+export function gstr1Eco(lines: SaleLineG[], eco: EcoGstins = {}) {
+  const m = new Map<string, { channel: string; eco_gstin: string; taxable: number; igst: number; cgst: number; sgst: number }>();
+  for (const l of lines.filter((x) => x.bill_status === 'final' && x.channel)) {
+    const r = m.get(l.channel!) ?? { channel: l.channel!, eco_gstin: eco[l.channel!] ?? '', taxable: 0, igst: 0, cgst: 0, sgst: 0 };
+    r.taxable += l.taxable; r.igst += l.igst ?? 0; r.cgst += l.cgst; r.sgst += l.sgst; m.set(l.channel!, r);
+  }
+  return [...m.values()].sort((a, b) => a.channel.localeCompare(b.channel));
 }
 
 /** GSTR-1 Table 13 (documents issued): per bill series, first and last number, total, cancelled. */
@@ -97,21 +124,26 @@ export function gstr1Docs(bills: { bill_no: string; status: string }[]) {
   return [...m.values()].map((r) => ({ ...r, net: r.total - r.cancelled })).sort((a, b) => a.series.localeCompare(b.series));
 }
 
-/** GSTR-3B: 3.1(a) outward taxable supplies and 4(A)(5) input tax credit; net tax to pay. */
+/** GSTR-3B: 3.1(a) outward taxable supplies and 4(A)(5) input tax credit; net tax to pay.
+ *  Set-off order: IGST credit → IGST, CGST, SGST; then CGST credit → CGST, IGST; SGST credit → SGST, IGST (the portal does the final set-off). */
 export function gstr3b(lines: SaleLineG[], purchases: PurchaseG[]) {
-  const out = gstr1B2cs(lines).reduce((a, r) => ({ taxable: a.taxable + r.taxable, cgst: a.cgst + r.cgst, sgst: a.sgst + r.sgst }), { taxable: 0, cgst: 0, sgst: 0 });
+  const out = gstr1B2cs(lines).reduce((a, r) => ({ taxable: a.taxable + r.taxable, igst: a.igst + r.igst, cgst: a.cgst + r.cgst, sgst: a.sgst + r.sgst }),
+    { taxable: 0, igst: 0, cgst: 0, sgst: 0 });
   const itc = purchases.filter((p) => p.status === 'final').reduce((a, p) => {
     const s = p.kind === 'purchase' ? 1 : -1;
     return { igst: a.igst + s * p.igst_total, cgst: a.cgst + s * p.cgst_total, sgst: a.sgst + s * p.sgst_total };
   }, { igst: 0, cgst: 0, sgst: 0 });
-  // IGST credit is used first against CGST, then SGST (simplified; the portal does the final set-off)
-  let igstLeft = itc.igst;
-  const useC = Math.min(igstLeft, Math.max(0, out.cgst - itc.cgst)); igstLeft -= useC;
-  const useS = Math.min(igstLeft, Math.max(0, out.sgst - itc.sgst)); igstLeft -= useS;
-  const payCgst = Math.max(0, out.cgst - itc.cgst - useC);
-  const paySgst = Math.max(0, out.sgst - itc.sgst - useS);
-  return { outward: out, itc, payable: { cgst: payCgst, sgst: paySgst, total: payCgst + paySgst }, carryForward: {
-    igst: igstLeft, cgst: Math.max(0, itc.cgst - out.cgst), sgst: Math.max(0, itc.sgst - out.sgst) } };
+  let payI = Math.max(0, out.igst), payC = Math.max(0, out.cgst), payS = Math.max(0, out.sgst);
+  let i = Math.max(0, itc.igst), c = Math.max(0, itc.cgst), s = Math.max(0, itc.sgst);
+  const use = (credit: number, due: number) => Math.min(credit, due);
+  let u = use(i, payI); payI -= u; i -= u;
+  u = use(i, payC); payC -= u; i -= u;
+  u = use(i, payS); payS -= u; i -= u;
+  u = use(c, payC); payC -= u; c -= u;
+  u = use(c, payI); payI -= u; c -= u;
+  u = use(s, payS); payS -= u; s -= u;
+  u = use(s, payI); payI -= u; s -= u;
+  return { outward: out, itc, payable: { igst: payI, cgst: payC, sgst: payS, total: payI + payC + payS }, carryForward: { igst: i, cgst: c, sgst: s } };
 }
 
 // ---------------- Tally ----------------

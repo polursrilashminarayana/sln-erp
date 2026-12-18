@@ -4,6 +4,7 @@ import { useSession } from '../lib/session';
 import { rs } from '../lib/gst';
 import { inDateTime } from '../lib/format';
 import { whatsappUrl } from '../components/Receipt';
+import { CourierBox, CourierSetup, type CourierCfg, type Ship } from '../components/Courier';
 
 type Status = 'new' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled';
 interface Line { id: number; description: string; qty: number; price: number; mrp: number; variant_id: string }
@@ -12,7 +13,7 @@ interface Order {
   delivery: 'courier' | 'pickup'; payment: 'upi' | 'cod'; payment_status: 'pending' | 'paid' | 'cod'; payment_ref: string | null;
   items_total: number; delivery_fee: number; cod_fee: number; total: number; status: Status; courier: string | null; tracking_no: string | null;
   note: string | null; owner_note: string | null; sale_bill_id: string | null; timeline: { at: string; status: string; by?: string; note?: string }[];
-  created_at: string; online_order_line: Line[]; bill: { bill_no: string; status: string } | null;
+  created_at: string; online_order_line: Line[]; bill: { bill_no: string; status: string } | null; ship: Ship;
 }
 const COLS: Status[] = ['new', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
 const NEXT: Partial<Record<Status, Status>> = { new: 'confirmed', confirmed: 'packed', packed: 'shipped', shipped: 'delivered' };
@@ -26,6 +27,8 @@ export default function OnlineOrders() {
   const [staff, setStaff] = useState<{ id: string; name: string }[]>([]);
   const [counters, setCounters] = useState<{ id: string; code: string; name: string }[]>([]);
   const [msg, setMsg] = useState('');
+  const [cc, setCc] = useState<CourierCfg | null>(null);
+  const [setup, setSetup] = useState(false);
 
   async function load() {
     const { data, error } = await supabase.from('online_order')
@@ -36,6 +39,7 @@ export default function OnlineOrders() {
     void load();
     void supabase.from('staff').select('id,name').eq('is_active', true).order('sort_order').then(({ data }) => setStaff(data ?? []));
     void supabase.from('counter').select('id,code,name').eq('is_active', true).order('code').then(({ data }) => setCounters(data ?? []));
+    void supabase.rpc('courier_cfg').then(({ data }) => setCc((data as CourierCfg) ?? null));
     const id = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 30000);
     return () => clearInterval(id);
   }, []);
@@ -46,7 +50,8 @@ export default function OnlineOrders() {
 
   return (
     <section>
-      <div className="row gap wrap"><h1 className="grow">{t('onlineOrders')}</h1><button className="btn ghost" onClick={() => void load()}>↻</button></div>
+      <div className="row gap wrap"><h1 className="grow">{t('onlineOrders')}</h1><button className="btn ghost" onClick={() => setSetup(!setup)}>🚚 {t('courierSetup')}</button><button className="btn ghost" onClick={() => void load()}>↻</button></div>
+      {setup && <CourierSetup onClose={(c) => { setSetup(false); if (c) setCc(c); }} />}
       <div className="tabs">{COLS.map((s) => <button key={s} className={col === s ? 'tab on' : 'tab'} onClick={() => { setCol(s); setOpen(null); }}>{t(`os_${s}` as never)} ({count(s)})</button>)}</div>
       <span className="msg">{msg}</span>
       <div className={o ? 'orders-split' : ''}>
@@ -65,14 +70,14 @@ export default function OnlineOrders() {
             </tbody>
           </table>
         </div>
-        {o && <Detail o={o} staff={staff} counters={counters} onDone={(m) => { setMsg(m); void load(); }} />}
+        {o && <Detail o={o} staff={staff} counters={counters} courierReady={!!cc?.email && !!cc?.has_password} onDone={(m) => { setMsg(m); void load(); }} />}
       </div>
       <p className="small muted">{t('ordersHelp')}</p>
     </section>
   );
 }
 
-function Detail({ o, staff, counters, onDone }: { o: Order; staff: { id: string; name: string }[]; counters: { id: string; code: string; name: string }[]; onDone: (m: string) => void }) {
+function Detail({ o, staff, counters, courierReady, onDone }: { o: Order; staff: { id: string; name: string }[]; counters: { id: string; code: string; name: string }[]; courierReady: boolean; onDone: (m: string) => void }) {
   const { t } = useSession();
   const [utr, setUtr] = useState(o.payment_ref ?? '');
   const [courier, setCourier] = useState(o.courier ?? '');
@@ -81,7 +86,7 @@ function Detail({ o, staff, counters, onDone }: { o: Order; staff: { id: string;
   const [staffId, setStaffId] = useState(() => localStorage.getItem('sln.onlineStaff') ?? '');
   const [counterId, setCounterId] = useState(() => localStorage.getItem('sln.onlineCounter') ?? '');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setUtr(o.payment_ref ?? ''); setCourier(o.courier ?? ''); setTrk(o.tracking_no ?? ''); setNote(o.owner_note ?? ''); }, [o.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setUtr(o.payment_ref ?? ''); setCourier(o.courier ?? ''); setTrk(o.tracking_no ?? ''); setNote(o.owner_note ?? ''); }, [o.id, o.courier, o.tracking_no]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function upd(p: Record<string, unknown>, done = t('saved')) {
     setBusy(true);
@@ -111,7 +116,7 @@ function Detail({ o, staff, counters, onDone }: { o: Order; staff: { id: string;
 
   return (
     <div className="card order-detail">
-      <h3>{o.order_no} <span className="tag">{t(`os_${o.status}` as never)}</span></h3>
+      <h3>{o.order_no} <span className="pill">{t(`os_${o.status}` as never)}</span></h3>
       <p><b>{o.name}</b> · <a href={`tel:+91${o.mobile}`}>{o.mobile}</a> · <a target="_blank" rel="noreferrer" href={whatsappUrl(o.mobile, msgFor(o.status))}>WhatsApp</a></p>
       {o.delivery === 'courier' ? <p className="small">{o.address}, {o.city} – {o.pincode}</p> : <p className="small">🏬 {t('shopPickup')}</p>}
       {o.note && <p className="small">💬 {o.note}</p>}
@@ -140,6 +145,7 @@ function Detail({ o, staff, counters, onDone }: { o: Order; staff: { id: string;
 
       {o.delivery === 'courier' && (<>
         <h4>{t('courierDetails')}</h4>
+        {o.status !== 'cancelled' && <CourierBox orderId={o.id} ship={o.ship ?? {}} status={o.status} ready={courierReady} onChange={onDone} />}
         <div className="row gap wrap">
           <input placeholder={t('courierName')} value={courier} onChange={(e) => setCourier(e.target.value)} />
           <input placeholder={t('trackingNo')} value={trk} onChange={(e) => setTrk(e.target.value)} />

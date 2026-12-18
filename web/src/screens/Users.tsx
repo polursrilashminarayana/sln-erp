@@ -14,9 +14,9 @@ export default function Users() {
   async function load() {
     const [u, c] = await Promise.all([
       supabase.from('app_user').select('*').order('created_at'),
-      supabase.from('counter').select('id,name').eq('is_active', true).order('code'),
+      supabase.from('counter').select('id,name,branch(name)').eq('is_active', true).order('code'),
     ]);
-    setUsers((u.data as AppUser[]) ?? []); setCounters(c.data ?? []);
+    setUsers((u.data as AppUser[]) ?? []); setCounters(((c.data ?? []) as unknown as { id: string; name: string; branch: { name: string } | null }[]).map((x) => ({ id: x.id, name: `${x.branch?.name ?? ''} · ${x.name}` })));
   }
   useEffect(() => { void load(); }, []);
 

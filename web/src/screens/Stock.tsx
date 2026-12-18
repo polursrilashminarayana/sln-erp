@@ -17,7 +17,10 @@ const days = (iso: string | null) => (iso ? Math.floor((Date.now() - Date.parse(
 export default function Stock() {
   const { t } = useSession();
   const [tab, setTab] = useState<Tab>('stock');
-  const [rows, setRows] = useState<SRow[]>([]);
+  const [raw, setRaw] = useState<SRow[]>([]);
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  const [bal, setBal] = useState<Map<string, number>>(new Map());
+  const [branch, setBranch] = useState('');
   const [suppliers, setSuppliers] = useState<Record<string, string>>({});
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'low' | 'out' | 'old'>('all');
@@ -28,12 +31,19 @@ export default function Stock() {
   const [msg, setMsg] = useState('');
 
   async function load() {
-    const [s, sup] = await Promise.all([fetchAll((a, b) => supabase.from('stock_value').select('*').eq('is_active', true).order('variant_id').range(a, b)), supabase.from('supplier').select('id,name')]);
-    setRows((s.data as SRow[]) ?? []);
+    const [s, sup, br, sb] = await Promise.all([fetchAll((a, b) => supabase.from('stock_value').select('*').eq('is_active', true).order('variant_id').range(a, b)), supabase.from('supplier').select('id,name'),
+      supabase.from('branch').select('id,name').eq('is_active', true).order('created_at'),
+      fetchAll<{ variant_id: string; branch_id: string; qty: number }>((a, b) => supabase.from('stock_balance').select('variant_id,branch_id,qty').order('variant_id').order('branch_id').range(a, b))]);
+    setRaw((s.data as SRow[]) ?? []);
+    setBranches(br.data ?? []);
+    setBal(new Map(sb.data.map((x) => [`${x.variant_id}|${x.branch_id}`, x.qty])));
     setSuppliers(Object.fromEntries((sup.data ?? []).map((x) => [x.id, x.name])));
   }
   useEffect(() => { void load(); }, []);
 
+  // one branch: its own pieces; all branches: the total
+  const rows = useMemo(() => (branch ? raw.map((r) => { const q = bal.get(`${r.variant_id}|${branch}`) ?? 0;
+    return { ...r, stock_qty: q, value_at_cost: q * (r.cost_paise ?? 0) }; }) : raw), [raw, bal, branch]);
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     return rows.filter((r) => (!s || r.sku.toLowerCase().startsWith(s) || r.product_name.toLowerCase().includes(s) || (r.brand ?? '').toLowerCase().includes(s))
@@ -63,12 +73,13 @@ export default function Stock() {
   async function doAdjust() {
     if (!adj) return;
     const n = parseInt(adj.qty, 10);
-    const { data, error } = await supabase.rpc('adjust_stock', { p_variant: adj.row.variant_id, p_qty: n, p_reason: adj.reason });
+    const { data, error } = await supabase.rpc('adjust_stock', { p_variant: adj.row.variant_id, p_qty: n, p_reason: adj.reason, p_branch: branch || null });
     setMsg(error ? error.message : `${t('saved')} ${data}`); if (!error) { setAdj(null); void load(); }
   }
   async function postCount() {
+    if (branches.length > 1 && !branch) return setMsg(t('chooseBranchFirst'));
     const lines = Object.entries(count).map(([variant_id, counted]) => ({ variant_id, counted }));
-    const { data, error } = await supabase.rpc('post_stock_count', { p: { lines } });
+    const { data, error } = await supabase.rpc('post_stock_count', { p: { lines, branch_id: branch || null } });
     if (error) return setMsg(error.message);
     const d = data as { doc_no: string; items: number; diff_pieces: number };
     setMsg(`${t('saved')} ${d.doc_no}: ${d.items} ${t('items')}, ${d.diff_pieces} ${t('pieces')} ${t('corrected')}`);
@@ -85,7 +96,9 @@ export default function Stock() {
 
   return (
     <section>
-      <h1>{t('stockTitle')}</h1>
+      <div className="row between wrap"><h1>{t('stockTitle')}</h1>
+        {branches.length > 1 && <select value={branch} onChange={(e) => setBranch(e.target.value)} style={{ width: 'auto' }}>
+          <option value="">{t('allBranches')}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}</div>
       <div className="tiles">
         <div className="tile"><div className="tile-label">{t('pieces')}</div><div className="tile-value">{totals.pieces}</div></div>
         <div className="tile"><div className="tile-label">{t('valueAtCost')}</div><div className="tile-value">{rs(totals.value)}</div></div>

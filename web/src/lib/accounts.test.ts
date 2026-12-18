@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  autoMatch, drcr, groupDocs, gstr1B2cs, gstr1Docs, gstr1Hsn, gstr3b, parseBankCsv, profitLoss, runningBalance, tallyXml, toIsoDate,
+  autoMatch, drcr, groupDocs, gstr1B2cs, gstr1Eco, gstr1Docs, gstr1Hsn, gstr3b, parseBankCsv, profitLoss, runningBalance, tallyXml, toIsoDate,
   toTallyVouchers, type Entry, type LedgerTotal, type SaleLineG,
 } from './accounts';
 
@@ -39,8 +39,8 @@ describe('GST', () => {
     l({ bill_status: 'void', taxable: 99999 })];
   it('B2CS by rate (returns reduce it, cancelled bills left out)', () => {
     expect(gstr1B2cs(lines)).toEqual([
-      { rate: 5, pos: '33-Tamil Nadu', taxable: 20952 + 41581 + 1181276 - 20952, cgst: 524 + 1039 + 29532 - 524, sgst: 524 + 1040 + 29532 - 524 },
-      { rate: 18, pos: '33-Tamil Nadu', taxable: 254237, cgst: 22881, sgst: 22882 },
+      { rate: 5, pos: '33-Tamil Nadu', type: 'OE', eco_gstin: '', taxable: 20952 + 41581 + 1181276 - 20952, igst: 0, cgst: 524 + 1039 + 29532 - 524, sgst: 524 + 1040 + 29532 - 524 },
+      { rate: 18, pos: '33-Tamil Nadu', type: 'OE', eco_gstin: '', taxable: 254237, igst: 0, cgst: 22881, sgst: 22882 },
     ]);
   });
   it('HSN summary', () => {
@@ -56,7 +56,19 @@ describe('GST', () => {
       { kind: 'return', status: 'final', taxable_total: 0, cgst_total: 1000, sgst_total: 1000, igst_total: 0 },
       { kind: 'purchase', status: 'void', taxable_total: 0, cgst_total: 99999, sgst_total: 99999, igst_total: 0 }]);
     expect(g.itc).toEqual({ igst: 5000, cgst: 9000, sgst: 9000 });
-    expect(g.payable).toEqual({ cgst: 16000, sgst: 21000, total: 37000 });
+    expect(g.payable).toEqual({ igst: 0, cgst: 16000, sgst: 21000, total: 37000 });
+  });
+  it('inter-state marketplace sales: IGST by state, type E with the marketplace GSTIN, set-off', () => {
+    const ms = [l({}), l({ pos_state: '29', channel: 'meesho', cgst: 0, sgst: 0, igst: 2381, taxable: 47619 }),
+      l({ pos_state: '29', channel: 'meesho', cgst: 0, sgst: 0, igst: 1000, taxable: 20000 }), l({ channel: 'meesho', taxable: 10000, cgst: 250, sgst: 250 })];
+    const eco = { meesho: '29AAICF1234A1ZX' };
+    const b = gstr1B2cs(ms, eco);
+    expect(b.map((r) => [r.pos, r.type, r.eco_gstin, r.taxable, r.igst])).toEqual([
+      ['29-Karnataka', 'E', '29AAICF1234A1ZX', 67619, 3381], ['33-Tamil Nadu', 'OE', '', 20952, 0], ['33-Tamil Nadu', 'E', '29AAICF1234A1ZX', 10000, 0]]);
+    expect(gstr1Eco(ms, eco)).toEqual([{ channel: 'meesho', eco_gstin: '29AAICF1234A1ZX', taxable: 77619, igst: 3381, cgst: 250, sgst: 250 }]);
+    const g = gstr3b(ms, [{ kind: 'purchase', status: 'final', taxable_total: 0, cgst_total: 500, sgst_total: 500, igst_total: 1000 }]);
+    // IGST credit 1000 → IGST; CGST credit 500 → CGST; SGST credit 500 → SGST
+    expect(g.payable).toEqual({ igst: 2381, cgst: 274, sgst: 274, total: 2929 });
   });
 });
 

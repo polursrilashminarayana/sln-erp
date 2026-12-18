@@ -157,7 +157,7 @@ export default function Payroll() {
                 <td><a href="#payroll" onClick={(e) => { e.preventDefault(); setPeriod({ start: r.period_start, end: r.period_end }); }}>{inDate(r.period_start)} – {inDate(r.period_end)}</a></td>
                 <td>{inDate(r.paid_on)}</td><td className="num">{r.payroll_line.length}</td>
                 <td className="num">{rs(r.payroll_line.reduce((s, l) => s + l.net, 0))}</td>
-                <td>{r.status === 'void' && <span className="tag">{t('void')}</span>}</td>
+                <td>{r.status === 'void' && <span className="pill">{t('void')}</span>}</td>
               </tr>
             ))}
             {runs.length === 0 && <tr><td colSpan={5} className="muted">—</td></tr>}

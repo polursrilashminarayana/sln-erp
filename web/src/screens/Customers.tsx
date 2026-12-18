@@ -81,7 +81,7 @@ export default function Customers() {
                 {shown.slice(0, 300).map((c) => (
                   <tr key={c.id} className="click" onClick={() => setOpen(c.id)}>
                     <td><b>{c.name || '—'}</b>{c.area && <span className="muted small"> · {c.area}</span>}
-                      {c.tags.map((x) => <span key={x} className="tag">#{x}</span>)}</td>
+                      {c.tags.map((x) => <span key={x} className="pill">#{x}</span>)}</td>
                     <td className="mono">{c.mobile}</td>
                     <td><TierChip name={tierOf(c.spend12, cfg.tiers)?.name} /></td>
                     <td className="num">{c.visits}</td><td className="num">{rs(c.spent)}</td>
@@ -340,7 +340,7 @@ function Campaigns({ custs, camps, cfg, filter, setFilter, segs, reload }: { cus
           {list.map((c) => (
             <tr key={c.id} className={sent.has(c.id) ? 'dim' : ''}>
               <td>{c.name || '—'}</td><td className="mono">{c.mobile}</td><td>{c.points} {t('points')}</td>
-              <td>{sent.has(c.id) ? <span className="tag">✓ {t('sent')}</span>
+              <td>{sent.has(c.id) ? <span className="pill">✓ {t('sent')}</span>
                 : <a className="btn ghost mini" target="_blank" rel="noreferrer" href={whatsappUrl(c.mobile, fillTemplate(camp.message, c, SHOP, cfg))} onClick={() => markSent(c.id)}>WhatsApp</a>}</td>
             </tr>
           ))}
