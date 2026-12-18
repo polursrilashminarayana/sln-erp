@@ -410,3 +410,16 @@ label.inline-check input { width: auto; margin: 0; }
 .app-card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .app-card.best { border-color: #7a1f2b; box-shadow: inset 4px 0 0 #7a1f2b; }
 .app-card h3 { margin: 0; }
+
+/* ---------- Phase 11 · smart helpers ---------- */
+.ask .chat { min-height: 340px; max-height: calc(100vh - 330px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.ask-empty .chip { text-align: left; }
+.bubble { max-width: 80%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; line-height: 1.5; }
+.bubble.me { align-self: flex-end; background: #7a1f2b; color: #fff; border-bottom-right-radius: 4px; }
+.bubble.ai { align-self: flex-start; background: #fbf6ec; border: 1px solid #eadfcc; border-bottom-left-radius: 4px; }
+.bubble.err { background: #fdecea; border-color: #f2c4bf; }
+.b-used { font-size: 12px; color: #8a7f72; margin-top: 6px; }
+.ask-bar { position: sticky; bottom: 0; background: var(--cream, #fdf8ef); padding: 8px 0; }
+.tag.u1 { background: #fdecea; color: #b3261e; } .tag.u2 { background: #fff1c2; color: #6b4e00; } .tag.u3 { background: #eef5ee; color: #1d6b36; }
+tr.sev3 td { background: #fff6f5; }
+.ai-summary { white-space: pre-wrap; background: #fbf6ec; border-left: 4px solid #c99a2e; padding: 10px 14px; margin-top: 10px; border-radius: 8px; }

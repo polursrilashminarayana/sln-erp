@@ -98,6 +98,12 @@ All apps open the same live ERP, so they update by themselves and every device s
 - `.github/workflows/apps.yml` builds both on GitHub (free) and puts them on the **apps** release: https://github.com/polursrilashminarayana/sln-erp/releases/tag/apps — the ERP's **Apps** page links to them.
 - The installers are not paid code-signed, so Windows shows "protected your PC" (More info → Run anyway) and Android asks to allow installing from Chrome.
 
+## Phase 11 · Smart helpers (built 18 Dec 2026, owner only)
+- **Ask your shop** ✨: ask in Tamil or English ("இந்த மாதம் எந்த ஊழியர் அதிகம் விற்றார்?"). Google Gemini (free tier, the owner's own key) chooses which ready-made reports to run (`run_report`, `dashboard`, `reorder_forecast` — read-only, it cannot write SQL or change anything), reads the numbers and answers, showing which reports it used. Runs in the owner's browser; the key is an owner-only setting.
+- **Write with AI** ✨: one tap writes a website description (English or Tamil) from the product's name, category, colours and sizes (Website → Products and photos).
+- **Smart reorder** (no AI key needed): `reorder_forecast(cover, lead)` — sales speed (30 days counted double + 90 days), last year's season factor for the coming weeks, stock and pieces already on order → suggested quantity, days left and urgency; tick items and make a purchase order per supplier.
+- **Watch list** (no AI key needed): `watch_list(from, to)` flags very big discounts, sales below cost, cancelled bills (late cancellations in red), bills outside 7 am–10 pm, returns without the original bill, stock taken out by hand, price cuts and staff credit; "Explain with AI" summarises what to check first.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

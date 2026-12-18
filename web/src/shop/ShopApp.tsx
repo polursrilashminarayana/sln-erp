@@ -51,8 +51,8 @@ export default function ShopApp() {
     })();
     return () => { removeEventListener('hashchange', on); removeEventListener('beforeinstallprompt', ip); };
   }, []);
-  useEffect(() => save('shop.cart', cart), [cart]);
-  useEffect(() => save('shop.wish', wish), [wish]);
+  useEffect(() => { save('shop.cart', cart); }, [cart]);
+  useEffect(() => { save('shop.wish', wish); }, [wish]);
   useEffect(() => { localStorage.setItem('shop.lang', lang); document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (toast) { const id = setTimeout(() => setToast(''), 2200); return () => clearTimeout(id); } }, [toast]);
 
@@ -136,7 +136,7 @@ type Ctx = {
 
 function SearchBar({ t, initial }: { t: (k: SKey) => string; initial: string }) {
   const [q, setQ] = useState(initial);
-  useEffect(() => setQ(initial), [initial]);
+  useEffect(() => { setQ(initial); }, [initial]);
   return (
     <form className="sh-search" role="search" onSubmit={(e) => { e.preventDefault(); go(q.trim() ? `#/s/${encodeURIComponent(q.trim())}` : '#/'); }}>
       <input type="search" value={q} placeholder={t('search')} onChange={(e) => setQ(e.target.value)} aria-label={t('search')} />

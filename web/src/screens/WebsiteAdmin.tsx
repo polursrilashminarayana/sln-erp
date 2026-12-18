@@ -5,6 +5,8 @@ import { fetchAll } from '../lib/fetchAll';
 import { toPaise } from '../lib/gst';
 import { photoPath, shopImageUrl, shrinkImage } from '../lib/image';
 import type { Site } from '../shop/cart';
+import { writeDescription } from '../lib/ai';
+import { useAiCfg } from './Smart';
 
 type Tab = 'settings' | 'products';
 const SHOP_URL = `${location.origin}${import.meta.env.BASE_URL}shop.html`;
@@ -145,6 +147,8 @@ interface Ph { id: string; product_id: string; colour_id: string | null; path: s
 
 function Products() {
   const { t } = useSession();
+  const { cfg } = useAiCfg();
+  const [writing, setWriting] = useState('');
   const [list, setList] = useState<P[]>([]);
   const [photos, setPhotos] = useState<Ph[]>([]);
   const [q, setQ] = useState('');
@@ -219,7 +223,23 @@ function Products() {
                   </tr>
                   {open === p.id && (
                     <tr><td colSpan={4}>
-                      <label>{t('webDescription')}<textarea rows={3} defaultValue={p.web_description ?? ''} placeholder={t('webDescriptionHint')}
+                      {cfg?.gemini_key && (
+                        <div className="row gap">
+                          {(['en', 'ta'] as const).map((l) => (
+                            <button key={l} className="btn ghost mini" disabled={writing === p.id} onClick={async () => {
+                              setWriting(p.id); setMsg('');
+                              try {
+                                const text = await writeDescription(cfg, { name: p.name, brand: p.brand?.name, category: p.category?.name,
+                                  colours: colours.map((c) => c.name), sizes: [...new Set(p.product_variant.map((v) => v.size).filter(Boolean))], notes: p.web_description ?? undefined }, l);
+                                await patch(p.id, { web_description: text });
+                              } catch (e) { setMsg((e as Error).message); }
+                              setWriting('');
+                            }}>✨ {writing === p.id ? t('thinking') : `${t('aiWrite')} (${l === 'ta' ? 'தமிழ்' : 'English'})`}</button>
+                          ))}
+                          <span className="small muted">{t('aiWriteHelp')}</span>
+                        </div>
+                      )}
+                      <label>{t('webDescription')}<textarea key={p.web_description ?? ''} rows={4} defaultValue={p.web_description ?? ''} placeholder={t('webDescriptionHint')}
                         onBlur={(e) => e.target.value !== (p.web_description ?? '') && patch(p.id, { web_description: e.target.value || null })} /></label>
                       {[...(colours.length ? colours.map((c) => ({ id: c.id as string | null, name: c.name })) : []), { id: null, name: t('allColours') }].map((c) => (
                         <div key={c.id ?? 'all'} className="photo-row">
