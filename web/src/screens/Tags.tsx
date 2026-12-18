@@ -50,7 +50,11 @@ export default function Tags() {
   const { t } = useSession();
   const [rows, setRows] = useState<CatalogueRow[]>([]);
   const [q, setQ] = useState('');
-  const [copies, setCopies] = useState<Record<string, number>>({});
+  const [copies, setCopies] = useState<Record<string, number>>(() => {
+    // copies handed over from a purchase entry ("Print tags for these")
+    try { const s = localStorage.getItem('sln.tagCopies'); if (s) { localStorage.removeItem('sln.tagCopies'); return JSON.parse(s); } } catch { /* ignore */ }
+    return {};
+  });
   const [layoutId, setLayoutId] = useState(() => { try { return localStorage.getItem('sln.tagLayout') ?? LAYOUTS[0].id; } catch { return LAYOUTS[0].id; } });
   const [startAt, setStartAt] = useState(1);
 

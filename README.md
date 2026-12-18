@@ -47,6 +47,13 @@ npm run dev
 - Works offline: bills are kept on the device with the counter's next number and sent when online (renumbered if the number was taken).
 - Print on A4, 80 mm or 58 mm; WhatsApp bill; Sales list with reprint and owner-only cancel (stock goes back).
 
+## Phase 4 · Stock and purchases (built 18 Dec 2026, owner only)
+- Suppliers with GSTIN, state (IGST for other states), opening balance, statement and payments.
+- Purchase orders → Receive (part or full) → purchase entry; status open / part received / received / closed.
+- Purchase entry: cost before GST (or tick "rate includes GST"), GST %, freight spread into landed cost, running average cost, duplicate supplier-bill check, print price tags for what arrived.
+- Return to supplier (debit note), cancel with reason (stock reversed).
+- Stock: value at cost and at selling price, low / out / old (90+ days) stock, item history, corrections with reason, stock count by scanning, reorder list → purchase order.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

@@ -17,13 +17,21 @@ import Tags from './screens/Tags';
 import Pos from './screens/Pos';
 import Sales from './screens/Sales';
 import StaffScreen from './screens/StaffScreen';
+import Stock from './screens/Stock';
+import Purchases from './screens/Purchases';
+import PurchaseOrders from './screens/PurchaseOrders';
+import Suppliers from './screens/Suppliers';
 
-type Page = 'dashboard' | 'pos' | 'sales' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'pos' | 'sales' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
   { page: 'pos', label: 'billing', ownerOnly: false },
   { page: 'sales', label: 'sales', ownerOnly: false },
   { page: 'products', label: 'products', ownerOnly: false },
+  { page: 'stock', label: 'stockTitle', ownerOnly: true },
+  { page: 'purchases', label: 'purchases', ownerOnly: true },
+  { page: 'orders', label: 'purchaseOrders', ownerOnly: true },
+  { page: 'suppliers', label: 'suppliers', ownerOnly: true },
   { page: 'tags', label: 'priceTags', ownerOnly: false },
   { page: 'masters', label: 'masters', ownerOnly: true },
   { page: 'import', label: 'importItems', ownerOnly: true },
@@ -98,6 +106,10 @@ export default function App() {
         {current === 'pos' && <Pos />}
         {current === 'sales' && <Sales />}
         {current === 'staff' && <StaffScreen />}
+        {current === 'stock' && <Stock />}
+        {current === 'purchases' && <Purchases />}
+        {current === 'orders' && <PurchaseOrders />}
+        {current === 'suppliers' && <Suppliers />}
         {current === 'products' && <Products />}
         {current === 'tags' && <Tags />}
         {current === 'masters' && <MastersScreen />}
