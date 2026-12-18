@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { fetchAll } from '../lib/fetchAll';
 import { useSession } from '../lib/session';
 import type { CatalogueRow } from '../lib/catalogue';
 import { rs } from '../lib/gst';
@@ -27,7 +28,7 @@ export default function Stock() {
   const [msg, setMsg] = useState('');
 
   async function load() {
-    const [s, sup] = await Promise.all([supabase.from('stock_value').select('*').eq('is_active', true).limit(20000), supabase.from('supplier').select('id,name')]);
+    const [s, sup] = await Promise.all([fetchAll((a, b) => supabase.from('stock_value').select('*').eq('is_active', true).order('variant_id').range(a, b)), supabase.from('supplier').select('id,name')]);
     setRows((s.data as SRow[]) ?? []);
     setSuppliers(Object.fromEntries((sup.data ?? []).map((x) => [x.id, x.name])));
   }

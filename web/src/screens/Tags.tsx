@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import { supabase } from '../lib/supabase';
+import { fetchAll } from '../lib/fetchAll';
 import { useSession } from '../lib/session';
 import type { CatalogueRow } from '../lib/catalogue';
 import { rs } from '../lib/gst';
@@ -59,7 +60,7 @@ export default function Tags() {
   const [startAt, setStartAt] = useState(1);
 
   useEffect(() => {
-    supabase.from('catalogue').select('*').eq('is_active', true).order('product_name').order('sku').limit(5000)
+    fetchAll((a, b) => supabase.from('catalogue').select('*').eq('is_active', true).order('product_name').order('sku').order('variant_id').range(a, b))
       .then(({ data }) => setRows((data as CatalogueRow[]) ?? []));
   }, []);
   useEffect(() => { try { localStorage.setItem('sln.tagLayout', layoutId); } catch { /* ignore */ } }, [layoutId]);

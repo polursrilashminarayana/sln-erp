@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { fetchAll } from '../lib/fetchAll';
 import { useSession } from '../lib/session';
 import { categoryOptions, loadMasters, type CatalogueRow, type Masters } from '../lib/catalogue';
 import { rs } from '../lib/gst';
@@ -19,7 +20,7 @@ export default function Products() {
     setLoading(true);
     const [m, c] = await Promise.all([
       loadMasters(),
-      supabase.from('catalogue').select('*').order('product_name').order('sku').limit(5000),
+      fetchAll((a, b) => supabase.from('catalogue').select('*').order('product_name').order('sku').order('variant_id').range(a, b)),
     ]);
     setMasters(m); setRows((c.data as CatalogueRow[]) ?? []); setLoading(false);
   }

@@ -54,6 +54,15 @@ npm run dev
 - Return to supplier (debit note), cancel with reason (stock reversed).
 - Stock: value at cost and at selling price, low / out / old (90+ days) stock, item history, corrections with reason, stock count by scanning, reorder list → purchase order.
 
+## Phase 5 · Accounts and GST (built 18 Dec 2026, owner only)
+- Books are derived automatically from bills, purchases, returns and supplier payments (view `ledger_entry`); only expenses, money received and journals are typed.
+- Tally-style ledger groups and ledgers (sales/purchase by GST rate, input/output CGST/SGST/IGST, cash, bank, customers, staff advances, credit notes, expenses; one ledger per supplier).
+- Expenses, customer dues (credit sales) and receipts, staff dues and advances.
+- Day Book, any ledger with running balance (cash book, bank book), trial balance, trading and P&L (stock at average cost).
+- GSTR-1 tables 7 (B2C by rate), 12 (HSN) and 13 (documents) and GSTR-3B summary, Excel download.
+- Tally XML export (ledger masters + vouchers, one sales voucher per day), bank statement CSV import and matching.
+- Every list now loads past the database's 1,000-row page limit.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

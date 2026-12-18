@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
+import { fetchAll } from '../lib/fetchAll';
 import { useSession } from '../lib/session';
 import type { CatalogueRow, Rule } from '../lib/catalogue';
 import { rs, toPaise } from '../lib/gst';
@@ -24,7 +25,7 @@ const PAY_MODES: PayMode[] = ['cash', 'upi', 'card', 'credit', 'staff_credit', '
 
 async function loadOnline(): Promise<PosData> {
   const [cat, rules, staff, counters, settings, company] = await Promise.all([
-    supabase.from('catalogue').select('*').eq('is_active', true).limit(20000),
+    fetchAll((a, b) => supabase.from('catalogue').select('*').eq('is_active', true).order('variant_id').range(a, b)),
     supabase.from('tax_rule').select('*'),
     supabase.from('staff').select('*').eq('is_active', true).order('sort_order').order('name'),
     supabase.from('counter').select('*').eq('is_active', true).order('code'),

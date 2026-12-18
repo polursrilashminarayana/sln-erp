@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { readSheet } from 'read-excel-file/browser';
 import writeExcelFile from 'write-excel-file/browser';
 import { supabase } from '../lib/supabase';
+import { fetchAll } from '../lib/fetchAll';
 import { useSession } from '../lib/session';
 import { categoryOptions, loadMasters, type Masters } from '../lib/catalogue';
 import { parseRows, TEMPLATE_HEADERS, type ExistingProduct, type ParseResult } from '../lib/importParse';
@@ -63,7 +64,7 @@ export default function ImportScreen() {
     try {
       rows = f.name.toLowerCase().endsWith('.csv') ? parseCsv(await f.text()) : (await readSheet(f)) as Cell[][];
     } catch (e) { setProgress(`${t('error')}: ${(e as Error).message}`); return; }
-    const { data: cat } = await supabase.from('catalogue').select('sku,product_id,brand,product_name,category_id').limit(20000);
+    const { data: cat } = await fetchAll<{ sku: string; product_id: string; brand: string | null; product_name: string; category_id: string }>((a, b) => supabase.from('catalogue').select('sku,product_id,brand,product_name,category_id').order('variant_id').range(a, b));
     const skus = new Set((cat ?? []).map((r) => String(r.sku).toUpperCase()));
     const existing: ExistingProduct[] = Array.from(new Map((cat ?? []).map((r) => [r.product_id, r as ExistingProduct])).values());
     setResult(parseRows(rows, m, skus, existing));

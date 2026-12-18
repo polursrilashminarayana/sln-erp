@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { fetchAll } from '../lib/fetchAll';
 import { useSession } from '../lib/session';
 import type { CatalogueRow } from '../lib/catalogue';
 import { rs, toPaise } from '../lib/gst';
@@ -31,7 +32,7 @@ export default function PurchaseForm({ kind, supplierId, poId, prefill, onDone }
 
   useEffect(() => {
     Promise.all([
-      supabase.from('stock_value').select('*').limit(20000),
+      fetchAll((a, b) => supabase.from('stock_value').select('*').order('variant_id').range(a, b)),
       supabase.from('supplier').select('id,name,state_code,is_active').eq('is_active', true).order('name'),
     ]).then(([c, s]) => {
       const cat = (c.data as (CatalogueRow & { cost_paise: number | null; last_cost: number | null })[]) ?? [];

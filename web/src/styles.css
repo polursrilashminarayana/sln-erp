@@ -226,7 +226,7 @@ tr.voided td:last-child, tr.voided td:first-child { text-decoration: none; }
 }
 .pos-right .grow { min-width: 0; }
 .pos-right .row > label { flex: 1; min-width: 0; }
-.totals .tl > span:first-child { text-transform: capitalize; }
+.pos .totals .tl > span:first-child { text-transform: capitalize; }
 
 /* ---------- Phase 4 ---------- */
 .picker { position: relative; margin-bottom: 8px; }
@@ -239,3 +239,10 @@ table.inner td { border-bottom: 1px dotted var(--line); padding: 4px 8px; font-s
 .narrow-left.totals { justify-items: stretch; max-width: 460px; }
 .narrow-left.totals .tl { width: 100%; }
 .narrow-left.totals .tl input.price { width: 120px; }
+
+/* ---------- Phase 5 ---------- */
+tr.doc-first td { border-top: 2px solid var(--line); }
+tr.tb-total td { border-top: 2px solid var(--ink); background: #fbf3e6; }
+.totals h3 { margin: 0 0 8px; }
+
+.btn { white-space: nowrap; }

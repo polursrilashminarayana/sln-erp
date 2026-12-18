@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { fetchAll } from '../lib/fetchAll';
 import { useSession } from '../lib/session';
 import type { CatalogueRow } from '../lib/catalogue';
 import { rs, toPaise } from '../lib/gst';
@@ -29,7 +30,7 @@ export default function PurchaseOrders() {
   async function load() {
     const [p, c, s] = await Promise.all([
       supabase.from('purchase_order').select('*, supplier(name), po_line(id,variant_id,qty,cost,received_qty)').order('po_date', { ascending: false }).limit(200),
-      supabase.from('stock_value').select('*').limit(20000),
+      fetchAll((a, b) => supabase.from('stock_value').select('*').order('variant_id').range(a, b)),
       supabase.from('supplier').select('id,name').eq('is_active', true).order('name'),
     ]);
     setList((p.data as Po[]) ?? []); setRows((c.data as CatalogueRow[]) ?? []); setSuppliers((s.data as Supplier[]) ?? []);

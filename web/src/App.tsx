@@ -21,8 +21,11 @@ import Stock from './screens/Stock';
 import Purchases from './screens/Purchases';
 import PurchaseOrders from './screens/PurchaseOrders';
 import Suppliers from './screens/Suppliers';
+import Money from './screens/Money';
+import Books from './screens/Books';
+import GstScreen from './screens/GstScreen';
 
-type Page = 'dashboard' | 'pos' | 'sales' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'pos' | 'sales' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
   { page: 'pos', label: 'billing', ownerOnly: false },
@@ -32,6 +35,9 @@ const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'purchases', label: 'purchases', ownerOnly: true },
   { page: 'orders', label: 'purchaseOrders', ownerOnly: true },
   { page: 'suppliers', label: 'suppliers', ownerOnly: true },
+  { page: 'money', label: 'moneyTitle', ownerOnly: true },
+  { page: 'books', label: 'books', ownerOnly: true },
+  { page: 'gst', label: 'gstReturns', ownerOnly: true },
   { page: 'tags', label: 'priceTags', ownerOnly: false },
   { page: 'masters', label: 'masters', ownerOnly: true },
   { page: 'import', label: 'importItems', ownerOnly: true },
@@ -110,6 +116,9 @@ export default function App() {
         {current === 'purchases' && <Purchases />}
         {current === 'orders' && <PurchaseOrders />}
         {current === 'suppliers' && <Suppliers />}
+        {current === 'money' && <Money />}
+        {current === 'books' && <Books />}
+        {current === 'gst' && <GstScreen />}
         {current === 'products' && <Products />}
         {current === 'tags' && <Tags />}
         {current === 'masters' && <MastersScreen />}
