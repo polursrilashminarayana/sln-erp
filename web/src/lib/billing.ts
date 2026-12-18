@@ -97,7 +97,7 @@ export function calcBill(cart: CartLine[], billDiscount: number): BillCalc {
   };
 }
 
-export type PayMode = 'cash' | 'upi' | 'card' | 'credit' | 'staff_credit' | 'credit_note';
+export type PayMode = 'cash' | 'upi' | 'card' | 'credit' | 'staff_credit' | 'credit_note' | 'points';
 export interface Payment { mode: PayMode; amount: number; ref?: string; staff_id?: string }
 
 /** Cash change to give back when the customer hands over more than the cash part. */

@@ -20,6 +20,8 @@ export interface LocalBill {
   status: 'pending' | 'synced' | 'error';
   error?: string;
   credit_note_no?: string | null;
+  points_earned?: number | null;
+  points_balance?: number | null;
   payload: SalePayload;
   calc: BillCalc;
   staff_name: string;
@@ -97,8 +99,9 @@ export async function syncOutbox(rpc: Rpc, onChange?: (b: LocalBill) => void): P
       await saveLocalBill(upd); onChange?.(upd); failed++;
       continue;
     }
-    const d = res.data as { bill_no: string; credit_note_no?: string | null };
-    const upd: LocalBill = { ...b, status: 'synced', error: undefined, bill_no: d.bill_no, credit_note_no: d.credit_note_no ?? null };
+    const d = res.data as { bill_no: string; credit_note_no?: string | null; points_earned?: number | null; points_balance?: number | null };
+    const upd: LocalBill = { ...b, status: 'synced', error: undefined, bill_no: d.bill_no, credit_note_no: d.credit_note_no ?? null,
+      points_earned: d.points_earned ?? null, points_balance: d.points_balance ?? null };
     await saveLocalBill(upd);
     await noteUsedNumber(b.payload.counter_id, d.bill_no);
     onChange?.(upd); sent++;

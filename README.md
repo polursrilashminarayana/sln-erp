@@ -70,6 +70,14 @@ npm run dev
 - Paying posts one payment voucher per person to the books (Salary Dr, Staff advances Cr, Cash/Bank Cr), locks that month's attendance, and gives a WhatsApp payslip. Cancelling a salary run reverses all of it.
 - Advances are recorded as cash or other advances under Expenses & money in; dress taken by staff is the "staff credit" payment on bills.
 
+## Phase 7 · Customers, points and WhatsApp offers (built 18 Dec 2026)
+- **Loyalty points**: every final bill with a mobile number earns points (default 1 point per ₹100, × tier: Silver 1×, Gold 1.25× from ₹25,000 a year, Platinum 1.5× from ₹50,000). At billing the customer's tier, points and visits show under the mobile number; **Use points** pays part of the bill (₹1 per point, at least 100 points, online only). Cancelled bills take their points back. Used points are booked to "Loyalty points redeemed". All of this is set in Customers → Points setup.
+- **Customer 360** (owner): visits, spend, average bill, points history (owner can add/take with a reason), what they buy and their sizes, bills, birthday, anniversary, area, tags, notes, WhatsApp opt-out.
+- **Groups**: filter by tier, birthday/anniversary month, not visited 90+ days, visited in 30 days, points, spend, visits, area or tag; save a filter as a group; download CSV.
+- **WhatsApp offers**: write a message with {name} {points} {value} {tier} {shop}, choose a group, then send one by one through WhatsApp links (free, no Business API). Progress is kept; opted-out customers are skipped.
+- **Reminders**: birthdays and anniversaries in the next 7 days, regulars not seen for 3–12 months, credit dues, unhappy feedback — each with a ready WhatsApp message.
+- **Feedback**: WhatsApp bills end with a "Rate your visit" link (`#/f/<bill key>`, no login, one answer per bill, 60 days). Ratings by staff member; follow up on low ratings.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

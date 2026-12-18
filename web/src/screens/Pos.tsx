@@ -21,7 +21,9 @@ interface PosData {
 interface Held { id: string; at: string; cart: CartLine[]; mobile: string; name: string; staffId: string; billDisc: number }
 
 const uuid = () => crypto.randomUUID();
-const PAY_MODES: PayMode[] = ['cash', 'upi', 'card', 'credit', 'staff_credit', 'credit_note'];
+const PAY_MODES: PayMode[] = ['cash', 'upi', 'card', 'credit', 'staff_credit', 'credit_note', 'points'];
+interface CustInfo { id: string; name: string | null; points: number; tier: string; visits: number; last_visit: string | null; birthday: string | null; anniversary: string | null }
+interface Loyalty { enabled?: boolean; point_value_paise?: number; min_redeem?: number }
 
 async function loadOnline(): Promise<PosData> {
   const [cat, rules, staff, counters, settings, company] = await Promise.all([
@@ -59,6 +61,7 @@ export default function Pos() {
   const [staffId, setStaffId] = useState('');
   const [mobile, setMobile] = useState('');
   const [custName, setCustName] = useState('');
+  const [cust, setCust] = useState<CustInfo | null>(null);
   const [billDiscText, setBillDiscText] = useState('');
   const [billDiscPct, setBillDiscPct] = useState(false);
   const [pays, setPays] = useState<Payment[]>([]);
@@ -190,10 +193,21 @@ export default function Pos() {
   // ---------- payments ----------
   function payAll(mode: PayMode) { if (calc.net > 0) setPays([{ mode, amount: calc.net }]); setTendered(''); }
   function setPay(i: number, patch: Partial<Payment>) { setPays((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p))); }
+  const loyalty = (data?.settings.loyalty ?? {}) as Loyalty;
+  const pointValue = Math.max(1, Number(loyalty.point_value_paise ?? 100));
+  const canUsePoints = !!loyalty.enabled && online && !!cust && cust.points >= Number(loyalty.min_redeem ?? 0) && cust.points > 0
+    && calc.net > 0 && !pays.some((p) => p.mode === 'points');
+  function usePoints() {
+    if (!cust) return;
+    const amt = Math.min(cust.points, Math.floor(calc.net / pointValue)) * pointValue;
+    if (amt <= 0) return;
+    const rest = calc.net - amt;
+    setPays(rest > 0 ? [{ mode: 'points', amount: amt }, { mode: 'cash', amount: rest }] : [{ mode: 'points', amount: amt }]);
+  }
   function addPay(mode: PayMode) { setPays((ps) => [...ps, { mode, amount: Math.max(0, due) }]); }
 
   function reset() {
-    setCart([]); setPays([]); setTendered(''); setBillDiscText(''); setMobile(''); setCustName(''); setStaffId('');
+    setCart([]); setPays([]); setTendered(''); setBillDiscText(''); setMobile(''); setCustName(''); setCust(null); setStaffId('');
     setReturnMode(false); setReturnBill(''); setMsg(''); setDone(null); setScan('');
     setTimeout(() => scanRef.current?.focus(), 50);
   }
@@ -201,8 +215,12 @@ export default function Pos() {
   // customer name from mobile (online only)
   useEffect(() => {
     const m = mobile.replace(/\D/g, '');
+    setCust(null);
     if (m.length !== 10 || !navigator.onLine) return;
-    supabase.from('customer').select('name').eq('mobile', m).maybeSingle().then(({ data: c }) => { if (c?.name && !custName) setCustName(c.name); });
+    supabase.rpc('customer_lookup', { p_mobile: m }).then(({ data: c }) => {
+      const ci = c as CustInfo | null; setCust(ci);
+      if (ci?.name && !custName) setCustName(ci.name);
+    });
   }, [mobile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function check(): string | null {
@@ -219,6 +237,7 @@ export default function Pos() {
       if (pays.some((p) => p.mode === 'credit') && !m) return t('creditNeedsMobile');
       if (pays.some((p) => p.mode === 'staff_credit' && !p.staff_id)) return t('chooseStaffCredit');
       if (pays.some((p) => p.mode === 'credit_note' && !p.ref?.trim())) return t('enterCnNo');
+      if (pays.some((p) => p.mode === 'points') && (!online || !cust)) return t('pointsNeedOnline');
     }
     return null;
   }
@@ -384,6 +403,15 @@ export default function Pos() {
               <label className="grow">{t('mobile')}<input inputMode="tel" value={mobile} maxLength={14} onChange={(e) => setMobile(e.target.value)} placeholder="98765 43210" /></label>
               <label className="grow">{t('name')}<input value={custName} onChange={(e) => setCustName(e.target.value)} /></label>
             </div>
+            {cust && (
+              <div className="cust-badge">
+                {cust.tier && <span className={`tier t-${cust.tier.toLowerCase()}`}>{cust.tier}</span>}
+                <span><b>{cust.points}</b> {t('points')}</span>
+                <span>{cust.visits} {t('visits')}</span>
+                {cust.last_visit && <span className="muted">{t('lastVisit')} {cust.last_visit.split('-').reverse().join('-')}</span>}
+                {[cust.birthday, cust.anniversary].some((d) => d && d.slice(5, 7) === new Date().toISOString().slice(5, 7)) && <span className="bday">🎉 {t('specialMonth')}</span>}
+              </div>
+            )}
           </div>
 
           <div className="card totals">
@@ -408,11 +436,12 @@ export default function Pos() {
                 <button className="btn" onClick={() => payAll('cash')}>{t('allCash')}</button>
                 <button className="btn" onClick={() => payAll('upi')}>{t('allUpi')}</button>
                 <button className="btn" onClick={() => payAll('card')}>{t('allCard')}</button>
+                {canUsePoints && <button className="btn gold" onClick={usePoints}>{t('usePoints')} ({Math.min(cust!.points, Math.floor(calc.net / pointValue))})</button>}
               </div>
               {pays.map((p, i) => (
                 <div key={i} className="pay-row">
                   <select value={p.mode} onChange={(e) => setPay(i, { mode: e.target.value as PayMode })}>
-                    {PAY_MODES.map((m) => <option key={m} value={m}>{t(`pay_${m}` as never)}</option>)}
+                    {PAY_MODES.filter((m) => m !== 'points' || p.mode === 'points').map((m) => <option key={m} value={m}>{t(`pay_${m}` as never)}</option>)}
                   </select>
                   <input className="price" inputMode="decimal" value={p.amount / 100} onChange={(e) => { const v = toPaise(e.target.value); setPay(i, { amount: Number.isNaN(v) ? 0 : v }); }} />
                   {p.mode === 'staff_credit' && <select value={p.staff_id ?? ''} onChange={(e) => setPay(i, { staff_id: e.target.value })}>

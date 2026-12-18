@@ -279,3 +279,39 @@ tr.tb-total td { border-top: 2px solid var(--ink); background: #fbf3e6; }
 .staff-table td:first-child input { min-width: 140px; }
 .staff-table select { min-width: 115px; }
 .staff-table input[type=date] { min-width: 150px; }
+
+/* ---------- Phase 7 · customers ---------- */
+.tier { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #eee; color: #444; }
+.tier.t-silver { background: #eceff1; color: #455a64; }
+.tier.t-gold { background: #fff1c2; color: #7a5600; }
+.tier.t-platinum { background: #e8e3f5; color: #4a3a8a; }
+.cust-badge { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; font-size: 13px; }
+.cust-badge .bday { color: #a3266f; font-weight: 600; }
+.btn.gold { background: #f2b705; border-color: #f2b705; color: #3a2a00; }
+.filters .quick { margin-top: 8px; align-items: center; }
+.filters .quick label { display: flex; align-items: center; gap: 4px; }
+tr.click { cursor: pointer; } tr.click:hover td { background: #fbf6ec; }
+.c360 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+@media (max-width: 900px) { .c360 { grid-template-columns: 1fr; } }
+.kpis { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; }
+.kpis > div { background: #fbf6ec; border-radius: 10px; padding: 8px 12px; min-width: 110px; display: flex; flex-direction: column; }
+.kpis > div b { font-size: 18px; color: #7a1f2b; } .kpis > div span { font-size: 12px; color: #6b6257; }
+.kpis > div.bad b { color: #b3261e; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.rem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; }
+.progress { height: 8px; background: #efe7da; border-radius: 99px; overflow: hidden; margin: 8px 0; }
+.progress > div { height: 100%; background: #2e7d32; }
+.wa-preview { white-space: pre-wrap; background: #e7f6dd; border-radius: 10px; padding: 10px 12px; font: inherit; max-width: 520px; }
+.stars-txt { color: #e0a100; letter-spacing: 1px; white-space: nowrap; } .stars-txt.r1, .stars-txt.r2 { color: #b3261e; }
+.r-points { text-align: center; font-size: 12px; margin-top: 4px; }
+.fb-page { min-height: 100vh; background: #fdf8ef; }
+.fb-page .card { text-align: center; }
+.fb-logo { width: 72px; height: 72px; }
+.fb-page .ta { color: #6b6257; font-size: 14px; }
+.stars { display: flex; justify-content: center; gap: 6px; margin: 12px 0; }
+.stars button { font-size: 40px; background: none; border: 0; color: #d9cfc0; cursor: pointer; line-height: 1; padding: 0 2px; }
+.stars button.on { color: #f2b705; }
+.fb-page textarea { width: 100%; margin-bottom: 12px; }
+.fb-thanks { font-size: 18px; }
+.c360 .tl { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px dashed #eee4d4; }
+.fb-logo { display: block; margin: 0 auto 8px; }

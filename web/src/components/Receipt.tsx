@@ -76,6 +76,7 @@ export function Receipt({ bill, shop, paper, customerName }: { bill: LocalBill; 
           ))}
         </tbody>
       </table>
+      {!!bill.points_earned && <div className="r-points">Points earned: {bill.points_earned} · Balance: {bill.points_balance}</div>}
       <div className="r-terms">{shop.bill_terms ?? 'Exchange only. No cash refund.'}</div>
       <div className="r-thanks">Thank you! Visit again 🙏</div>
     </div>
@@ -96,9 +97,16 @@ export function billText(bill: LocalBill, shop: ShopInfo): string {
     c.net < 0 ? `*Credit note ${bill.credit_note_no ?? ''}: ${rs(-c.net)}*` : `*Total: ${rs(c.net)}*`,
     c.saved > 0 ? `You saved ${rs(c.saved)} on MRP` : '',
     '',
+    bill.points_earned ? `Points earned: ${bill.points_earned} · Balance: ${bill.points_balance ?? ''}` : '',
+    '',
     shop.bill_terms ?? 'Exchange only. No cash refund.',
     'Thank you! Visit again 🙏',
+    bill.status === 'synced' ? `Rate your visit: ${feedbackUrl(bill.client_uuid)}` : '',
   ].filter((x, i, a) => x !== '' || (a[i - 1] ?? '') !== '').join('\n');
+}
+
+export function feedbackUrl(key: string): string {
+  return `${location.origin}${location.pathname}#/f/${key}`;
 }
 
 export function whatsappUrl(mobile: string | undefined, text: string): string {

@@ -26,12 +26,15 @@ import Books from './screens/Books';
 import GstScreen from './screens/GstScreen';
 import Attendance from './screens/Attendance';
 import Payroll from './screens/Payroll';
+import Customers from './screens/Customers';
+import FeedbackPage from './screens/FeedbackPage';
 
-type Page = 'dashboard' | 'pos' | 'sales' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
   { page: 'pos', label: 'billing', ownerOnly: false },
   { page: 'sales', label: 'sales', ownerOnly: false },
+  { page: 'customers', label: 'customers', ownerOnly: true },
   { page: 'attendance', label: 'attendance', ownerOnly: false },
   { page: 'products', label: 'products', ownerOnly: false },
   { page: 'stock', label: 'stockTitle', ownerOnly: true },
@@ -72,6 +75,8 @@ export default function App() {
     return () => { removeEventListener('hashchange', onHash); removeEventListener('online', on); removeEventListener('offline', off); };
   }, []);
 
+  const fb = location.hash.match(/^#\/f\/([0-9a-fA-F-]{36})/);
+  if (fb) return <FeedbackPage billKey={fb[1]} />;
   if (!ready) return <div className="center muted">{t('loading')}</div>;
   if (!session) return <Login />;
   if (!me || !me.is_active) {
@@ -125,6 +130,7 @@ export default function App() {
         {current === 'gst' && <GstScreen />}
         {current === 'attendance' && <Attendance />}
         {current === 'payroll' && <Payroll />}
+        {current === 'customers' && <Customers />}
         {current === 'products' && <Products />}
         {current === 'tags' && <Tags />}
         {current === 'masters' && <MastersScreen />}
