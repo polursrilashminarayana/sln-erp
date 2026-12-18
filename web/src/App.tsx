@@ -1,0 +1,105 @@
+import { useEffect, useState } from 'react';
+import { useSession } from './lib/session';
+import { supabase } from './lib/supabase';
+import type { Key } from './lib/i18n';
+import Login from './screens/Login';
+import Dashboard from './screens/Dashboard';
+import ShopDetails from './screens/ShopDetails';
+import Branches from './screens/Branches';
+import YearSeries from './screens/YearSeries';
+import Users from './screens/Users';
+import Activity from './screens/Activity';
+import Backup from './screens/Backup';
+
+type Page = 'dashboard' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
+  { page: 'dashboard', label: 'dashboard', ownerOnly: false },
+  { page: 'shop', label: 'shop', ownerOnly: true },
+  { page: 'branches', label: 'branches', ownerOnly: true },
+  { page: 'years', label: 'years', ownerOnly: true },
+  { page: 'users', label: 'users', ownerOnly: true },
+  { page: 'activity', label: 'activity', ownerOnly: true },
+  { page: 'backup', label: 'backup', ownerOnly: true },
+];
+
+function pageFromHash(): Page {
+  const h = location.hash.replace('#/', '') as Page;
+  return NAV.some((n) => n.page === h) ? h : 'dashboard';
+}
+
+export default function App() {
+  const { ready, session, me, t, lang, setLang, isOwner } = useSession();
+  const [page, setPage] = useState<Page>(pageFromHash());
+  const [online, setOnline] = useState(navigator.onLine);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const onHash = () => setPage(pageFromHash());
+    const on = () => setOnline(true), off = () => setOnline(false);
+    addEventListener('hashchange', onHash); addEventListener('online', on); addEventListener('offline', off);
+    return () => { removeEventListener('hashchange', onHash); removeEventListener('online', on); removeEventListener('offline', off); };
+  }, []);
+
+  if (!ready) return <div className="center muted">{t('loading')}</div>;
+  if (!session) return <Login />;
+  if (!me || !me.is_active) {
+    return (
+      <div className="center">
+        <div className="card narrow">
+          <Brand />
+          <h2>{t('pendingTitle')}</h2>
+          <p className="muted">{t('pendingText')}</p>
+          <button className="btn ghost" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+        </div>
+      </div>
+    );
+  }
+
+  const visible = NAV.filter((n) => !n.ownerOnly || isOwner);
+  const current = visible.some((n) => n.page === page) ? page : 'dashboard';
+
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <button className="btn ghost menu-btn" aria-label="Menu" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
+        <Brand />
+        <div className="spacer" />
+        <select aria-label={t('language')} value={lang} onChange={(e) => setLang(e.target.value as 'en' | 'ta')}>
+          <option value="en">English</option>
+          <option value="ta">தமிழ்</option>
+        </select>
+        <span className="who">{me.full_name || session.user.email} · {t(me.role)}</span>
+        <button className="btn ghost" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+      </header>
+      {!online && <div className="offline">{t('offline')}</div>}
+      <nav className={menuOpen ? 'side open' : 'side'}>
+        {visible.map((n) => (
+          <a key={n.page} href={`#/${n.page}`} className={current === n.page ? 'active' : ''} onClick={() => setMenuOpen(false)}>
+            {t(n.label)}
+          </a>
+        ))}
+      </nav>
+      <main className="content">
+        {current === 'dashboard' && <Dashboard />}
+        {current === 'shop' && <ShopDetails />}
+        {current === 'branches' && <Branches />}
+        {current === 'years' && <YearSeries />}
+        {current === 'users' && <Users />}
+        {current === 'activity' && <Activity />}
+        {current === 'backup' && <Backup />}
+      </main>
+    </div>
+  );
+}
+
+export function Brand() {
+  return (
+    <div className="brand">
+      <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="SLN" width={36} height={36} />
+      <div>
+        <div className="brand-name">Sri Lashmi Narayana</div>
+        <div className="brand-tag">Silks &amp; Readymades</div>
+      </div>
+    </div>
+  );
+}

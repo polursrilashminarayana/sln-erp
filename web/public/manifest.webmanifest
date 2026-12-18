@@ -1,0 +1,9 @@
+{
+  "name": "SLN ERP",
+  "short_name": "SLN ERP",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fffaf0",
+  "theme_color": "#7a1f2b",
+  "icons": [{ "src": "logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
