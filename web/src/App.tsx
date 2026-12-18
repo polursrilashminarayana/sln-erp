@@ -95,7 +95,7 @@ export default function App() {
 export function Brand() {
   return (
     <div className="brand">
-      <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="SLN" width={36} height={36} />
+      <img src={`${import.meta.env.BASE_URL}logo.png`} alt="SLN" width={44} height={44} />
       <div>
         <div className="brand-name">Sri Lashmi Narayana</div>
         <div className="brand-tag">Silks &amp; Readymades</div>

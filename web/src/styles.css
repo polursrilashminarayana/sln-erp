@@ -70,3 +70,4 @@ td input, td select { padding: 6px 8px; }
 .row select, .topbar select { width: auto; min-width: 110px; }
 .brand-name, .brand-tag { white-space: nowrap; }
 .side, .content { grid-row: 3; }
+.narrow-left label { width: 100%; }

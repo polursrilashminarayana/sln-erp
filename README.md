@@ -27,3 +27,10 @@ cp .env.example .env   # fill in URL and publishable key
 npm install
 npm run dev
 ```
+
+## Backups (automatic)
+1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
+2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.
+   - Set the key once in the app (*Backup → Backup key*), then add the same key in GitHub: *Settings → Secrets and variables → Actions → New secret*, name `BACKUP_KEY`.
+   - To open a copy on a computer: `gpg -d sln-erp-backup-DATE.json.gz.gpg | gunzip > backup.json` and type the backup key.
+   - GitHub pauses scheduled workflows after 60 days without any change to the repository; it re-enables with one click on the Actions page. The nightly database copy (1) is not affected.

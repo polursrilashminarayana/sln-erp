@@ -1,0 +1,57 @@
+name: Nightly off-site backup
+
+# Every night at 23:15 IST (17:45 UTC), after the database's own 22:45 snapshot.
+on:
+  schedule:
+    - cron: '45 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: https://nwkdovpkxsfeuyqouowa.supabase.co
+      SUPABASE_KEY: sb_publishable_yWKWhx6hkL8K1ypnykjEDg_lEVqGDnQ
+      BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+    steps:
+      - name: Check the backup key is set
+        run: |
+          if [ -z "$BACKUP_KEY" ]; then
+            echo "::error::Add the BACKUP_KEY secret in Settings > Secrets and variables > Actions (same key as in the app's Backup screen)."
+            exit 1
+          fi
+
+      - name: Fetch the backup
+        run: |
+          jq -n --arg k "$BACKUP_KEY" '{p_key: $k}' > body.json
+          code=$(curl -sS -o backup.json -w '%{http_code}' \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/export_backup_for_robot" \
+            -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
+            --data @body.json)
+          rm body.json
+          if [ "$code" != "200" ]; then
+            echo "::error::Backup refused (HTTP $code). Check that the key in GitHub matches the key saved in the app."
+            rm -f backup.json; exit 1
+          fi
+          jq -e '.exported_at' backup.json > /dev/null
+          echo "Tables: $(jq -r 'keys | map(select(. != "exported_at" and . != "version")) | join(", ")' backup.json)"
+          echo "Size: $(wc -c < backup.json) bytes"
+
+      - name: Lock it with the backup key (AES-256)
+        run: |
+          stamp=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          gzip -9 backup.json
+          printf '%s' "$BACKUP_KEY" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 -o "sln-erp-backup-$stamp.json.gz.gpg" backup.json.gz
+          shred -u backup.json.gz
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sln-erp-backup-${{ env.STAMP }}
+          path: sln-erp-backup-*.json.gz.gpg
+          retention-days: 90
+          if-no-files-found: error
