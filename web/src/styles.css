@@ -380,3 +380,29 @@ tr.click { cursor: pointer; } tr.click:hover td { background: #fbf6ec; }
   .topbar .brand img { width: 32px; height: 32px; }
   .topbar .btn:last-child { font-size: 13px; }
 }
+
+/* ---------- Phase 9 · website admin and online orders ---------- */
+.web-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+.web-settings label { display: block; margin: 8px 0; }
+.web-settings label.row { display: flex; gap: 8px; align-items: center; }
+.web-settings textarea { width: 100%; }
+.save-bar { grid-column: 1 / -1; position: sticky; bottom: 0; background: var(--cream, #fdf8ef); padding: 10px 0; display: flex; gap: 12px; align-items: center; }
+.banner-list { display: grid; gap: 10px; margin: 8px 0; }
+.banner-item { display: grid; grid-template-columns: 160px 1fr 1fr auto; gap: 8px; align-items: center; }
+.banner-item img { width: 160px; height: 80px; object-fit: contain; background: #5c1520; border-radius: 8px; }
+.file-btn { cursor: pointer; display: inline-block; }
+img.thumb, .thumb.empty { width: 52px; height: 64px; object-fit: contain; background: #f7efe1; border-radius: 6px; display: grid; place-items: center; }
+.photo-row { margin: 10px 0; } .photo-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.ph-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ph-item img { width: 90px; height: 120px; object-fit: contain; background: #f7efe1; border-radius: 8px; border: 1px solid #eadfcc; }
+.ph-add { width: 90px; height: 120px; border: 2px dashed #c9b48e; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; font-size: 28px; color: #7a1f2b; }
+.ph-add span { font-size: 12px; }
+.orders-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .orders-split { grid-template-columns: 1fr; } }
+tr.sel td { background: #fbf1df; }
+.order-detail h4 { margin: 14px 0 6px; } .order-detail input { min-width: 0; }
+.order-actions { margin-top: 14px; }
+.ok-text { color: #1d6b36; font-weight: 600; }
+.timeline { padding-left: 18px; }
+label.inline-check { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; margin: 0; }
+label.inline-check input { width: auto; margin: 0; }

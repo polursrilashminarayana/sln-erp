@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /sln-erp/shop.html
+Disallow: /sln-erp/index.html
+Sitemap: https://polursrilashminarayana.github.io/sln-erp/sitemap.xml

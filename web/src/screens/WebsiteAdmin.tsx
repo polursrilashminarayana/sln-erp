@@ -1,0 +1,251 @@
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { useSession } from '../lib/session';
+import { fetchAll } from '../lib/fetchAll';
+import { toPaise } from '../lib/gst';
+import { photoPath, shopImageUrl, shrinkImage } from '../lib/image';
+import type { Site } from '../shop/cart';
+
+type Tab = 'settings' | 'products';
+const SHOP_URL = `${location.origin}${import.meta.env.BASE_URL}shop.html`;
+
+export default function WebsiteAdmin() {
+  const { t } = useSession();
+  const [tab, setTab] = useState<Tab>('products');
+  return (
+    <section>
+      <div className="row gap wrap">
+        <h1 className="grow">{t('website')}</h1>
+        <a className="btn" href={SHOP_URL} target="_blank" rel="noreferrer">👁 {t('openWebsite')}</a>
+      </div>
+      <p className="small muted">{t('websiteLink')}: <a href={SHOP_URL} target="_blank" rel="noreferrer">{SHOP_URL}</a></p>
+      <div className="tabs">
+        <button className={tab === 'products' ? 'tab on' : 'tab'} onClick={() => setTab('products')}>{t('webProducts')}</button>
+        <button className={tab === 'settings' ? 'tab on' : 'tab'} onClick={() => setTab('settings')}>{t('webSettings')}</button>
+      </div>
+      {tab === 'settings' ? <Settings /> : <Products />}
+    </section>
+  );
+}
+
+// ---------------- Settings ----------------
+function Settings() {
+  const { t } = useSession();
+  const [s, setS] = useState<Site | null>(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void supabase.from('setting').select('value').eq('key', 'site').maybeSingle().then(({ data }) => setS((data as { value: Site } | null)?.value ?? null)); }, []);
+  if (!s) return <p className="muted">{t('loading')}</p>;
+  const set = (p: Partial<Site>) => setS({ ...s, ...p });
+  const area = (i: number, p: Partial<Site['delivery']['areas'][number]>) => set({ delivery: { ...s.delivery, areas: s.delivery.areas.map((a, j) => (j === i ? { ...a, ...p } : a)) } });
+
+  async function save() {
+    setBusy(true);
+    const { shop: _shop, upi_id: _u, upi_name: _n, ...value } = s as Site & Record<string, unknown>; void _shop; void _u; void _n;
+    const { error } = await supabase.from('setting').upsert({ key: 'site', value, owner_only: false });
+    setBusy(false); setMsg(error ? error.message : t('savedLive'));
+  }
+  async function addBanner(f: File) {
+    setBusy(true);
+    try {
+      const path = photoPath('banners');
+      const { error } = await supabase.storage.from('shop').upload(path, await shrinkImage(f, 2000), { contentType: 'image/jpeg' });
+      if (error) throw error;
+      set({ banners: [...(s!.banners ?? []), { path, title: '', link: '' }] });
+      setMsg(t('bannerAdded'));
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  }
+
+  return (
+    <div className="web-settings">
+      <div className="card">
+        <label className="row"><input type="checkbox" checked={s.open} onChange={(e) => set({ open: e.target.checked })} /> <b>{t('shopOpen')}</b></label>
+        <label>{t('stripText')}<input value={s.strip} onChange={(e) => set({ strip: e.target.value })} /></label>
+        <label>{t('taglineText')}<input value={s.tagline} onChange={(e) => set({ tagline: e.target.value })} /></label>
+        <label>{t('whatsappOrders')}<input value={s.whatsapp} inputMode="tel" onChange={(e) => set({ whatsapp: e.target.value })} /></label>
+        <label>{t('aboutText')}<textarea rows={3} value={s.about} onChange={(e) => set({ about: e.target.value })} /></label>
+      </div>
+
+      <div className="card">
+        <h3>{t('banners')}</h3>
+        <p className="small muted">{t('bannersHelp')}</p>
+        <div className="banner-list">
+          {(s.banners ?? []).map((b, i) => (
+            <div key={b.path} className="banner-item">
+              <img src={shopImageUrl(b.path)} alt="" />
+              <input placeholder={t('bannerTitle')} value={b.title ?? ''} onChange={(e) => set({ banners: s.banners.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
+              <input placeholder={t('bannerLink')} value={b.link ?? ''} onChange={(e) => set({ banners: s.banners.map((x, j) => (j === i ? { ...x, link: e.target.value } : x)) })} />
+              <div className="row">
+                <button className="btn ghost mini" disabled={i === 0} onClick={() => { const a = [...s.banners]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; set({ banners: a }); }}>↑</button>
+                <button className="btn ghost mini" onClick={() => set({ banners: s.banners.filter((_, j) => j !== i) })}>✕</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <label className="btn ghost file-btn">+ {t('addBanner')}<input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && addBanner(e.target.files[0])} /></label>
+      </div>
+
+      <div className="card">
+        <h3>{t('deliveryPay')}</h3>
+        <table className="list"><thead><tr><th>{t('area')}</th><th>{t('deliveryCharge')} ₹</th><th>{t('freeAbove')} ₹</th><th>{t('daysToArrive')}</th><th /></tr></thead><tbody>
+          {s.delivery.areas.map((a, i) => (
+            <tr key={a.code}>
+              <td><b>{a.name}</b> <span className="muted small">{a.code === 'TN' ? 'Tamil Nadu pincodes' : a.code === 'IN' ? 'All India' : a.code}</span></td>
+              <td><input className="w-num" inputMode="decimal" value={a.fee / 100} onChange={(e) => area(i, { fee: toPaise(e.target.value || '0') })} /></td>
+              <td><input className="w-num" inputMode="decimal" value={a.free_above == null ? '' : a.free_above / 100} placeholder="—" onChange={(e) => area(i, { free_above: e.target.value === '' ? null : toPaise(e.target.value) })} /></td>
+              <td><input className="w-num" value={a.days ?? ''} onChange={(e) => area(i, { days: e.target.value })} /></td>
+              <td>{a.code !== 'TN' && <button className="btn ghost mini" onClick={() => set({ delivery: { ...s.delivery, areas: s.delivery.areas.filter((_, j) => j !== i) } })}>✕</button>}</td>
+            </tr>
+          ))}
+        </tbody></table>
+        {!s.delivery.areas.some((a) => a.code === 'IN') && <button className="link small" onClick={() => set({ delivery: { ...s.delivery, areas: [...s.delivery.areas, { code: 'IN', name: 'Rest of India', fee: 12000, free_above: null, days: '5–8 days' }] } })}>+ {t('addAllIndia')}</button>}
+        <label className="row"><input type="checkbox" checked={s.delivery.pickup} onChange={(e) => set({ delivery: { ...s.delivery, pickup: e.target.checked } })} /> {t('allowPickup')}</label>
+        <hr />
+        <label className="row"><input type="checkbox" checked={s.payments.upi} onChange={(e) => set({ payments: { ...s.payments, upi: e.target.checked } })} /> {t('acceptUpi')}</label>
+        <label className="row"><input type="checkbox" checked={s.payments.cod} onChange={(e) => set({ payments: { ...s.payments, cod: e.target.checked } })} /> {t('acceptCod')}</label>
+        <div className="row gap">
+          <label>{t('codCharge')} ₹<input className="w-num" inputMode="decimal" value={s.payments.cod_fee / 100} onChange={(e) => set({ payments: { ...s.payments, cod_fee: toPaise(e.target.value || '0') } })} /></label>
+          <label>{t('codMax')} ₹<input className="w-num" inputMode="decimal" value={s.payments.cod_max / 100} onChange={(e) => set({ payments: { ...s.payments, cod_max: toPaise(e.target.value || '0') } })} /></label>
+        </div>
+        <p className="small muted">{t('upiFromShop')}</p>
+        <hr />
+        <label className="row"><input type="checkbox" checked={s.auto_confirm} onChange={(e) => set({ auto_confirm: e.target.checked })} /> {t('autoConfirm')}</label>
+      </div>
+
+      <div className="card">
+        <h3>{t('saleCountdown')}</h3>
+        <label className="row"><input type="checkbox" checked={s.countdown.on} onChange={(e) => set({ countdown: { ...s.countdown, on: e.target.checked } })} /> {t('showCountdown')}</label>
+        <div className="row gap">
+          <label className="grow">{t('countdownTitle')}<input value={s.countdown.title} onChange={(e) => set({ countdown: { ...s.countdown, title: e.target.value } })} /></label>
+          <label>{t('endsAt')}<input type="datetime-local" value={s.countdown.ends_at ? toLocal(s.countdown.ends_at) : ''} onChange={(e) => set({ countdown: { ...s.countdown, ends_at: e.target.value ? new Date(e.target.value).toISOString() : null } })} /></label>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>{t('policies')}</h3>
+        {(['shipping', 'returns', 'privacy', 'terms'] as const).map((k) => (
+          <label key={k}>{t(`pol_${k}` as never)}<textarea rows={3} value={s.policies[k]} onChange={(e) => set({ policies: { ...s.policies, [k]: e.target.value } })} /></label>
+        ))}
+      </div>
+
+      <div className="save-bar">
+        <button className="btn primary" disabled={busy} onClick={save}>{t('saveWebsite')}</button>
+        <span className="msg">{msg}</span>
+      </div>
+    </div>
+  );
+}
+const toLocal = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+
+// ---------------- Products: show/hide, description, photos per colour ----------------
+interface P { id: string; name: string; web_visible: boolean; web_featured: boolean; web_description: string | null; is_active: boolean; brand: { name: string } | null; category: { name: string } | null;
+  product_variant: { id: string; size: string; colour: { id: string; name: string } | null }[] }
+interface Ph { id: string; product_id: string; colour_id: string | null; path: string; sort_order: number }
+
+function Products() {
+  const { t } = useSession();
+  const [list, setList] = useState<P[]>([]);
+  const [photos, setPhotos] = useState<Ph[]>([]);
+  const [q, setQ] = useState('');
+  const [only, setOnly] = useState<'' | 'nophoto' | 'hidden'>('');
+  const [open, setOpen] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+
+  async function load() {
+    const [p, ph] = await Promise.all([
+      fetchAll<P>((a, b) => supabase.from('product').select('id,name,web_visible,web_featured,web_description,is_active,brand(name),category(name),product_variant(id,size,colour(id,name))').eq('is_active', true).order('name').range(a, b) as never),
+      fetchAll<Ph>((a, b) => supabase.from('product_photo').select('*').order('sort_order').range(a, b) as never),
+    ]);
+    setList(p.data ?? []); setPhotos(ph.data ?? []);
+  }
+  useEffect(() => { void load(); }, []);
+  const byProduct = useMemo(() => { const m = new Map<string, Ph[]>(); for (const x of photos) m.set(x.product_id, [...(m.get(x.product_id) ?? []), x]); return m; }, [photos]);
+  const shown = list.filter((p) => (!q || `${p.name} ${p.brand?.name ?? ''} ${p.category?.name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
+    && (only !== 'nophoto' || !byProduct.get(p.id)?.length) && (only !== 'hidden' || !p.web_visible));
+
+  async function patch(id: string, v: Partial<P>) {
+    const { error } = await supabase.from('product').update(v).eq('id', id);
+    if (error) setMsg(error.message); else setList((l) => l.map((p) => (p.id === id ? { ...p, ...v } : p)));
+  }
+  async function upload(p: P, colourId: string | null, files: FileList) {
+    setMsg(t('uploading'));
+    for (const f of Array.from(files)) {
+      try {
+        const path = photoPath(`p/${p.id}`);
+        const { error } = await supabase.storage.from('shop').upload(path, await shrinkImage(f), { contentType: 'image/jpeg' });
+        if (error) throw error;
+        const n = (byProduct.get(p.id) ?? []).filter((x) => x.colour_id === colourId).length;
+        const r = await supabase.from('product_photo').insert({ product_id: p.id, colour_id: colourId, path, sort_order: n });
+        if (r.error) throw r.error;
+      } catch (e) { setMsg((e as Error).message); return; }
+    }
+    setMsg(t('saved')); await load();
+  }
+  async function remove(ph: Ph) {
+    await supabase.from('product_photo').delete().eq('id', ph.id);
+    await supabase.storage.from('shop').remove([ph.path]);
+    await load();
+  }
+  async function first(ph: Ph) {
+    const same = photos.filter((x) => x.product_id === ph.product_id && x.colour_id === ph.colour_id && x.id !== ph.id);
+    await supabase.from('product_photo').update({ sort_order: 0 }).eq('id', ph.id);
+    for (let i = 0; i < same.length; i++) await supabase.from('product_photo').update({ sort_order: i + 1 }).eq('id', same[i].id);
+    await load();
+  }
+
+  return (
+    <div>
+      <div className="row gap wrap">
+        <input className="grow" placeholder={t('searchProducts')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className={only === 'nophoto' ? 'chip on' : 'chip'} onClick={() => setOnly(only === 'nophoto' ? '' : 'nophoto')}>{t('noPhotoYet')} ({list.filter((p) => !byProduct.get(p.id)?.length).length})</button>
+        <button className={only === 'hidden' ? 'chip on' : 'chip'} onClick={() => setOnly(only === 'hidden' ? '' : 'hidden')}>{t('hiddenFromSite')}</button>
+      </div>
+      <p className="small muted">{t('webProductsHelp')}</p>
+      <span className="msg">{msg}</span>
+      <div className="card flush">
+        <table className="list">
+          <tbody>
+            {shown.map((p) => {
+              const phs = byProduct.get(p.id) ?? [];
+              const colours = [...new Map(p.product_variant.filter((v) => v.colour).map((v) => [v.colour!.id, v.colour!])).values()];
+              return (
+                <Fragment key={p.id}>
+                  <tr className={p.web_visible ? 'click' : 'click dim'} onClick={() => setOpen(open === p.id ? null : p.id)}>
+                    <td style={{ width: 64 }}>{phs[0] ? <img className="thumb" src={shopImageUrl(phs[0].path)} alt="" /> : <span className="thumb empty">📷</span>}</td>
+                    <td><b>{p.name}</b><div className="small muted">{[p.brand?.name, p.category?.name].filter(Boolean).join(' · ')} · {phs.length} {t('photos')}</div></td>
+                    <td onClick={(e) => e.stopPropagation()}><label className="inline-check"><input type="checkbox" checked={p.web_visible} onChange={(e) => patch(p.id, { web_visible: e.target.checked })} /> {t('onWebsite')}</label></td>
+                    <td onClick={(e) => e.stopPropagation()}><label className="inline-check"><input type="checkbox" checked={p.web_featured} onChange={(e) => patch(p.id, { web_featured: e.target.checked })} /> ★ {t('ourPick')}</label></td>
+                  </tr>
+                  {open === p.id && (
+                    <tr><td colSpan={4}>
+                      <label>{t('webDescription')}<textarea rows={3} defaultValue={p.web_description ?? ''} placeholder={t('webDescriptionHint')}
+                        onBlur={(e) => e.target.value !== (p.web_description ?? '') && patch(p.id, { web_description: e.target.value || null })} /></label>
+                      {[...(colours.length ? colours.map((c) => ({ id: c.id as string | null, name: c.name })) : []), { id: null, name: t('allColours') }].map((c) => (
+                        <div key={c.id ?? 'all'} className="photo-row">
+                          <b>{c.name}</b>
+                          <div className="photo-strip">
+                            {phs.filter((x) => x.colour_id === c.id).map((x, i) => (
+                              <div key={x.id} className="ph-item">
+                                <img src={shopImageUrl(x.path)} alt="" />
+                                <div>{i > 0 && <button className="btn ghost mini" onClick={() => first(x)} title={t('makeFirst')}>★</button>}
+                                  <button className="btn ghost mini" onClick={() => remove(x)}>✕</button></div>
+                              </div>
+                            ))}
+                            <label className="ph-add">+<span>{t('addPhotos')}</span><input type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files?.length && upload(p, c.id, e.target.files)} /></label>
+                          </div>
+                        </div>
+                      ))}
+                      <p className="small muted">{t('photoTips')}</p>
+                    </td></tr>
+                  )}
+                </Fragment>
+              );
+            })}
+            {shown.length === 0 && <tr><td className="muted pad">—</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

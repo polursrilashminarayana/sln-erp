@@ -29,13 +29,16 @@ import Payroll from './screens/Payroll';
 import Customers from './screens/Customers';
 import FeedbackPage from './screens/FeedbackPage';
 import Reports from './screens/Reports';
+import OnlineOrders from './screens/OnlineOrders';
+import WebsiteAdmin from './screens/WebsiteAdmin';
 
-type Page = 'dashboard' | 'reports' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
   { page: 'reports', label: 'reports', ownerOnly: true },
   { page: 'pos', label: 'billing', ownerOnly: false },
   { page: 'sales', label: 'sales', ownerOnly: false },
+  { page: 'online', label: 'onlineOrders', ownerOnly: true },
   { page: 'customers', label: 'customers', ownerOnly: true },
   { page: 'attendance', label: 'attendance', ownerOnly: false },
   { page: 'products', label: 'products', ownerOnly: false },
@@ -48,6 +51,7 @@ const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'gst', label: 'gstReturns', ownerOnly: true },
   { page: 'payroll', label: 'payroll', ownerOnly: true },
   { page: 'tags', label: 'priceTags', ownerOnly: false },
+  { page: 'website', label: 'website', ownerOnly: true },
   { page: 'masters', label: 'masters', ownerOnly: true },
   { page: 'import', label: 'importItems', ownerOnly: true },
   { page: 'shop', label: 'shop', ownerOnly: true },
@@ -134,6 +138,8 @@ export default function App() {
         {current === 'payroll' && <Payroll />}
         {current === 'customers' && <Customers />}
         {current === 'reports' && <Reports />}
+        {current === 'online' && <OnlineOrders />}
+        {current === 'website' && <WebsiteAdmin />}
         {current === 'products' && <Products />}
         {current === 'tags' && <Tags />}
         {current === 'masters' && <MastersScreen />}
