@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
-import { categoryOptions, fillSku, SKU_RE, type Masters } from '../lib/catalogue';
+import { categoryOptions, fillSku, SKU_RE, type Category, type Colour, type Masters } from '../lib/catalogue';
 import { greyZoneRange, gstForPiece, rs, toPaise } from '../lib/gst';
 import { discountOf, priceFromFlat, priceFromPercent } from '../lib/pricing';
 
@@ -9,9 +9,16 @@ interface Cell { id?: string; sku: string; qty: string; stock?: number }
 const NO_COLOUR = '_none';
 const key = (size: string, colour: string) => `${size}|${colour}`;
 
-export default function ProductForm({ masters, productId, onDone }:
+export default function ProductForm({ masters: mastersProp, productId, onDone }:
   { masters: Masters; productId: string | null; onDone: (changed: boolean) => void }) {
   const { t } = useSession();
+  // local copy so things added here (+ Add) show up at once
+  const [masters, setMasters] = useState<Masters>(mastersProp);
+  useEffect(() => setMasters(mastersProp), [mastersProp]);
+  const [adding, setAdding] = useState<'' | 'category' | 'size' | 'colour'>('');
+  const [newName, setNewName] = useState('');
+  const [newParent, setNewParent] = useState('');
+  const [newHex, setNewHex] = useState('#cccccc');
   const cats = useMemo(() => categoryOptions(masters.categories), [masters]);
 
   const [brand, setBrand] = useState('');
@@ -65,11 +72,11 @@ export default function ProductForm({ masters, productId, onDone }:
         const vc = Array.isArray(v.variant_cost) ? v.variant_cost[0] : v.variant_cost;
         if (vc?.cost_paise != null) setCost(String(vc.cost_paise / 100));
       }
-      const set = masters.sizeSets.find((s) => s.id === p.size_set_id);
+      const set = mastersProp.sizeSets.find((s) => s.id === p.size_set_id);
       setSizes(set ? set.sizes.filter((s) => sz.includes(s)).concat(sz.filter((s) => !set.sizes.includes(s))) : sz);
       setColourIds(cl); setCells(c); setLoaded(true);
     })();
-  }, [productId, masters]);
+  }, [productId, mastersProp]);
 
   const category = masters.categories.find((c) => c.id === categoryId);
   const sizeSet = masters.sizeSets.find((s) => s.id === sizeSetId);
@@ -173,6 +180,61 @@ export default function ProductForm({ masters, productId, onDone }:
     if (error) setMsg(error.message); else onDone(true);
   }
 
+  function openAdd(what: 'category' | 'size' | 'colour') {
+    setAdding(adding === what ? '' : what); setNewName(''); setNewParent(''); setNewHex('#cccccc'); setMsg('');
+  }
+
+  async function addNew() {
+    const v = newName.trim();
+    if (!v) return;
+    setMsg(''); setBusy(true);
+    try {
+      if (adding === 'category') {
+        const dup = masters.categories.find((c) => c.name.toLowerCase() === v.toLowerCase() && (c.parent_id ?? '') === newParent);
+        if (dup) { chooseCategory(dup.id); setAdding(''); return; }
+        const parent = masters.categories.find((c) => c.id === newParent);
+        const { data, error } = await supabase.from('category')
+          .insert({ name: v, parent_id: newParent || null, tax_rule_id: parent?.tax_rule_id ?? null, size_set_id: parent?.size_set_id ?? null })
+          .select('*').single();
+        if (error) return setMsg(error.message);
+        setMasters((m) => ({ ...m, categories: [...m.categories, data as Category] }));
+        setCategoryId((data as Category).id);
+      } else if (adding === 'colour') {
+        const dup = masters.colours.find((c) => c.name.toLowerCase() === v.toLowerCase());
+        if (dup) {
+          if (!colourIds.includes(dup.id)) setColourIds((cur) => [...cur, dup.id]);
+          setAdding(''); return;
+        }
+        const { data, error } = await supabase.from('colour').insert({ name: v, hex: newHex }).select('*').single();
+        if (error) return setMsg(error.message);
+        setMasters((m) => ({ ...m, colours: [...m.colours, data as Colour].sort((a, b) => a.name.localeCompare(b.name)) }));
+        setColourIds((cur) => [...cur, (data as Colour).id]);
+        setColourFilter('');
+      } else if (adding === 'size') {
+        const sz = /^(\d*x*[sml]|\d*xl)$/i.test(v) ? v.toUpperCase() : v;
+        if (!sizes.includes(sz)) setSizes((cur) => [...cur, sz]);
+        // remember it in the chosen size set, so the next product gets it too
+        if (sizeSet && !sizeSet.sizes.includes(sz)) {
+          const next = [...sizeSet.sizes, sz];
+          const { error } = await supabase.from('size_set').update({ sizes: next }).eq('id', sizeSet.id);
+          if (error) return setMsg(error.message);
+          setMasters((m) => ({ ...m, sizeSets: m.sizeSets.map((s) => s.id === sizeSet.id ? { ...s, sizes: next } : s) }));
+        }
+      }
+      setAdding(''); setNewName(''); setMsg(t('addedSaved'));
+    } finally { setBusy(false); }
+  }
+
+  const addBox = (placeholder: string, extra?: ReactNode) => (
+    <div className="add-box">
+      {extra}
+      <input autoFocus value={newName} placeholder={placeholder} onChange={(e) => setNewName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addNew(); } }} />
+      <button type="button" className="btn primary" disabled={busy || !newName.trim()} onClick={() => void addNew()}>{t('add')}</button>
+      <button type="button" className="btn ghost" onClick={() => setAdding('')}>✕</button>
+    </div>
+  );
+
   if (!loaded) return <p className="muted">{t('loading')}</p>;
   const shownColours = masters.colours.filter((c) => c.is_active && c.name.toLowerCase().includes(colourFilter.toLowerCase()));
 
@@ -189,12 +251,22 @@ export default function ProductForm({ masters, productId, onDone }:
           <datalist id="brands">{masters.brands.map((b) => <option key={b.id} value={b.name} />)}</datalist>
         </label>
         <label>{t('productName')} *<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full Length Leggings" /></label>
-        <label>{t('category')} *
-          <select value={categoryId} onChange={(e) => chooseCategory(e.target.value)}>
-            <option value="">—</option>
-            {cats.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
-        </label>
+        <div>
+          <label>{t('category')} *
+            <div className="with-add">
+              <select value={categoryId} onChange={(e) => chooseCategory(e.target.value)}>
+                <option value="">—</option>
+                {cats.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+              <button type="button" className="btn add-btn" onClick={() => openAdd('category')}>+ {t('add')}</button>
+            </div>
+          </label>
+          {adding === 'category' && addBox(t('newCategory'),
+            <select value={newParent} onChange={(e) => setNewParent(e.target.value)}>
+              <option value="">{t('parent')}: {t('none')}</option>
+              {masters.categories.filter((c) => !c.parent_id).map((c) => <option key={c.id} value={c.id}>{t('parent')}: {c.name}</option>)}
+            </select>)}
+        </div>
         <label>{t('sizeSet')}
           <select value={sizeSetId} onChange={(e) => chooseSizeSet(e.target.value)}>
             <option value="">—</option>
@@ -231,13 +303,18 @@ export default function ProductForm({ masters, productId, onDone }:
       </div>
 
       <div className="card">
-        <h3>{t('sizes')}</h3>
+        <div className="row between"><h3>{t('sizes')}</h3>
+          <button type="button" className="btn add-btn" onClick={() => openAdd('size')}>+ {t('add')}</button></div>
+        {adding === 'size' && addBox(`${t('newSize')} (e.g. XXXL, 42, Free)`)}
         <div className="chips">
           {(sizeSet?.sizes ?? []).concat(sizes.filter((s) => !sizeSet?.sizes.includes(s))).map((s) => (
             <button key={s} type="button" className={sizes.includes(s) ? 'chip on' : 'chip'} onClick={() => toggleSize(s)}>{s}</button>
           ))}
         </div>
-        <h3>{t('colours')}</h3>
+        <div className="row between"><h3>{t('colours')}</h3>
+          <button type="button" className="btn add-btn" onClick={() => openAdd('colour')}>+ {t('add')}</button></div>
+        {adding === 'colour' && addBox(t('newColour'),
+          <input type="color" className="hex-pick" value={newHex} onChange={(e) => setNewHex(e.target.value)} />)}
         <input className="small-input" placeholder="🔍" value={colourFilter} onChange={(e) => setColourFilter(e.target.value)} />
         <div className="chips">
           {shownColours.map((c) => (

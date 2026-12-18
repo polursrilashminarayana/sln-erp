@@ -37,7 +37,7 @@ export default function Products() {
 
   if (editing && masters) {
     return <ProductForm masters={masters} productId={editing === 'new' ? null : editing}
-      onDone={(changed) => { setEditing(null); if (changed) void load(); }} />;
+      onDone={(changed) => { setEditing(null); if (changed) void load(); else void loadMasters().then(setMasters); }} />;
   }
 
   const productsCount = new Set(shown.map((r) => r.product_id)).size;
