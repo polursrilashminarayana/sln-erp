@@ -100,7 +100,7 @@ export default function ShopApp() {
       <footer className="sh-foot">
         <div>
           <b>Sri Lashmi Narayana Silks &amp; Readymades</b>
-          <p>{site?.shop?.address}{site?.shop?.district ? `, ${site.shop.district} District` : ''}{site?.shop?.pincode ? ` – ${site.shop.pincode}` : ''}</p>
+          <p>{site?.shop?.address}{site?.shop?.district ? `, ${site.shop.district}${/district/i.test(site.shop.district) ? '' : ' District'}` : ''}{site?.shop?.pincode ? ` – ${site.shop.pincode}` : ''}</p>
           <p>{[...new Set([site?.shop?.phone, '8072558985', '9943048759'].filter(Boolean))].join(' · ')}</p>
           {site?.shop?.gstin && <p className="sh-muted">GSTIN {site.shop.gstin}</p>}
           <p className="row-links">
