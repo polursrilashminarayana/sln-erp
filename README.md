@@ -115,6 +115,11 @@ All apps open the same live ERP, so they update by themselves and every device s
 - **Courier (Shiprocket)**: Online orders → *Courier setup*: the Shiprocket API user email and password (kept on the server, never shown again), pickup address name, parcel weight and size. On a courier order: *See courier rates* → choose → *Book* (Shiprocket order, AWB, pickup request, label) → *Print label* → *Track* (moves the order to shipped / delivered). The Supabase Edge Function `courier` does the talking to Shiprocket; only the owner can call it. Shiprocket charges per parcel (free plan); the shop email in Shop details is needed.
 - Online card payments (Razorpay) were left out on purpose; the free UPI QR stays.
 
+## Staff attendance by QR (added 18 Dec 2026)
+- Attendance → **QR attendance** on the counter screen shows a QR that changes every 30 seconds (works for 3 minutes, so it cannot be used from home). Staff scan it with their own phone camera, choose their name, type their 4-digit PIN: first scan = **IN**, a later scan = **OUT**. Times are saved; IN after opening time + grace minutes is marked **Late** (salary late-cuts apply as before). The day view shows IN/OUT times; the owner can still correct any day by hand.
+- Owner sets each staff PIN (stored hashed), opening time and grace minutes on the same tab. 5 wrong PINs lock that name for 15 minutes.
+- Public functions `att_staff_list`, `att_punch` (need a fresh signed QR token); `att_qr_token` for logged-in counters.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

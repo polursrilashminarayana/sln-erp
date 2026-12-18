@@ -4,10 +4,12 @@ import { useSession } from '../lib/session';
 import { daysBetween, MARKS, nextMark, salaryPeriod, shiftPeriod, weekday, type Mark } from '../lib/payroll';
 import { inDate } from '../lib/format';
 import type { Key } from '../lib/i18n';
+import AttendanceQr from './AttendanceQr';
 
 interface Staff { id: string; name: string }
-interface Att { staff_id: string; day: string; status: Mark; late: boolean }
-type Tab = 'day' | 'month';
+interface Att { staff_id: string; day: string; status: Mark; late: boolean; in_at: string | null; out_at: string | null; via: string | null }
+const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '');
+type Tab = 'day' | 'month' | 'qr';
 
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const MARK_KEY: Record<Mark, Key> = { P: 'markP', H: 'markH', A: 'markA', L: 'markL', O: 'markO' };
@@ -38,9 +40,9 @@ export default function Attendance() {
     })();
   }, [isOwner]);
 
-  const range = tab === 'day' ? { start: day, end: day } : period;
+  const range = tab === 'month' ? period : { start: day, end: day };
   async function load() {
-    const { data } = await supabase.from('attendance').select('staff_id,day,status,late').gte('day', range.start).lte('day', range.end).limit(5000);
+    const { data } = await supabase.from('attendance').select('staff_id,day,status,late,in_at,out_at,via').gte('day', range.start).lte('day', range.end).limit(5000);
     setAtt((data as Att[]) ?? []);
   }
   useEffect(() => { void load(); }, [tab, day, period.start]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -63,6 +65,7 @@ export default function Attendance() {
       <div className="tabs">
         <button className={tab === 'day' ? 'tab on' : 'tab'} onClick={() => setTab('day')}>{t('attDay')}</button>
         <button className={tab === 'month' ? 'tab on' : 'tab'} onClick={() => setTab('month')}>{t('attMonth')}</button>
+        <button className={tab === 'qr' ? 'tab on' : 'tab'} onClick={() => setTab('qr')}>▦ {t('qrAttendance')}</button>
       </div>
 
       {tab === 'day' && (
@@ -82,7 +85,8 @@ export default function Attendance() {
                 const off = isOwner && weeklyOff[s.id] === weekday(day);
                 return (
                   <tr key={s.id}>
-                    <td><b>{s.name}</b>{off && <span className="pill">{t('weeklyOff')}</span>}</td>
+                    <td><b>{s.name}</b>{off && <span className="pill">{t('weeklyOff')}</span>}
+                      {a?.in_at && <div className="small muted">IN {hm(a.in_at)}{a.out_at ? ` · OUT ${hm(a.out_at)}` : ''}{a.via === 'qr' ? ' · QR' : ''}</div>}</td>
                     <td className="att-btns">
                       {MARKS.map((m) => (
                         <button key={m} disabled={!canEdit(day)} className={`att m${m} ${a?.status === m ? 'on' : ''}`}
@@ -105,6 +109,7 @@ export default function Attendance() {
         </div>
       )}
 
+      {tab === 'qr' && <AttendanceQr staff={staff} />}
       {tab === 'month' && (
         <div className="card">
           <div className="row gap">

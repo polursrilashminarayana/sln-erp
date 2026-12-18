@@ -433,3 +433,14 @@ tr.sev3 td { background: #fff6f5; }
 input.tiny { width: 90px; }
 .pill { display: inline-block; font-size: .72rem; background: #f5ede3; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: middle; }
 .scroll-x { overflow-x: auto; }
+/* QR attendance */
+.att-qr { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+.att-qr:fullscreen { background: #fff; padding: 40px; align-items: center; justify-content: center; }
+.att-qr-code { text-align: center; }
+.att-qr-code img { width: min(420px, 80vw); height: auto; image-rendering: pixelated; border: 8px solid #fff; box-shadow: 0 0 0 2px var(--line, #ddd); }
+.att-qr-side { flex: 1; min-width: 260px; }
+.att-punch label { display: block; margin: 10px 0; text-align: left; }
+.att-punch input.pin { font-size: 1.8rem; letter-spacing: .6em; text-align: center; }
+.att-punch .btn.big { width: 100%; font-size: 1.2rem; padding: 14px; }
+.att-done { text-align: center; }
+.att-big { font-size: 3.5rem; color: #1d6b36; line-height: 1; }
