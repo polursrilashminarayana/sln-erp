@@ -1,0 +1,249 @@
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { useSession } from '../lib/session';
+import { categoryOptions, fillSku, SKU_RE, type Masters } from '../lib/catalogue';
+import { greyZoneRange, gstForPiece, rs, toPaise } from '../lib/gst';
+
+interface Cell { id?: string; sku: string; qty: string; stock?: number }
+const NO_COLOUR = '_none';
+const key = (size: string, colour: string) => `${size}|${colour}`;
+
+export default function ProductForm({ masters, productId, onDone }:
+  { masters: Masters; productId: string | null; onDone: (changed: boolean) => void }) {
+  const { t } = useSession();
+  const cats = useMemo(() => categoryOptions(masters.categories), [masters]);
+
+  const [brand, setBrand] = useState('');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [sizeSetId, setSizeSetId] = useState('');
+  const [sizes, setSizes] = useState<string[]>([]);
+  const [colourIds, setColourIds] = useState<string[]>([]);
+  const [mrp, setMrp] = useState('');
+  const [price, setPrice] = useState('');
+  const [cost, setCost] = useState('');
+  const [ruleId, setRuleId] = useState('');
+  const [hsn, setHsn] = useState('');
+  const [cells, setCells] = useState<Record<string, Cell>>({});
+  const [prefix, setPrefix] = useState<Record<string, string>>({});
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const [colourFilter, setColourFilter] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(productId == null);
+
+  // load existing product
+  useEffect(() => {
+    if (!productId) return;
+    (async () => {
+      const [{ data: p }, { data: vs }, { data: st }] = await Promise.all([
+        supabase.from('product').select('*, brand(name)').eq('id', productId).single(),
+        supabase.from('product_variant').select('*, variant_cost(cost_paise)').eq('product_id', productId),
+        supabase.from('catalogue').select('variant_id,stock_qty').eq('product_id', productId),
+      ]);
+      if (!p) return;
+      setBrand(p.brand?.name ?? ''); setName(p.name); setDescription(p.description ?? '');
+      setCategoryId(p.category_id); setSizeSetId(p.size_set_id ?? '');
+      setMrp(String(p.mrp_paise / 100)); setPrice(String(p.price_paise / 100));
+      setRuleId(p.tax_rule_id ?? ''); setHsn(p.hsn_code ?? '');
+      const stock = Object.fromEntries((st ?? []).map((s) => [s.variant_id, s.stock_qty]));
+      const c: Record<string, Cell> = {}; const sz: string[] = []; const cl: string[] = [];
+      for (const v of vs ?? []) {
+        const ck = v.colour_id ?? NO_COLOUR;
+        c[key(v.size, ck)] = { id: v.id, sku: v.sku, qty: '', stock: stock[v.id] ?? 0 };
+        if (!sz.includes(v.size)) sz.push(v.size);
+        if (!cl.includes(ck)) cl.push(ck);
+        const vc = Array.isArray(v.variant_cost) ? v.variant_cost[0] : v.variant_cost;
+        if (vc?.cost_paise != null) setCost(String(vc.cost_paise / 100));
+      }
+      const set = masters.sizeSets.find((s) => s.id === p.size_set_id);
+      setSizes(set ? set.sizes.filter((s) => sz.includes(s)).concat(sz.filter((s) => !set.sizes.includes(s))) : sz);
+      setColourIds(cl); setCells(c); setLoaded(true);
+    })();
+  }, [productId, masters]);
+
+  const category = masters.categories.find((c) => c.id === categoryId);
+  const sizeSet = masters.sizeSets.find((s) => s.id === sizeSetId);
+  const effectiveRule = masters.rules.find((r) => r.id === (ruleId || category?.tax_rule_id));
+  const pricePaise = toPaise(price);
+  const gst = effectiveRule && !Number.isNaN(pricePaise) && pricePaise > 0 ? gstForPiece(pricePaise, effectiveRule) : null;
+  const grey = effectiveRule ? greyZoneRange(effectiveRule) : null;
+
+  function chooseCategory(id: string) {
+    setCategoryId(id);
+    const c = masters.categories.find((x) => x.id === id);
+    if (c?.size_set_id && !productId) {
+      setSizeSetId(c.size_set_id);
+      setSizes(masters.sizeSets.find((s) => s.id === c.size_set_id)?.sizes ?? []);
+    }
+  }
+  function chooseSizeSet(id: string) {
+    setSizeSetId(id);
+    const set = masters.sizeSets.find((s) => s.id === id);
+    if (set) setSizes((cur) => productId ? Array.from(new Set([...cur, ...set.sizes])) : set.sizes);
+  }
+  const toggleSize = (s: string) => setSizes((cur) => cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]);
+  const toggleColour = (id: string) => setColourIds((cur) => cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+  const setCell = (k: string, patch: Partial<Cell>) => setCells((c) => ({ ...c, [k]: { ...(c[k] ?? { sku: '', qty: '' }), ...patch } }));
+  const colourRows = colourIds.length ? colourIds : [NO_COLOUR];
+  const colourName = (id: string) => id === NO_COLOUR ? t('noColour') : masters.colours.find((c) => c.id === id)?.name ?? '';
+
+  function fillEmpty() {
+    const next = { ...cells };
+    for (const ck of colourRows) for (const s of sizes) {
+      const k = key(s, ck);
+      if (!next[k]?.sku) next[k] = { ...(next[k] ?? { qty: '' }), sku: fillSku(prefix, codes, s, ck) };
+    }
+    setCells(next);
+  }
+
+  async function save() {
+    setMsg('');
+    const mrpP = toPaise(mrp), costP = cost ? toPaise(cost) : null;
+    if (!name.trim()) return setMsg(`${t('productName')}?`);
+    if (!categoryId) return setMsg(`${t('category')}?`);
+    if (Number.isNaN(mrpP) || Number.isNaN(pricePaise)) return setMsg(`${t('mrp')} / ${t('sellingPrice')}?`);
+    if (pricePaise > mrpP) return setMsg('Selling price cannot be more than MRP');
+    if (costP != null && Number.isNaN(costP)) return setMsg(`${t('cost')}?`);
+    if (hsn && !/^[0-9]{4,8}$/.test(hsn)) return setMsg('HSN: 4 to 8 digits');
+    const variants = [];
+    for (const ck of colourRows) for (const s of sizes) {
+      const c = cells[key(s, ck)];
+      if (!c?.sku?.trim()) continue;
+      if (!SKU_RE.test(c.sku.trim())) return setMsg(`SKU "${c.sku}": letters, numbers, / _ - only`);
+      const qty = c.qty ? parseInt(c.qty, 10) : 0;
+      if (Number.isNaN(qty) || qty < 0) return setMsg(`${t('openingQty')} "${c.qty}"?`);
+      variants.push({ id: c.id, size: s, colour_id: ck === NO_COLOUR ? null : ck, sku: c.sku.trim(), opening_qty: c.id ? 0 : qty });
+    }
+    if (variants.length === 0) return setMsg('Type at least one SKU in the grid.');
+    setBusy(true);
+    const { error } = await supabase.rpc('save_product', { p: {
+      id: productId, brand_name: brand, name, description, category_id: categoryId, size_set_id: sizeSetId || null,
+      mrp_paise: mrpP, price_paise: pricePaise, cost_paise: costP, tax_rule_id: ruleId || null, hsn_code: hsn || null, variants,
+    } });
+    setBusy(false);
+    if (error) setMsg(error.message); else onDone(true);
+  }
+
+  if (!loaded) return <p className="muted">{t('loading')}</p>;
+  const shownColours = masters.colours.filter((c) => c.is_active && c.name.toLowerCase().includes(colourFilter.toLowerCase()));
+
+  return (
+    <section>
+      <div className="row between">
+        <h1>{productId ? t('editProduct') : t('addProduct')}</h1>
+        <button className="btn ghost" onClick={() => onDone(false)}>← {t('back')}</button>
+      </div>
+
+      <div className="card grid2">
+        <label>{t('brand')}
+          <input list="brands" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Fly Feel" />
+          <datalist id="brands">{masters.brands.map((b) => <option key={b.id} value={b.name} />)}</datalist>
+        </label>
+        <label>{t('productName')} *<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full Length Leggings" /></label>
+        <label>{t('category')} *
+          <select value={categoryId} onChange={(e) => chooseCategory(e.target.value)}>
+            <option value="">—</option>
+            {cats.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </label>
+        <label>{t('sizeSet')}
+          <select value={sizeSetId} onChange={(e) => chooseSizeSet(e.target.value)}>
+            <option value="">—</option>
+            {masters.sizeSets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
+        <label>{t('mrp')} (₹) *<input inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} /></label>
+        <label>{t('sellingPrice')} (₹) *<input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        <label>{t('cost')} (₹) <span className="tag-owner">{t('ownerOnly')}</span><input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></label>
+        <label>{t('gstRule')}
+          <select value={ruleId} onChange={(e) => setRuleId(e.target.value)}>
+            <option value="">{category ? `${masters.rules.find((r) => r.id === category.tax_rule_id)?.name ?? '—'} (${t('fromCategory')})` : '—'}</option>
+            {masters.rules.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </label>
+        <label>{t('hsn')}<input inputMode="numeric" value={hsn} onChange={(e) => setHsn(e.target.value.trim())}
+          placeholder={category?.hsn_code ? `${category.hsn_code} (${t('fromCategory')})` : ''} /></label>
+        <label className="span2">{t('description')}<textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        {gst && (
+          <div className={`span2 gstbox ${gst.greyZone ? 'warn' : ''}`}>
+            {t('gstPreview')}: <b>{gst.rate}%</b> · {rs(gst.gst_paise)} (CGST {rs(gst.cgst_paise)} + SGST {rs(gst.sgst_paise)}) · before GST {rs(gst.taxable_paise)}
+            {cost && !Number.isNaN(toPaise(cost)) && <> · margin {rs(gst.taxable_paise - toPaise(cost))}</>}
+            {gst.greyZone && grey && <div>{t('greyZoneWarn')}</div>}
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h3>{t('sizes')}</h3>
+        <div className="chips">
+          {(sizeSet?.sizes ?? []).concat(sizes.filter((s) => !sizeSet?.sizes.includes(s))).map((s) => (
+            <button key={s} type="button" className={sizes.includes(s) ? 'chip on' : 'chip'} onClick={() => toggleSize(s)}>{s}</button>
+          ))}
+        </div>
+        <h3>{t('colours')}</h3>
+        <input className="small-input" placeholder="🔍" value={colourFilter} onChange={(e) => setColourFilter(e.target.value)} />
+        <div className="chips">
+          {shownColours.map((c) => (
+            <button key={c.id} type="button" className={colourIds.includes(c.id) ? 'chip on' : 'chip'} onClick={() => toggleColour(c.id)}>
+              <span className="swatch" style={{ background: c.hex ?? '#ccc' }} />{c.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <details>
+          <summary><b>{t('skuHelper')}</b> <span className="muted small">(L → 0 + card 54 = 054)</span></summary>
+          <div className="helper">
+            <div>
+              <div className="muted small">{t('sizePrefix')}</div>
+              {sizes.map((s) => (
+                <label key={s} className="inline">{s}<input className="tiny" value={prefix[s] ?? ''} onChange={(e) => setPrefix({ ...prefix, [s]: e.target.value.trim() })} /></label>
+              ))}
+            </div>
+            <div>
+              <div className="muted small">{t('colourCode')}</div>
+              {colourRows.map((ck) => (
+                <label key={ck} className="inline">{colourName(ck)}<input className="tiny" value={codes[ck] ?? ''} onChange={(e) => setCodes({ ...codes, [ck]: e.target.value.trim() })} /></label>
+              ))}
+            </div>
+            <button type="button" className="btn" onClick={fillEmpty}>{t('fillEmpty')}</button>
+          </div>
+        </details>
+
+        <h3>{t('variantsGrid')}</h3>
+        <div className="scroll-x">
+          <table className="grid">
+            <thead><tr><th>{t('colour')}</th>{sizes.map((s) => <th key={s}>{s}</th>)}</tr></thead>
+            <tbody>
+              {colourRows.map((ck) => (
+                <tr key={ck}>
+                  <td className="nowrap">{colourName(ck)}</td>
+                  {sizes.map((s) => {
+                    const k = key(s, ck); const c = cells[k];
+                    return (
+                      <td key={k}>
+                        <input className="sku" placeholder={t('sku')} value={c?.sku ?? ''} onChange={(e) => setCell(k, { sku: e.target.value })} />
+                        {c?.id
+                          ? <div className="muted small">{t('stock')}: {c.stock}</div>
+                          : <input className="qty" inputMode="numeric" placeholder={t('openingQty')} value={c?.qty ?? ''} onChange={(e) => setCell(k, { qty: e.target.value })} />}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="row sticky-save">
+        <button className="btn primary" disabled={busy} onClick={save}>{t('save')}</button>
+        <button className="btn ghost" onClick={() => onDone(false)}>{t('cancel')}</button>
+        <span className="msg">{msg}</span>
+      </div>
+    </section>
+  );
+}

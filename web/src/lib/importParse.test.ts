@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { parseRows, TEMPLATE_HEADERS } from './importParse';
+import type { Masters } from './catalogue';
+
+const masters: Masters = {
+  brands: [], rules: [],
+  sizeSets: [{ id: 'ss-leg', name: 'Leggings', sizes: ['L', 'XL', 'XXL'] }],
+  colours: [{ id: 'c-b', name: 'Black', hex: '#111111', is_active: true }, { id: 'c-w', name: 'White', hex: '#ffffff', is_active: true }],
+  categories: [
+    { id: 'top', parent_id: null, name: 'Women Readymades', hsn_code: null, tax_rule_id: null, size_set_id: null, sort_order: 1, is_active: true },
+    { id: 'leg', parent_id: 'top', name: 'Leggings', hsn_code: '6104', tax_rule_id: null, size_set_id: 'ss-leg', sort_order: 1, is_active: true },
+  ],
+};
+const H = [...TEMPLATE_HEADERS];
+const row = (o: Partial<Record<string, string | number>>) => H.map((h) => o[h] ?? '');
+
+describe('bulk import', () => {
+  it('groups rows into one product with its sizes and colours', () => {
+    const r = parseRows([
+      H,
+      row({ Brand: 'Fly Feel', 'Product name': 'Full Length Leggings', Category: 'Leggings', Size: 'L', Colour: 'Black', SKU: '01', MRP: 280, 'Selling price': 220, Cost: 130, 'Opening stock': 5 }),
+      row({ Brand: 'fly feel', 'Product name': 'full length leggings', Category: 'Women Readymades › Leggings', Size: 'XL', Colour: 'Black', SKU: '001', MRP: '280', 'Selling price': '220', 'Opening stock': 3 }),
+      row({}),
+    ], masters, new Set(), []);
+    expect(r.problems).toEqual([]);
+    expect(r.rowCount).toBe(2);
+    expect(r.products).toHaveLength(1);
+    expect(r.products[0].variants.map((v) => v.sku)).toEqual(['01', '001']);
+    expect(r.products[0].mrp_paise).toBe(28000);
+    expect(r.products[0].variants[0].cost_paise).toBe(13000);
+  });
+
+  it('reports problems by row number', () => {
+    const r = parseRows([
+      H,
+      row({ 'Product name': 'A', Category: 'Leggings', SKU: '5', MRP: 100, 'Selling price': 150 }),
+      row({ 'Product name': 'B', Category: 'Shoes', SKU: '6', MRP: 100, 'Selling price': 90 }),
+      row({ 'Product name': 'C', Category: 'Leggings', SKU: '7', MRP: 100, 'Selling price': 90 }),
+      row({ 'Product name': 'D', Category: 'Leggings', SKU: '7', MRP: 100, 'Selling price': 90 }),
+      row({ 'Product name': 'E', Category: 'Leggings', SKU: '99', MRP: 100, 'Selling price': 90 }),
+    ], masters, new Set(['99']), []);
+    expect(r.problems).toEqual([
+      { row: 2, message: 'Selling price is more than MRP' },
+      { row: 3, message: 'Category "Shoes" not found' },
+      { row: 5, message: 'SKU 7 repeats row 4' },
+      { row: 6, message: 'SKU 99 already exists' },
+    ]);
+    expect(r.products.map((p) => p.name)).toEqual(['C']);
+  });
+
+  it('collects new colours, counts number SKUs, adds to an existing product', () => {
+    const r = parseRows([
+      H,
+      row({ Brand: 'Fly Feel', 'Product name': 'Full Length Leggings', Category: 'Leggings', Size: 'L', Colour: 'Rani Pink', SKU: 54, MRP: 280, 'Selling price': 220 }),
+    ], masters, new Set(), [{ product_id: 'p1', brand: 'Fly Feel', product_name: 'Full Length Leggings', category_id: 'leg' }]);
+    expect(r.newColours).toEqual(['Rani Pink']);
+    expect(r.numericSkus).toBe(1);
+    expect(r.products[0].id).toBe('p1');
+  });
+
+  it('needs the key columns', () => {
+    const r = parseRows([['Brand', 'SKU']], masters, new Set(), []);
+    expect(r.problems.map((p) => p.message)).toContain('Column "Product name" is missing');
+  });
+});

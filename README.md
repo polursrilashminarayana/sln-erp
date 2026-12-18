@@ -28,6 +28,15 @@ npm install
 npm run dev
 ```
 
+## Phase 2 · Products, sizes, colours, price tags (done 18 Dec 2026)
+- Brands, categories (with HSN and GST rule), size sets, colours, GST rules — all editable under *Brands, sizes & GST*.
+- GST: garments 5% up to ₹2,500 per piece (value before GST), 18% above; fabric/sarees 5%. Prices ₹2,626–₹2,950 are flagged as a grey zone.
+- Products with a size × colour grid; SKU typed by the owner (leading zeros kept) with an optional SKU filler (size prefix + colour card number).
+- Cost is owner-only (separate table, hidden from cashiers by the database).
+- Opening stock goes into an append-only stock ledger.
+- Bulk import from Excel/CSV with a template, row-by-row checks, new colours added automatically.
+- Price tags on A4 sticker sheets (12/24/40/65 per sheet), CODE128 barcode = SKU, start at any sticker.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

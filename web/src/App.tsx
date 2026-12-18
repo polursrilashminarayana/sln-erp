@@ -10,10 +10,18 @@ import YearSeries from './screens/YearSeries';
 import Users from './screens/Users';
 import Activity from './screens/Activity';
 import Backup from './screens/Backup';
+import Products from './screens/Products';
+import MastersScreen from './screens/MastersScreen';
+import ImportScreen from './screens/ImportScreen';
+import Tags from './screens/Tags';
 
-type Page = 'dashboard' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
   { page: 'dashboard', label: 'dashboard', ownerOnly: false },
+  { page: 'products', label: 'products', ownerOnly: false },
+  { page: 'tags', label: 'priceTags', ownerOnly: false },
+  { page: 'masters', label: 'masters', ownerOnly: true },
+  { page: 'import', label: 'importItems', ownerOnly: true },
   { page: 'shop', label: 'shop', ownerOnly: true },
   { page: 'branches', label: 'branches', ownerOnly: true },
   { page: 'years', label: 'years', ownerOnly: true },
@@ -81,6 +89,10 @@ export default function App() {
       </nav>
       <main className="content">
         {current === 'dashboard' && <Dashboard />}
+        {current === 'products' && <Products />}
+        {current === 'tags' && <Tags />}
+        {current === 'masters' && <MastersScreen />}
+        {current === 'import' && <ImportScreen />}
         {current === 'shop' && <ShopDetails />}
         {current === 'branches' && <Branches />}
         {current === 'years' && <YearSeries />}
