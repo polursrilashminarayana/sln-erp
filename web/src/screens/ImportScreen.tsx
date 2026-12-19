@@ -16,7 +16,9 @@ import { toSheet, type QRow } from '../lib/quickEntry';
 import { bestMatches } from '../lib/aiMatch';
 import type { CatalogueRow } from '../lib/catalogue';
 
-interface StockIn { key: number; row: QRow; item: CatalogueRow; qty: number; on: boolean; how: 'sku' | 'match' }
+interface StockIn { key: number; row: QRow; item: CatalogueRow; qty: number; on: boolean; how: 'sku' | 'match'; set?: boolean }
+/** count = your notes are a stock count: set stock to the written number (0 when not written); new items only for colours with stock */
+export interface CheckOpts { count?: boolean; zeroNew?: boolean }
 
 type Cell = string | number | boolean | Date | null;
 
@@ -50,7 +52,7 @@ export default function ImportScreen() {
   const [stockIn, setStockIn] = useState<StockIn[]>([]);
   const [photoFor, setPhotoFor] = useState('');
 
-  async function checkQuick(rows: QRow[]) {
+  async function checkQuick(rows: QRow[], mode: CheckOpts = {}) {
     setResult(null); setDone([]); setProgress(''); setFileName('');
     const m = await loadMasters(); setMasters(m);
     const { data: cat } = await fetchAll<CatalogueRow>((a, b) => supabase.from('catalogue').select('*').order('variant_id').range(a, b));
@@ -68,7 +70,9 @@ export default function ImportScreen() {
     [...merged.values()].forEach((r, i) => {
       const qty = Math.max(0, parseInt(r.qty, 10) || 0);
       const hit = r.sku ? bySku.get(r.sku.trim().toUpperCase()) : undefined;
+      if (hit && mode.count) { ins.push({ key: i, row: r, item: hit, qty, on: qty !== hit.stock_qty, how: 'sku', set: true }); return; }
       if (hit) { ins.push({ key: i, row: r, item: hit, qty, on: qty > 0, how: 'sku' }); return; }
+      if (mode.count && !mode.zeroNew && qty === 0) return; // colour not in the notes → no new item
       if (!r.sku) {
         const mm = bestMatches({ text: [r.brand, r.name].join(' '), size: r.size, colour: r.colour }, live, 2);
         if (mm.sure && mm.list[0].s >= 85) { ins.push({ key: i, row: r, item: mm.list[0].r, qty, on: qty > 0, how: 'match' }); return; }
@@ -88,16 +92,17 @@ export default function ImportScreen() {
   }
 
   async function addStock() {
-    const list = stockIn.filter((x) => x.on && x.qty > 0);
+    const change = (x: StockIn) => (x.set ? x.qty - x.item.stock_qty : x.qty);
+    const list = stockIn.filter((x) => x.on && change(x) !== 0);
     if (!list.length) return;
     setBusy(true);
     let ok = 0; const log: string[] = [];
     for (const [i, x] of list.entries()) {
       setProgress(`${i + 1} / ${list.length}: ${x.item.sku}`);
-      const { error } = await supabase.rpc('adjust_stock', { p_variant: x.item.variant_id, p_qty: x.qty, p_reason: 'Stock added (bulk entry)', p_branch: null });
+      const { error } = await supabase.rpc('adjust_stock', { p_variant: x.item.variant_id, p_qty: change(x), p_reason: x.set ? 'Stock count (bulk entry)' : 'Stock added (bulk entry)', p_branch: null });
       if (error) log.push(`${x.item.sku}: ${error.message}`); else ok++;
     }
-    setProgress(`${t('stockAdded')}: ${ok} ${t('items')}, ${list.reduce((a, x) => a + x.qty, 0)} ${t('pieces')}`);
+    setProgress(`${t('stockAdded')}: ${ok} ${t('items')}, ${list.reduce((a, x) => a + change(x), 0)} ${t('pieces')}`);
     setDone(log); setStockIn([]); setBusy(false);
   }
 
@@ -184,17 +189,19 @@ export default function ImportScreen() {
           <h3>{t('alreadyInList')}</h3>
           <p className="small muted">{t('alreadyInListHelp')}</p>
           <table className="list">
-            <thead><tr><th /><th>{t('whatYouGave')}</th><th>{t('yourItem')}</th><th className="num">{t('stock')}</th><th className="num">{t('addQty')}</th></tr></thead>
+            <thead><tr><th /><th>{t('whatYouGave')}</th><th>{t('yourItem')}</th><th className="num">{t('stock')}</th><th className="num">{t('addQty')} / {t('newStock')}</th><th className="num">{t('stockChange')}</th></tr></thead>
             <tbody>{stockIn.map((x) => (
               <tr key={x.key}>
                 <td><input type="checkbox" checked={x.on} onChange={(e) => setStockIn((s) => s.map((y) => (y === x ? { ...y, on: e.target.checked } : y)))} style={{ width: 'auto' }} /></td>
                 <td className="small">{[x.row.brand, x.row.name, x.row.size, x.row.colour, x.row.sku].filter(Boolean).join(' · ')}</td>
                 <td><b className="mono">{x.item.sku}</b> {x.item.brand} {x.item.product_name} · {x.item.size} {x.item.colour ?? ''}{x.how === 'match' && <span className="pill warn">{t('matchedByName')}</span>}</td>
                 <td className="num">{x.item.stock_qty}</td>
-                <td className="num"><input className="tiny" inputMode="numeric" value={x.qty} onChange={(e) => setStockIn((s) => s.map((y) => (y === x ? { ...y, qty: Math.max(0, parseInt(e.target.value, 10) || 0) } : y)))} /></td>
+                <td className="num">{x.set && <span className="small muted">= </span>}<input className="tiny" inputMode="numeric" value={x.qty} onChange={(e) => setStockIn((s) => s.map((y) => (y === x ? { ...y, qty: Math.max(0, parseInt(e.target.value, 10) || 0) } : y)))} /></td>
+                <td className="num">{(() => { const d = x.set ? x.qty - x.item.stock_qty : x.qty; return <b className={d < 0 ? 'bad-text' : d > 0 ? 'ok-text' : 'muted'}>{d > 0 ? `+${d}` : d}</b>; })()}</td>
               </tr>))}</tbody>
           </table>
-          <button className="btn primary" disabled={busy || !stockIn.some((x) => x.on && x.qty > 0)} onClick={addStock}>+ {t('addStockBtn')} ({stockIn.filter((x) => x.on).reduce((a, x) => a + x.qty, 0)} {t('pieces')})</button>
+          {stockIn.some((x) => x.set) && <p className="small">{t('countModeNote')}</p>}
+          <button className="btn primary" disabled={busy || !stockIn.some((x) => x.on && (x.set ? x.qty !== x.item.stock_qty : x.qty > 0))} onClick={addStock}>✓ {t('saveStock')} ({stockIn.filter((x) => x.on).length} {t('items')})</button>
           <p className="small muted">{t('addStockNote')}</p>
         </div>
       )}
@@ -229,7 +236,7 @@ export default function ImportScreen() {
 }
 
 /** Loads category and colour names for the quick entry grid. */
-function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[]) => void }) {
+function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[], opts?: CheckOpts) => void }) {
   const [m, setM] = useState<Masters | null>(null);
   useEffect(() => { void loadMasters().then(setM); }, []);
   if (!m) return null;

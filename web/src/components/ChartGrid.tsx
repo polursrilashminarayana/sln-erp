@@ -13,10 +13,10 @@ import CameraSnap from './CameraSnap';
 const KEEP = 'sln.chartHead';
 const blank: ChartHead = { brand: '', name: '', category: '', mrp: '', price: '', cost: '' };
 const NOTE_SCHEMA = { type: 'OBJECT', properties: { lines: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-  size: { type: 'STRING' }, card: { type: 'STRING' }, qty: { type: 'STRING', description: 'exactly as written, e.g. "9" or "9+5"' } }, required: ['size', 'card', 'qty'] } } }, required: ['lines'] };
+  size: { type: 'STRING' }, card: { type: 'STRING', description: 'card number; if only a colour name is written, the card number of that colour from the chart' }, qty: { type: 'STRING', description: 'exactly as written, e.g. "9" or "9+5"' } }, required: ['size', 'card', 'qty'] } } }, required: ['lines'] };
 
 /** Colour-chart bulk add: type the product once, fill pieces per card × size, every card is made (0 when empty). */
-export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: { categories: string[]; sizeSets: { name: string; sizes: string[] }[]; catSizes: Record<string, string[]>; onCheck: (rows: QRow[]) => void }) {
+export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: { categories: string[]; sizeSets: { name: string; sizes: string[] }[]; catSizes: Record<string, string[]>; onCheck: (rows: QRow[], opts?: { count?: boolean; zeroNew?: boolean }) => void }) {
   const { t, isOwner } = useSession();
   const { cfg } = useAiCfg();
   const [setup, setSetup] = useState<CardSetup | null>(null);
@@ -26,6 +26,9 @@ export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: {
   const [showCards, setShowCards] = useState(false);
   const [busy, setBusy] = useState('');
   const [cam, setCam] = useState(false);
+  const [count, setCount] = useState(() => localStorage.getItem('sln.chartMode') !== 'add');
+  const [zeroNew, setZeroNew] = useState(false);
+  const setMode = (c: boolean) => { setCount(c); try { localStorage.setItem('sln.chartMode', c ? 'count' : 'add'); } catch { /* */ } };
   const [prefixes, setPrefixes] = useState<Record<string, string>>({});
   const [chart, setChart] = useState(() => localStorage.getItem('sln.chartUse') ?? '');
   const [msg, setMsg] = useState('');
@@ -74,6 +77,8 @@ export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: {
         'This is a handwritten stock notebook page (it may be rotated). It has one block per size, headed like "L-0", "XL-00", "XXL-000" or just L / XL / XXL.',
         'Under each heading there are two columns: CARD NO (colour card number) and quantity. Read every line of every block, in order.',
         `Sizes to use: ${sizes.join(', ')}. Copy card numbers exactly as written; copy the quantity exactly as written (keep "9+5" as it is).`,
+        'Some lines may name a colour instead of a card number (e.g. "Black 5", "மெரூன் 3"): find that colour in this chart and use its card number.',
+        `Chart (card → colour): ${cards.map((c) => `${c.card} ${c.colour}`).join(', ')}`,
         'Never invent lines. If a number is blotted or unclear, give your best reading.'].join('\n') }], NOTE_SCHEMA);
       const next = { ...qty }; let n = 0;
       for (const l of r.lines ?? []) {
@@ -142,6 +147,11 @@ export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: {
 
       {cards.length > 0 && sizes.length > 0 && (<>
         <p className="small muted">{t('chartPlusHelp')}</p>
+        <div className="row gap wrap small">
+          <label className="inline"><input type="radio" style={{ width: 'auto' }} checked={count} onChange={() => setMode(true)} /> <b>{t('chartModeCount')}</b></label>
+          <label className="inline"><input type="radio" style={{ width: 'auto' }} checked={!count} onChange={() => setMode(false)} /> {t('chartModeAdd')}</label>
+          <label className="inline muted"><input type="checkbox" style={{ width: 'auto' }} checked={zeroNew} onChange={(e) => setZeroNew(e.target.checked)} /> {t('chartZeroNew')}</label>
+        </div>
         <div className="row gap wrap">
           <button className="btn" disabled={!!busy} onClick={() => setCam(true)}>📸 {t('camera')}</button>
           <button className="btn" disabled={!!busy} onClick={() => file.current?.click()}>🖼 {t('readNotebook')}</button>
@@ -168,7 +178,8 @@ export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: {
           </table>
         </div>
         <div className="row gap wrap">
-          <button className="btn primary" disabled={missing.length > 0} onClick={() => onCheck(rows)}>✓ {t('checkRows')} ({rows.length} · {pcs} {t('pieces')})</button>
+          <button className="btn primary" disabled={missing.length > 0} onClick={() => onCheck(count ? rows : rows.filter((r) => Number(r.qty) > 0 || zeroNew), { count, zeroNew })}>
+            ✓ {t('checkRows')} ({rows.filter((r) => Number(r.qty) > 0).length} {t('chartWithStock')} · {pcs} {t('pieces')})</button>
           {missing.length > 0 && <span className="small warn-text">⚠ {missing.join(', ')}</span>}
         </div>
       </>)}
