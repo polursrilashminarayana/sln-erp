@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CatalogueRow } from '../lib/catalogue';
+import { searchItems } from '../lib/itemSearch';
 import { useSession } from '../lib/session';
 import { rs } from '../lib/gst';
 import VoiceButton from './VoiceButton';
@@ -19,7 +20,7 @@ export default function ItemPicker({ rows, onPick, placeholder }: { rows: Catalo
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (s.length < 2) return voice;
-    return rows.filter((r) => r.sku.toLowerCase().startsWith(s) || r.product_name.toLowerCase().includes(s) || (r.brand ?? '').toLowerCase().includes(s)).slice(0, 8);
+    return searchItems(rows, s, 8);
   }, [q, rows, voice]);
   const pick = (r: CatalogueRow) => { onPick(r); setQ(''); setMsg(''); setVoice([]); };
   return (

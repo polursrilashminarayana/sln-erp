@@ -14,6 +14,7 @@ import QuickEntry from '../components/QuickEntry';
 import ChartGrid from '../components/ChartGrid';
 import { toSheet, type QRow } from '../lib/quickEntry';
 import { bestMatches } from '../lib/aiMatch';
+import { skuClashes } from '../lib/cards';
 import type { CatalogueRow } from '../lib/catalogue';
 
 interface StockIn { key: number; row: QRow; item: CatalogueRow; qty: number; on: boolean; how: 'sku' | 'match'; set?: boolean }
@@ -51,6 +52,7 @@ export default function ImportScreen() {
   const [busy, setBusy] = useState(false);
   const [stockIn, setStockIn] = useState<StockIn[]>([]);
   const [photoFor, setPhotoFor] = useState('');
+  const [warn, setWarn] = useState<string[]>([]);
 
   async function checkQuick(rows: QRow[], mode: CheckOpts = {}) {
     setResult(null); setDone([]); setProgress(''); setFileName('');
@@ -67,7 +69,18 @@ export default function ImportScreen() {
       const o = merged.get(k);
       merged.set(k, o ? { ...o, qty: String((parseInt(o.qty, 10) || 0) + (parseInt(r.qty, 10) || 0)) } : r);
     }
+    // check before anything: two items with one SKU, or a SKU already used by a different colour/size → stop and tell
+    const lc = (x: string | null | undefined) => (x ?? '').trim().toLowerCase();
+    const sameItem = (r: QRow, c: CatalogueRow) => (!r.size || lc(r.size) === lc(c.size)) && (!r.colour || lc(r.colour) === lc(c.colour))
+      && (!r.name || lc(c.product_name).includes(lc(r.name)) || lc(r.name).includes(lc(c.product_name)));
+    const other = new Map<string, string>();
+    for (const r of merged.values()) { const c = r.sku ? bySku.get(r.sku.trim().toUpperCase()) : undefined;
+      if (c && !sameItem(r, c)) other.set(c.sku.toUpperCase(), [c.brand, c.product_name, c.colour, c.size].filter(Boolean).join(' ')); }
+    const clashes = skuClashes([...merged.values()], other);
+    setWarn(clashes);
+    const bad = new Set([...merged.values()].filter((r) => other.has(r.sku.trim().toUpperCase())).map((r) => r));
     [...merged.values()].forEach((r, i) => {
+      if (bad.has(r)) return; // never put Maroon's pieces on White's SKU
       const qty = Math.max(0, parseInt(r.qty, 10) || 0);
       const hit = r.sku ? bySku.get(r.sku.trim().toUpperCase()) : undefined;
       if (hit && mode.count) { ins.push({ key: i, row: r, item: hit, qty, on: qty !== hit.stock_qty, how: 'sku', set: true }); return; }
@@ -168,6 +181,9 @@ export default function ImportScreen() {
 
   return (
     <section>
+      {warn.length > 0 && <div className="card" style={{ border: '2px solid #a1122b', background: '#fde2e4' }}>
+        <b className="bad-text">⚠ {t('checkFound')} ({warn.length}) — {t('notAddedFix')}</b>
+        <ul className="small">{warn.map((w, k) => <li key={k}>{w}</li>)}</ul></div>}
       <h1>{t('importItems')}</h1>
       <div className="card narrow-left">
         <p>{t('importHelp')}</p>

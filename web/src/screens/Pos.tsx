@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import VoiceButton from '../components/VoiceButton';
+import { searchItems } from '../lib/itemSearch';
 import { bestMatches } from '../lib/aiMatch';
 import type { Spoken } from '../lib/voice';
 import QRCode from 'qrcode';
@@ -138,7 +139,7 @@ export default function Pos() {
   const suggestions = useMemo(() => {
     const s = scan.trim().toLowerCase();
     if (s.length < 2 || !data) return [];
-    return data.catalogue.filter((r) => r.sku.toLowerCase().startsWith(s) || r.product_name.toLowerCase().includes(s) || (r.brand ?? '').toLowerCase().includes(s)).slice(0, 8);
+    return searchItems(data.catalogue, s, 8);
   }, [scan, data]);
 
   const billDisc = useMemo(() => {

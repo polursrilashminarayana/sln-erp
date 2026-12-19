@@ -22,3 +22,16 @@ describe('colour cards and SKU rule', () => {
     expect(cardIssues(row({ card: '77', size: 'M' }), setup)).toEqual(['unknownCard', 'noPrefix']);
   });
 });
+
+import { skuFor as sf, skuClashes } from './cards';
+describe('ankle length 2-digit cards', () => {
+  const ones = { on: true, prefixes: { L: '1', XL: '11', XXL: '111' } };
+  it('pads one-digit cards so they never clash', () => {
+    expect([sf(ones, 'L', '1'), sf(ones, 'XL', '1'), sf(ones, 'L', '11'), sf(ones, 'XL', '11')]).toEqual(['101', '1101', '111', '1111']);
+    expect(sf({ on: true, prefixes: { L: '0', XL: '00' } }, 'L', '1')).toBe('01');
+  });
+  it('finds clashes', () => {
+    expect(skuClashes([{ sku: '111', size: 'XL', colour: 'White' }, { sku: '111', size: 'L', colour: 'Maroon' }])).toHaveLength(1);
+    expect(skuClashes([{ sku: '114', size: 'L', colour: 'Rani Pink' }], new Map([['114', 'Ankle Length Rama Green XL']]))[0]).toContain('Rama Green');
+  });
+});

@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fetchAll } from '../lib/fetchAll';
 import { useSession } from '../lib/session';
-import { categoryOptions, loadMasters, type CatalogueRow, type Masters } from '../lib/catalogue';
+import { categoryOptions, loadMasters, SKU_RE, type CatalogueRow, type Masters } from '../lib/catalogue';
 import { rs } from '../lib/gst';
 import { offLabel } from '../lib/pricing';
 import ProductForm from './ProductForm';
+import { matchesItem, sizeOptions, colourOptions } from '../lib/itemSearch';
 
 export default function Products() {
   const { t, isOwner } = useSession();
@@ -13,11 +14,26 @@ export default function Products() {
   const [masters, setMasters] = useState<Masters | null>(null);
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
+  const [size, setSize] = useState('');
+  const [colour, setColour] = useState('');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [loading, setLoading] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [delMsg, setDelMsg] = useState('');
   const [limit, setLimit] = useState('');
+  const [skuEdit, setSkuEdit] = useState<{ id: string; old: string; val: string } | null>(null);
+  async function saveSku() {
+    if (!skuEdit) return;
+    const v = skuEdit.val.trim().toUpperCase();
+    if (v === skuEdit.old.toUpperCase()) { setSkuEdit(null); return; }
+    if (!SKU_RE.test(v)) { setDelMsg(`SKU "${v}": ${t('skuBadChars')}`); return; }
+    const other = rows.find((r) => r.variant_id !== skuEdit.id && (r.sku.toUpperCase() === v || r.barcode.toUpperCase() === v));
+    if (other) { setDelMsg(`SKU ${v} ${t('skuTakenBy')} ${[other.brand, other.product_name, other.size, other.colour].filter(Boolean).join(' ')}`); return; }
+    const { error } = await supabase.from('product_variant').update({ sku: v }).eq('id', skuEdit.id);
+    if (error) { setDelMsg(error.message.includes('duplicate') ? `SKU ${v} ${t('skuTakenBy')} …` : error.message); return; }
+    setRows((rs) => rs.map((r) => (r.variant_id === skuEdit.id ? { ...r, sku: v, barcode: r.barcode === skuEdit.old ? v : r.barcode } : r)));
+    setDelMsg(`${t('skuChanged')}: ${skuEdit.old} → ${v}`); setSkuEdit(null);
+  }
   useEffect(() => { void supabase.from('setting').select('value').eq('key', 'stock_limit').maybeSingle()
     .then(({ data }) => setLimit(String((data?.value as { min?: number } | undefined)?.min ?? 5))); }, []);
   async function saveLimit(only?: string[]) {
@@ -49,14 +65,11 @@ export default function Products() {
   }
   useEffect(() => { void load(); }, []);
 
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return rows.filter((r) => !(!r.is_active && r.sku.includes('-DEL-')) &&
-      (!cat || r.category_id === cat) &&
-      (!s || r.sku.toLowerCase() === s || r.sku.toLowerCase().startsWith(s) ||
-        r.product_name.toLowerCase().includes(s) || (r.brand ?? '').toLowerCase().includes(s) ||
-        (r.colour ?? '').toLowerCase().includes(s)));
-  }, [rows, q, cat]);
+  const live = useMemo(() => rows.filter((r) => !(!r.is_active && r.sku.includes('-DEL-')) && (!cat || r.category_id === cat)), [rows, cat]);
+  const sizes = useMemo(() => sizeOptions(live), [live]);
+  const colours = useMemo(() => colourOptions(live), [live]);
+  const shown = useMemo(() => live.filter((r) =>
+    (!size || r.size === size) && (!colour || r.colour === colour) && matchesItem(r, q)), [live, q, size, colour]);
 
   if (editing && masters) {
     return <ProductForm masters={masters} productId={editing === 'new' ? null : editing}
@@ -78,6 +91,13 @@ export default function Products() {
           <option value="">{t('allCategories')}</option>
           {masters && categoryOptions(masters.categories).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
+        <select value={size} onChange={(e) => setSize(e.target.value)} style={{ width: 'auto' }}>
+          <option value="">{t('allSizes')}</option>{sizes.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+        <select value={colour} onChange={(e) => setColour(e.target.value)} style={{ width: 'auto' }}>
+          <option value="">{t('allColoursF')}</option>{colours.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+        {(q || cat || size || colour) && <button className="link small" onClick={() => { setQ(''); setCat(''); setSize(''); setColour(''); }}>{t('clear')}</button>}
       </div>
       {isOwner && <div className="row gap wrap small">
         <label className="inline">⚠ {t('stockLimitAll')}
@@ -108,7 +128,14 @@ export default function Products() {
                   <tr key={r.variant_id} className={isOwner ? 'click' : ''} onClick={() => isOwner && setEditing(r.product_id)}>
                     {isOwner && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" style={{ width: 'auto' }} checked={picked.has(r.variant_id)}
                       onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(r.variant_id); else n.delete(r.variant_id); return n; })} /></td>}
-                    <td className="mono"><b>{r.sku}</b></td>
+                    <td className="mono" onClick={(e) => { if (isOwner) { e.stopPropagation(); setSkuEdit({ id: r.variant_id, old: r.sku, val: r.sku }); } }}>
+                      {skuEdit?.id === r.variant_id
+                        ? <input className="tiny mono" autoFocus value={skuEdit.val} style={{ width: 90 }}
+                            onChange={(e) => setSkuEdit({ ...skuEdit, val: e.target.value })}
+                            onKeyDown={(e) => { if (e.key === 'Enter') void saveSku(); if (e.key === 'Escape') setSkuEdit(null); }}
+                            onBlur={() => void saveSku()} />
+                        : <b title={isOwner ? t('tapToEditSku') : undefined}>{r.sku}{isOwner && <span className="muted small"> ✏</span>}</b>}
+                    </td>
                     <td><span className="muted small">{r.brand}</span> {r.product_name}<div className="muted small">{r.category}</div></td>
                     <td>{r.size}</td>
                     <td>{r.colour_hex && <span className="swatch" style={{ background: r.colour_hex }} />}{r.colour ?? '—'}</td>

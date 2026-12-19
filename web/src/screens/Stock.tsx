@@ -7,6 +7,8 @@ import { rs } from '../lib/gst';
 import { inDateTime } from '../lib/format';
 import ItemPicker from '../components/ItemPicker';
 import { stagePo } from './PurchaseOrders';
+import { parseStockNotes, missingToZero, type NoteProblem } from '../lib/stockNotes';
+import { matchesItem, sizeOptions, colourOptions } from '../lib/itemSearch';
 
 interface SRow extends CatalogueRow { cost_paise: number | null; value_at_cost: number; last_in_at: string | null; last_supplier_id: string | null; last_cost: number | null }
 interface Move { id: number; at: string; qty: number; kind: string; note: string | null; ref_type: string | null }
@@ -23,6 +25,8 @@ export default function Stock() {
   const [branch, setBranch] = useState('');
   const [suppliers, setSuppliers] = useState<Record<string, string>>({});
   const [q, setQ] = useState('');
+  const [size, setSize] = useState('');
+  const [colour, setColour] = useState('');
   const [filter, setFilter] = useState<'all' | 'low' | 'out' | 'old' | 'over'>('all');
   const [maxOf, setMaxOf] = useState<Map<string, number>>(new Map());
   const [hist, setHist] = useState<{ row: SRow; moves: Move[] } | null>(null);
@@ -30,6 +34,9 @@ export default function Stock() {
   const [count, setCount] = useState<Record<string, number>>({});
   const [pick, setPick] = useState<Record<string, boolean>>({});
   const [msg, setMsg] = useState('');
+  const [notes, setNotes] = useState('');
+  const [zeroMissing, setZeroMissing] = useState(true);
+  const [noteIssues, setNoteIssues] = useState<NoteProblem[]>([]);
 
   async function load() {
     const [s, sup, br, sb] = await Promise.all([fetchAll((a, b) => supabase.from('stock_value').select('*').eq('is_active', true).order('variant_id').range(a, b)), supabase.from('supplier').select('id,name'),
@@ -48,13 +55,14 @@ export default function Stock() {
   const rows = useMemo(() => (branch ? raw.map((r) => { const q = bal.get(`${r.variant_id}|${branch}`) ?? 0;
     return { ...r, stock_qty: q, value_at_cost: q * (r.cost_paise ?? 0) }; }) : raw), [raw, bal, branch]);
   const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return rows.filter((r) => (!s || r.sku.toLowerCase().startsWith(s) || r.product_name.toLowerCase().includes(s) || (r.brand ?? '').toLowerCase().includes(s))
+    return rows.filter((r) => matchesItem(r, q) && (!size || r.size === size) && (!colour || r.colour === colour)
       && (filter === 'all' || (filter === 'out' && r.stock_qty <= 0) || (filter === 'low' && r.stock_qty > 0 && r.stock_qty <= r.reorder_level)
         || (filter === 'old' && r.stock_qty > 0 && (days(r.last_in_at) ?? 0) > 90)
         || (filter === 'over' && maxOf.has(r.variant_id) && r.stock_qty > maxOf.get(r.variant_id)!)))
       .sort((a, b) => a.product_name.localeCompare(b.product_name) || a.sku.localeCompare(b.sku));
-  }, [rows, q, filter, maxOf]);
+  }, [rows, q, size, colour, filter, maxOf]);
+  const sizes = useMemo(() => sizeOptions(rows), [rows]);
+  const colours = useMemo(() => colourOptions(rows), [rows]);
   const totals = useMemo(() => ({
     pieces: rows.reduce((a, r) => a + Math.max(0, r.stock_qty), 0),
     value: rows.reduce((a, r) => a + Math.max(0, r.value_at_cost), 0),
@@ -93,6 +101,13 @@ export default function Stock() {
     setMsg(`${t('saved')} ${d.doc_no}: ${d.items} ${t('items')}, ${d.diff_pieces} ${t('pieces')} ${t('corrected')}`);
     setCount({}); void load();
   }
+  function readNotes() {
+    const { hits, problems } = parseStockNotes(notes, rows);
+    const zero = zeroMissing ? missingToZero(hits, rows) : [];
+    setCount((c) => { const n = { ...c }; for (const z of zero) n[z.variant_id] = 0; for (const h of hits) n[h.row.variant_id] = h.qty; return n; });
+    setNoteIssues(problems);
+    setMsg(`${t('notesRead')}: ${hits.length} ${t('items')}${zero.length ? ` · ${zero.length} ${t('notWrittenZero')}` : ''}${problems.length ? ` · ${problems.length} ${t('notesUnclear')}` : ''}`);
+  }
   function makePo(supplierId: string, items: SRow[]) {
     const chosen = items.filter((r) => pick[r.variant_id] !== false);
     stagePo(supplierId || null, chosen.map((r) => ({ variant_id: r.variant_id, qty: Math.max(1, (maxOf.get(r.variant_id) ?? r.reorder_level * 2) - Math.max(0, r.stock_qty)), cost: r.last_cost ?? r.cost_paise ?? 0 })));
@@ -119,6 +134,10 @@ export default function Stock() {
       {tab === 'stock' && (<>
         <div className="row wrap filters">
           <input className="grow" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+          <select value={size} onChange={(e) => setSize(e.target.value)} style={{ width: 'auto' }}>
+            <option value="">{t('allSizes')}</option>{sizes.map((x) => <option key={x} value={x}>{x}</option>)}</select>
+          <select value={colour} onChange={(e) => setColour(e.target.value)} style={{ width: 'auto' }}>
+            <option value="">{t('allColoursF')}</option>{colours.map((x) => <option key={x} value={x}>{x}</option>)}</select>
           <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} style={{ width: 'auto' }}>
             <option value="all">{t('all')}</option><option value="low">{t('lowStock')}</option><option value="out">{t('outOfStock')}</option><option value="old">{t('oldStock')}</option><option value="over">{t('overMax')}</option>
           </select>
@@ -187,10 +206,20 @@ export default function Stock() {
       {tab === 'count' && (
         <div className="card">
           <p className="small muted">{t('countHelp')}</p>
+          <details open style={{ marginBottom: 12 }}>
+            <summary><b>✍ {t('typeStockNotes')}</b></summary>
+            <p className="small muted">{t('stockNotesHelp')}</p>
+            <textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} style={{ width: '100%', fontFamily: 'inherit' }}
+              placeholder={'Ankle length black 21 is L, 22 is XL, 0 is XXL\nAnkle length red L 5 XL 3 XXL 2\n\nFull length\nblack 4 6 1\nwhite 2 0 3'} />
+            <label className="inline small"><input type="checkbox" style={{ width: 'auto' }} checked={zeroMissing} onChange={(e) => setZeroMissing(e.target.checked)} /> {t('zeroMissingLabel')}</label>
+            <div className="row gap"><button className="btn" disabled={!notes.trim()} onClick={readNotes}>✓ {t('readNotes')}</button>
+              {notes && <button className="btn ghost mini" onClick={() => { setNotes(''); setNoteIssues([]); }}>✕</button>}</div>
+            {noteIssues.map((p, i) => <p key={i} className="bad-text small">{t('line')} {p.line} “{p.text}” — {t(`note_${p.why}` as never)}{p.detail ? `: ${p.detail}` : ''}</p>)}
+          </details>
           <ItemPicker rows={rows} onPick={(r) => setCount((c) => ({ ...c, [r.variant_id]: (c[r.variant_id] ?? 0) + 1 }))} placeholder={t('scanToCount')} />
           <table className="list"><thead><tr><th>{t('sku')}</th><th>{t('productName')}</th><th className="num">{t('inSystem')}</th><th className="c">{t('counted')}</th><th className="num">{t('difference')}</th></tr></thead>
             <tbody>{Object.entries(count).map(([id, n]) => { const r = byId.get(id); const d = n - (r?.stock_qty ?? 0); return (
-              <tr key={id}><td className="mono"><b>{r?.sku}</b></td><td>{r?.product_name} <span className="muted small">{r?.size} {r?.colour}</span></td><td className="num">{r?.stock_qty}</td>
+              <tr key={id}><td className="mono"><b>{r?.sku}</b></td><td>{r?.product_name} <span className="muted small">{r?.size} {r?.colour}</span>{n === 0 && <span className="stock out small"> {t('outOfStock')}</span>}</td><td className="num">{r?.stock_qty}</td>
                 <td className="c"><input className="tiny" inputMode="numeric" value={n} onChange={(e) => setCount({ ...count, [id]: Math.max(0, parseInt(e.target.value, 10) || 0) })} /></td>
                 <td className={`num ${d === 0 ? 'muted' : d < 0 ? 'bad-text' : 'ok-text'}`}><b>{d > 0 ? `+${d}` : d}</b></td></tr>); })}</tbody></table>
           <div className="row"><button className="btn primary" disabled={!Object.keys(count).length} onClick={postCount}>{t('postCount')}</button>

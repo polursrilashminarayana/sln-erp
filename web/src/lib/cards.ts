@@ -29,7 +29,9 @@ export function findCard(cards: Card[], brand: string, cardNo: string): Card | u
 export function skuFor(rule: SkuRule, size: string, cardNo: string): string {
   const p = rule.prefixes[size.trim().toUpperCase()];
   // card "01" and card "1" are the same card → L 01, XL 001, XXL 0001 (never L 001, which is XL's)
-  const no = cleanCard(cardNo).replace(/^0+(?=.)/, '');
+  let no = cleanCard(cardNo).replace(/^0+(?=.)/, '');
+  // ones-style prefixes (1, 11, 111 — Ankle Length) need 2-digit cards, else card 1 XL (111) = card 11 L (111)
+  if (p && /[1-9]/.test(p) && /^\d$/.test(no)) no = `0${no}`;
   return rule.on && p != null && no ? `${p}${no}` : '';
 }
 
@@ -51,5 +53,19 @@ export function cardIssues(r: { brand: string; size: string; card: string }, set
   const out: CardIssue[] = [];
   if (!findCard(setup.cards, r.brand, r.card)) out.push('unknownCard');
   if (setup.rule.on && setup.rule.prefixes[r.size.trim().toUpperCase()] == null) out.push('noPrefix');
+  return out;
+}
+
+/** SKUs that two different items would share — found before saving, so nothing is skipped quietly. */
+export function skuClashes<T extends { sku: string; size: string; colour: string; card?: string }>(rows: T[], existing: Map<string, string> = new Map()): string[] {
+  const seen = new Map<string, T>(); const out: string[] = [];
+  const label = (r: T) => `${r.colour || (r.card ? `card ${r.card}` : '')} ${r.size}`.trim();
+  for (const r of rows) {
+    const k = r.sku.trim().toUpperCase(); if (!k) continue;
+    const o = seen.get(k);
+    if (o) out.push(`SKU ${k}: ${label(o)} and ${label(r)} get the same number`);
+    else if (existing.has(k)) out.push(`SKU ${k}: ${label(r)} — this number is already ${existing.get(k)}`);
+    seen.set(k, r);
+  }
   return out;
 }
