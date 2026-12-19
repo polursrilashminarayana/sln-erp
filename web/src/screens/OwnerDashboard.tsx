@@ -4,6 +4,7 @@ import { useSession } from '../lib/session';
 import { rs } from '../lib/gst';
 import { inDate } from '../lib/format';
 import BarChart from '../components/BarChart';
+import AiBrief from '../components/AiBrief';
 import { whatsappUrl } from '../components/Receipt';
 import { change, summaryText, type Dash, type Split, type SplitPart } from '../lib/summary';
 
@@ -68,6 +69,8 @@ export default function OwnerDashboard() {
         <button className="btn ghost" onClick={() => void load()}>↻</button>
         <button className="btn primary" onClick={sendSummary}>📲 {t('sendSummary')}</button>
       </div>
+
+      {day === today() && <AiBrief />}
 
       <div className="kpi-row">
         <Kpi label={day === today() ? t('todaySales') : inDate(day)} value={rs(d.today.sales)} delta={change(d.today.sales, d.last_week)} deltaLabel={t('vsLastWeek')} big />

@@ -6,6 +6,9 @@ import {
   type Card, type CartLine, type Colour, type Product, type Site,
 } from './cart';
 import { SDICT, type SKey, type SLang } from './i18n';
+import { AiStrip, ChatBubble, PhotoSearch, useAiSearch, useLook } from '../shopai/widgets';
+import { cardsFor, similarCards } from '../shopai/api';
+import { aiT } from '../shopai/text';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string;
 const db = createClient(URL_, import.meta.env.VITE_SUPABASE_KEY as string, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -16,7 +19,9 @@ const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 const wa = (num: string, text: string) => `https://wa.me/91${num.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
 
-type Route = { page: 'home' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish'; a?: string; b?: string };
+type Route = { page: 'home' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'photo'; a?: string; b?: string };
+// last "search by photo" result (kept for the photo results page)
+let photoHit: { ids: string[]; seen: string } = { ids: [], seen: '' };
 function parse(): Route {
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (p === 'c' || p === 's') return { page: 'list', a: p, b: a };
@@ -27,6 +32,7 @@ function parse(): Route {
   if (p === 'track') return { page: 'track', a };
   if (p === 'page') return { page: 'policy', a };
   if (p === 'wish') return { page: 'wish' };
+  if (p?.startsWith('photo')) return { page: 'photo' };
   return { page: 'home' };
 }
 const go = (h: string) => { location.hash = h; window.scrollTo(0, 0); };
@@ -76,7 +82,7 @@ export default function ShopApp() {
           <a href="#/cart" aria-label={t('cart')} className="cart-ico">🛍{itemsCount(cart) > 0 && <em>{itemsCount(cart)}</em>}</a>
         </nav>
       </header>
-      <SearchBar t={t} initial={route.page === 'list' && route.a === 's' ? route.b ?? '' : ''} />
+      <SearchBar t={t} initial={route.page === 'list' && route.a === 's' ? route.b ?? '' : ''} lang={lang} />
       {groups.length > 0 && (
         <nav className="sh-cats">
           {groups.map((g) => <a key={g} href={`#/c/${encodeURIComponent(g)}`} className={route.page === 'list' && route.a === 'c' && route.b === g ? 'on' : ''}>{g}</a>)}
@@ -94,6 +100,7 @@ export default function ShopApp() {
           : route.page === 'done' ? <Done {...ctx} keyId={route.a!} />
           : route.page === 'track' ? <Track t={t} keyId={route.a!} site={site} />
           : route.page === 'policy' ? <Policy t={t} site={site} which={route.a!} />
+          : route.page === 'photo' ? <PhotoResults {...ctx} />
           : <Wish {...ctx} />}
       </main>
 
@@ -123,6 +130,7 @@ export default function ShopApp() {
           <p className="sh-muted small">{t('inclGst')}</p>
         </div>
       </footer>
+      {products && <ChatBubble cards={cards} lang={lang} img={img} whatsapp={site?.whatsapp} side="left" bottom={route.page === 'product' ? 86 : 18} />}
       {site && <a className="wa-float" href={wa(site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
       {toast && <div className="sh-toast" role="status">{toast}</div>}
     </div>
@@ -134,12 +142,13 @@ type Ctx = {
   setCart: (f: (c: CartLine[]) => CartLine[]) => void; wish: string[]; toggleWish: (k: string) => void; setToast: (s: string) => void; groups: string[];
 };
 
-function SearchBar({ t, initial }: { t: (k: SKey) => string; initial: string }) {
+function SearchBar({ t, initial, lang }: { t: (k: SKey) => string; initial: string; lang: SLang }) {
   const [q, setQ] = useState(initial);
   useEffect(() => { setQ(initial); }, [initial]);
   return (
     <form className="sh-search" role="search" onSubmit={(e) => { e.preventDefault(); go(q.trim() ? `#/s/${encodeURIComponent(q.trim())}` : '#/'); }}>
       <input type="search" value={q} placeholder={t('search')} onChange={(e) => setQ(e.target.value)} aria-label={t('search')} />
+      <PhotoSearch lang={lang} onResult={(ids, seen) => { photoHit = { ids, seen }; go(`#/photo?${Date.now()}`); }} />
     </form>
   );
 }
@@ -215,6 +224,9 @@ function List(c: Ctx & { mode: string; value: string }) {
   let list = base.filter((x) => (!sub || x.product.category === sub) && (!colour || x.colour.name === colour)
     && (!size || x.colour.sizes.some((s) => s.size === size && (!onlyStock || s.in_stock)))
     && (!onlyStock || x.anyInStock) && (!max || x.price <= Number(max) * 100));
+  const ai = useAiSearch(c.mode === 's' ? c.value : '', list.length);
+  const shownKeys = new Set(list.map((x) => x.product.id));
+  const aiCards = c.mode === 's' ? cardsFor(ai.res?.ids, c.cards).filter((x) => !shownKeys.has(x.product.id)) : [];
   if (sort === 'lo') list = [...list].sort((a, b) => a.price - b.price);
   if (sort === 'hi') list = [...list].sort((a, b) => b.price - a.price);
   return (
@@ -229,7 +241,24 @@ function List(c: Ctx & { mode: string; value: string }) {
         <select value={sort} onChange={(e) => setSort(e.target.value as 'f')} aria-label={c.t('sort')}>
           <option value="f">{c.t('sortNew')}</option><option value="lo">{c.t('sortLow')}</option><option value="hi">{c.t('sortHigh')}</option></select>
       </div>
-      {list.length ? <Grid {...c} list={list} /> : <p className="sh-muted center-pad">{c.t('noResults')}</p>}
+      {list.length ? <Grid {...c} list={list} /> : !ai.busy && !aiCards.length ? <p className="sh-muted center-pad">{c.t('noResults')}</p> : null}
+      {c.mode === 's' && ai.busy && <p className="sh-muted">✨ …</p>}
+      {aiCards.length > 0 && <AiStrip title={aiT(c.lang)('aiResults')}>
+        {ai.res?.understood && <p className="ai-understood">{aiT(c.lang)('youMeant')}: {ai.res.understood}</p>}
+        <Grid {...c} list={aiCards} /></AiStrip>}
+    </section>
+  );
+}
+
+function PhotoResults(c: Ctx) {
+  const t = aiT(c.lang);
+  const list = cardsFor(photoHit.ids, c.cards);
+  return (
+    <section>
+      <h2 className="sh-h2">📷 {t('photo')}</h2>
+      {photoHit.seen && <p className="ai-understood">{t('photoSeen')}: {photoHit.seen}</p>}
+      {list.length ? <Grid {...c} list={list} /> : <p className="sh-muted center-pad">{t('photoNone')}</p>}
+      <p className="row-links"><PhotoSearch lang={c.lang} onResult={(ids, seen) => { photoHit = { ids, seen }; go(`#/photo?${Date.now()}`); }} /></p>
     </section>
   );
 }
@@ -269,12 +298,14 @@ function ProductPage(c: Ctx & { id: string; colourId: string }) {
   const [ph, setPh] = useState(0);
   const [warn, setWarn] = useState(false);
   useEffect(() => { setSizeId(colour?.sizes.length === 1 && colour.sizes[0].in_stock ? colour.sizes[0].variant_id : ''); setPh(0); setQtyN(1); setWarn(false); }, [c.id, c.colourId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lookIds = useLook(c.id);
   if (!p || !colour) return <p className="center-pad">{c.t('notFound')}</p>;
   const photos = [...colour.photos, ...p.photos];
   const sz = colour.sizes.find((s) => s.variant_id === sizeId);
   const price = sz?.price ?? Math.min(...colour.sizes.map((s) => s.price));
   const mrp = sz?.mrp ?? colour.sizes.find((s) => s.price === price)?.mrp ?? p.mrp;
-  const similar = c.cards.filter((x) => x.product.category === p.category && x.product.id !== p.id).slice(0, 8);
+  const similar = similarCards(c.cards, p.id, 8);
+  const look = cardsFor(lookIds, c.cards).slice(0, 8);
   const area = c.site!.delivery.areas[0];
   function add(then?: string) {
     if (!sz) { setWarn(true); return; }
@@ -325,6 +356,7 @@ function ProductPage(c: Ctx & { id: string; colourId: string }) {
           </div>
         </div>
       </div>
+      {look.length > 0 && <AiStrip title={aiT(c.lang)('look')}><Grid {...c} list={look} /></AiStrip>}
       {similar.length > 0 && <section><h2 className="sh-h2">{c.t('similar')}</h2><Grid {...c} list={similar} /></section>}
     </>
   );

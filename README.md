@@ -129,6 +129,14 @@ All apps open the same live ERP, so they update by themselves and every device s
 - Each item (size / colour) has a **min stock** (= reorder level: low-stock alert and reorder list) and an optional **max stock**. Set both in *Add / edit product* (applies to all its sizes and colours), in *Bulk import* (columns `Reorder at` and `Max stock`), or per row on the Stock page (Min – Max boxes).
 - Max stock: purchase orders made from the reorder list fill up to the max; Smart reorder never suggests buying above it; Stock page filter *Over max*. Max can't be below min.
 
+## Advanced AI (added 19 Dec 2026)
+All AI uses the owner's free Gemini key (Smart helpers → AI setup). ERP features call Gemini from the owner's browser; website features go through the `shop-ai` Edge Function so the key never reaches customers.
+- **Scan supplier bill** (New purchase): photo or PDF → supplier (by GSTIN or name), bill no., date, freight and lines; lines are matched to your items by SKU / name / size / colour (`lib/aiMatch.ts`), unsure lines are listed to choose or skip.
+- **Fill from photo** (Add product): name, brand, category, colours and description from a garment photo, plus the typical price of similar items.
+- **Voice billing & search** (Billing and every item search box): 🎤 in Tamil or English ("கருப்பு லெக்கின்ஸ் எக்ஸ் எல் இரண்டு" / "leggings XL black two"); words → item, size, colour, quantity (`lib/voice.ts`, no AI needed); a sure match is added straight away.
+- **Today's brief** (owner dashboard): yesterday and the month, things to do today, what sold in the same weeks last year, and offers for slow stock with ready WhatsApp messages in English and Tamil.
+- **Website** (both shop.html and the boutique preview): *Ask us* shopping assistant (answers from live stock and policies, shows products), smart search (Tamil, Tanglish, spelling mistakes, sentences like "red saree under 2000"), search by photo, *Complete the look*, and better *Similar items*. Limits: 10 questions a minute per visitor, 120 a day per visitor, 1,200 a day in total; results cached. Owner can switch website AI off in AI setup.
+
 ## Backups (automatic)
 1. **Inside the database** — every night at 10:45 PM a full copy is saved; the last 14 days are kept. Download any day from the app: *Backup* screen.
 2. **Off-site on GitHub** — every night at 11:15 PM the *Nightly off-site backup* workflow collects a copy, locks it with your backup key (AES-256) and keeps it 90 days under *Actions → run → Artifacts*.

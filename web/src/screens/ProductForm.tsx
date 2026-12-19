@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
+import PhotoFill, { type PhotoGuess } from '../components/PhotoFill';
+import { typicalPrice } from '../lib/aiMatch';
+import { fetchAll } from '../lib/fetchAll';
+import type { CatalogueRow } from '../lib/catalogue';
 import { categoryOptions, fillSku, SKU_RE, type Category, type Colour, type Masters } from '../lib/catalogue';
 import { greyZoneRange, gstForPiece, rs, toPaise } from '../lib/gst';
 import { discountOf, priceFromFlat, priceFromPercent } from '../lib/pricing';
@@ -44,6 +48,22 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(productId == null);
+  const [priceHint, setPriceHint] = useState<number | null>(null);
+
+  async function fillFromPhoto(g: PhotoGuess) {
+    if (g.name) setName(g.name);
+    if (g.brand) setBrand(g.brand);
+    if (g.description) setDescription(g.description);
+    const cat = cats.find((c) => c.label.toLowerCase() === (g.category ?? '').toLowerCase())
+      ?? cats.find((c) => (g.category ?? '').toLowerCase().endsWith(c.cat.name.toLowerCase()));
+    if (cat) chooseCategory(cat.id);
+    const ids = (g.colours ?? []).map((n) => masters.colours.find((c) => c.name.toLowerCase() === n.toLowerCase())?.id).filter(Boolean) as string[];
+    if (ids.length) setColourIds((cur) => [...new Set([...cur, ...ids])]);
+    if (cat) {
+      const { data } = await fetchAll<CatalogueRow>((a, b) => supabase.from('catalogue').select('*').eq('category_id', cat.id).order('product_id').range(a, b));
+      setPriceHint(typicalPrice(data, cat.id));
+    }
+  }
 
   // load existing product
   useEffect(() => {
@@ -244,6 +264,8 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
         <h1>{productId ? t('editProduct') : t('addProduct')}</h1>
         <button className="btn ghost" onClick={() => onDone(false)}>← {t('back')}</button>
       </div>
+      {!productId && <div className="row gap wrap"><PhotoFill categories={cats.map((c) => c.label)} colours={masters.colours.filter((c) => c.is_active).map((c) => c.name)} onFill={fillFromPhoto} />
+        {priceHint != null && <span className="small muted">{t('similarItemsSellAt')} {rs(priceHint)}</span>}</div>}
 
       <div className="card grid2">
         <label>{t('brand')}

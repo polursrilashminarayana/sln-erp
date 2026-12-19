@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import VoiceButton from '../components/VoiceButton';
+import { bestMatches } from '../lib/aiMatch';
+import type { Spoken } from '../lib/voice';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
 import { fetchAll } from '../lib/fetchAll';
@@ -176,6 +179,16 @@ export default function Pos() {
     if (returnMode) { setReturnMode(false); setReturnBill(''); }
     scanRef.current?.focus();
   }
+  const [voiceHits, setVoiceHits] = useState<CatalogueRow[]>([]);
+  function onSpoken(s: Spoken) {
+    if (!data) return;
+    const m = bestMatches({ text: s.text, size: s.size, colour: s.colour }, data.catalogue, 6);
+    if (m.sure) {
+      for (let i = 0; i < s.qty; i++) addItem(m.list[0].r);
+      setVoiceHits([]); setMsg(`🎤 ${m.list[0].r.product_name} ${m.list[0].r.size} × ${s.qty}`);
+    } else if (m.list.length) { setVoiceHits(m.list.map((x) => x.r)); setMsg(''); }
+    else { setVoiceHits([]); setMsg(`${t('notFound')}: ${s.text} ${s.size ?? ''}`); }
+  }
   function onScanEnter() {
     const code = scan.trim().toUpperCase();
     if (!code) return;
@@ -350,10 +363,21 @@ export default function Pos() {
             <div className="row">
               <input ref={scanRef} className="scan" autoFocus value={scan} placeholder={returnMode ? t('scanReturn') : t('scanHere')}
                 onChange={(e) => setScan(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onScanEnter(); } if (e.key === 'Escape') setScan(''); }} />
+              <VoiceButton onSpoken={onSpoken} />
               {'BarcodeDetector' in window && <button className="btn" onClick={() => setCamera(true)} title={t('camera')}>📷</button>}
               <button className={returnMode ? 'btn warn' : 'btn'} onClick={() => setReturnMode(!returnMode)}>↩ {t('returnItem')}</button>
             </div>
             {returnMode && <input className="small-input" placeholder={t('originalBill')} value={returnBill} onChange={(e) => setReturnBill(e.target.value)} />}
+            {voiceHits.length > 0 && suggestions.length === 0 && (
+              <div className="suggest">
+                {voiceHits.map((r) => (
+                  <button key={r.variant_id} onClick={() => { addItem(r); setVoiceHits([]); }}>
+                    🎤 <b className="mono">{r.sku}</b> {r.brand} {r.product_name} · {r.size} {r.colour} · <b>{rs(r.price_paise)}</b>
+                    <span className={`stock ${r.stock_qty <= 0 ? 'out' : ''}`}>{r.stock_qty}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {suggestions.length > 0 && (
               <div className="suggest">
                 {suggestions.map((r) => (

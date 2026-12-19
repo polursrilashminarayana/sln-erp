@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { addLine, areaFor, deliveryFee, offPct, type Card, type Colour } from '../shop/cart';
 import { call, go, img, LOGO, rs, wa, youtubeEmbed, type Reviews } from './api';
 import { offerBadge } from './offers';
+import { useLook } from '../shopai/widgets';
+import { cardsFor, similarCards } from '../shopai/api';
 import { useStore } from './store';
 import { Carousel, ProductCard, Sheet, Stars } from './ui';
 
@@ -25,6 +27,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
     const io = new IntersectionObserver(([e]) => setSticky(!e.isIntersecting && e.boundingClientRect.top < 0));
     io.observe(el); return () => io.disconnect();
   }, [id]);
+  const lookIds = useLook(id);
   if (!p || !colour) return <p className="b-center">{s.t('notFound')}</p>;
 
   const photos = [...colour.photos, ...p.photos];
@@ -35,8 +38,9 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
   const chartText = s.siteX.size_charts[p.category] ?? s.siteX.size_charts[p.group] ?? '';
   const area = pin.length === 6 ? areaFor(pin, s.site!.delivery.areas) : null;
   const sameTag = (c: Card) => (s.extra.get(c.product.id)?.tags ?? []).some((t) => x?.tags?.includes(t));
-  const look = s.cards.filter((c) => c.product.id !== p.id && c.product.category !== p.category && (x?.tags?.length ? sameTag(c) : c.product.group === p.group)).slice(0, 8);
-  const similar = s.cards.filter((c) => c.product.category === p.category && c.product.id !== p.id).slice(0, 12);
+  const aiLook = cardsFor(lookIds, s.cards);
+  const look = aiLook.length ? aiLook.slice(0, 8) : s.cards.filter((c) => c.product.id !== p.id && c.product.category !== p.category && (x?.tags?.length ? sameTag(c) : c.product.group === p.group)).slice(0, 8);
+  const similar = similarCards(s.cards, p.id, 12);
   const recent = s.recent.filter((r) => r !== p.id).map((r) => s.cards.find((c) => c.product.id === r)).filter(Boolean).slice(0, 10) as Card[];
   const url = `${location.origin}${location.pathname}#/p/${p.id}/${colour.colour_id ?? '-'}`;
 

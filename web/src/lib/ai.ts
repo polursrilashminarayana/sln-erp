@@ -2,8 +2,8 @@
 // "Ask your shop": Gemini picks ready-made reports to run (it cannot write SQL or change anything), reads the numbers, answers.
 import { REPORTS, type ReportDef } from './reports';
 
-export interface AiCfg { gemini_key: string; model: string }
-type Part = { text?: string; functionCall?: { name: string; args: Record<string, unknown> }; functionResponse?: { name: string; response: unknown }; thoughtSignature?: string };
+export interface AiCfg { gemini_key: string; model: string; shop_on?: boolean }
+type Part = { text?: string; inlineData?: { mimeType: string; data: string }; functionCall?: { name: string; args: Record<string, unknown> }; functionResponse?: { name: string; response: unknown }; thoughtSignature?: string };
 export interface Content { role: 'user' | 'model'; parts: Part[] }
 export type Runner = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -134,4 +134,33 @@ export async function writeDescription(cfg: AiCfg, p: { name: string; brand?: st
   ].filter(Boolean).join('\n');
   const r = await call(cfg, { contents: [{ role: 'user', parts: [{ text: prompt }] }] });
   return r.parts.map((x) => x.text ?? '').join('').trim();
+}
+
+// ---------------------------------------------------------------- answers as JSON, pictures, PDFs
+export type AiPart = Part;
+
+/** Ask for an answer that follows a JSON schema (Gemini structured output). */
+export async function askJson<T>(cfg: AiCfg, parts: Part[], schema: Record<string, unknown>, system?: string): Promise<T> {
+  const r = await call(cfg, {
+    ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+    contents: [{ role: 'user', parts }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: schema, thinkingConfig: { thinkingLevel: 'low' } },
+  });
+  const text = r.parts.map((x) => x.text ?? '').join('').trim();
+  try { return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')) as T; }
+  catch { throw new Error('The AI answer could not be read. Try again with a clearer photo.'); }
+}
+
+/** A photo (made smaller) or a PDF as an inline part. */
+export async function fileToPart(file: Blob & { type: string; name?: string }, maxSide = 1600): Promise<Part> {
+  let blob: Blob = file;
+  if (file.type.startsWith('image/')) {
+    const { shrinkImage } = await import('./image');
+    blob = await shrinkImage(file as File, maxSide, 0.85);
+  } else if (file.type !== 'application/pdf') throw new Error('Choose a photo (JPG/PNG) or a PDF');
+  if (blob.size > 15 * 1024 * 1024) throw new Error('File is too big (over 15 MB)');
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return { inlineData: { mimeType: blob.type || file.type, data: btoa(bin) } };
 }

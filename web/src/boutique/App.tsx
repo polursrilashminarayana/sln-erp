@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { itemsCount } from '../shop/cart';
 import type { SLang } from '../shop/i18n';
 import { go, img, load, LOGO, save, wa } from './api';
+import { ChatBubble, PhotoSearch, useAiSearch } from '../shopai/widgets';
+import { cardsFor } from '../shopai/api';
+import { aiT } from '../shopai/text';
+import { setPhotoHit } from './Listing';
 import { useStore } from './store';
 import { Grid, Icon, QuickView, Sheet } from './ui';
 import Home from './Home';
@@ -16,6 +20,7 @@ function parse(): Route {
   if (p === 'c' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
   if (p === 'new' || p === 'sale' || p === 'all' || p === 'best') return { page: 'list', a: p };
   if (p === 'p') return { page: 'product', a, b };
+  if (p === 'photo') return { page: 'list', a: 'photo' };
   if (p === 'cart' || p === 'checkout' || p === 'wish' || p === 'account') return { page: p };
   if (p === 'done' || p === 'track') return { page: p, a };
   if (p === 'page') return { page: 'policy', a };
@@ -133,6 +138,7 @@ export default function App() {
       {search && <SearchOverlay onClose={() => setSearch(false)} />}
       <QuickView />
       {s.site && <a className="b-wa" href={wa(s.site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
+      {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} side="left" bottom={route.page === 'product' ? 150 : 84} />}
       {s.toastMsg && <div className="b-toast" role="status">{s.toastMsg}</div>}
     </div>
   );
@@ -151,13 +157,17 @@ function SearchOverlay({ onClose }: { onClose: () => void }) {
     save('shop.searches', [x, ...recent.filter((r) => r !== x)].slice(0, 6));
     onClose(); go(`#/s/${encodeURIComponent(x)}`);
   };
-  const live = q.trim().length > 1 ? s.cards.filter((c) => `${c.product.name} ${c.product.brand ?? ''} ${c.colour.name} ${c.product.category}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [];
+  const local = q.trim().length > 1 ? s.cards.filter((c) => `${c.product.name} ${c.product.brand ?? ''} ${c.colour.name} ${c.product.category}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [];
+  const ai = useAiSearch(q, local.length);
+  const live = local.length ? local : cardsFor(ai.res?.ids, s.cards).slice(0, 6);
   return (
     <div className="b-search" role="dialog" aria-modal="true">
       <form onSubmit={(e) => { e.preventDefault(); submit(q); }}>
         <input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={s.t('search')} aria-label={s.t('search')} />
         <button type="button" className="b-x" onClick={onClose} aria-label="Close">✕</button>
       </form>
+      <p className="b-search-photo"><PhotoSearch lang={s.lang} onResult={(ids, seen) => { setPhotoHit(ids, seen); onClose(); go(`#/photo/${Date.now()}`); }} />
+        {!local.length && ai.res?.understood && <small> ✨ {aiT(s.lang)('youMeant')}: {ai.res.understood}</small>}</p>
       {live.length > 0 ? <div className="b-search-live">{live.map((c) => (
         <a key={c.key} href={`#/p/${c.product.id}/${c.colour.colour_id ?? '-'}`} onClick={onClose}>
           {c.photo ? <img src={img(c.photo)} alt="" /> : <img src={LOGO} alt="" />}

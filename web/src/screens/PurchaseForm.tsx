@@ -6,10 +6,12 @@ import type { CatalogueRow } from '../lib/catalogue';
 import { rs, toPaise } from '../lib/gst';
 import { calcPurchase, costExGst } from '../lib/purchase';
 import ItemPicker from '../components/ItemPicker';
+import ScanBill, { type BillLine, type ReadBill, type Picked } from '../components/ScanBill';
+import { matchSupplier } from '../lib/aiMatch';
 
 export interface PrefillLine { variant_id: string; qty: number; cost: number }
 interface Line { key: string; row: CatalogueRow; qty: string; cost: string; gst: string }
-interface Supplier { id: string; name: string; state_code: string; is_active: boolean }
+interface Supplier { id: string; name: string; state_code: string; is_active: boolean; gstin: string | null }
 
 const GST_RATES = [0, 5, 12, 18, 28];
 
@@ -28,12 +30,14 @@ export default function PurchaseForm({ kind, supplierId, poId, prefill, onDone }
   const [lines, setLines] = useState<Line[]>([]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<{ line: BillLine; options: CatalogueRow[] }[]>([]);
+  const [readNote, setReadNote] = useState('');
   const [saved, setSaved] = useState<{ doc_no: string; items: { variant_id: string; qty: number }[] } | null>(null);
 
   useEffect(() => {
     Promise.all([
       fetchAll((a, b) => supabase.from('stock_value').select('*').order('variant_id').range(a, b)),
-      supabase.from('supplier').select('id,name,state_code,is_active').eq('is_active', true).order('name'),
+      supabase.from('supplier').select('id,name,state_code,is_active,gstin').eq('is_active', true).order('name'),
     ]).then(([c, s]) => {
       const cat = (c.data as (CatalogueRow & { cost_paise: number | null; last_cost: number | null })[]) ?? [];
       setRows(cat); setSuppliers((s.data as Supplier[]) ?? []);
@@ -63,6 +67,22 @@ export default function PurchaseForm({ kind, supplierId, poId, prefill, onDone }
       const cost = v.last_cost ?? v.cost_paise ?? null;
       return [...ls, { key: crypto.randomUUID(), row: r, qty: '1', cost: cost != null ? String(cost / 100) : '', gst: '5' }];
     });
+  }
+  function fromBill(b: ReadBill, picked: Picked[], unmatched: { line: BillLine; options: CatalogueRow[] }[]) {
+    if (b.bill_no) setBillNo(b.bill_no);
+    if (b.bill_date && /^\d{4}-\d{2}-\d{2}$/.test(b.bill_date)) setBillDate(b.bill_date);
+    if (b.other_charges) setFreight(String(b.other_charges));
+    setIncl(!!b.prices_include_gst);
+    const s = matchSupplier(suppliers, b.supplier_name, b.supplier_gstin);
+    if (s && !poId) setSup(s.id);
+    setReadNote(s ? '' : `${t('supplierNotFound')}: ${b.supplier_name ?? ''} ${b.supplier_gstin ?? ''}`.trim());
+    setLines((ls) => [...ls, ...picked.map((p) => ({ key: crypto.randomUUID(), row: p.row, qty: String(p.qty), cost: String(p.cost / 100), gst: String(p.gst) }))]);
+    setReview(unmatched);
+  }
+  function choose(i: number, variantId: string) {
+    const u = review[i]; const r = u.options.find((x) => x.variant_id === variantId) ?? rows.find((x) => x.variant_id === variantId);
+    if (r) setLines((ls) => [...ls, { key: crypto.randomUUID(), row: r, qty: String(u.line.qty), cost: String(u.line.rate), gst: String(u.line.gst_rate) }]);
+    setReview((rv) => rv.filter((_, j) => j !== i));
   }
   const patch = (key: string, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
 
@@ -116,6 +136,23 @@ export default function PurchaseForm({ kind, supplierId, poId, prefill, onDone }
         <label>{t('supplierBillDate')}<input type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} /></label>
         {supplier && <p className="small muted span2">{inter ? t('igstNote') : t('cgstNote')}</p>}
       </div>
+      {kind === 'purchase' && <div className="card row gap wrap"><ScanBill rows={rows} onRead={fromBill} /><span className="small muted">{t('scanBillHelp')}</span>
+        {readNote && <p className="warn-text small span2">{readNote}</p>}</div>}
+      {review.length > 0 && (
+        <div className="card">
+          <h3>{t('checkTheseLines')}</h3>
+          <table className="list small"><tbody>{review.map((u, i) => (
+            <tr key={i}><td><b>{u.line.description}</b>{[u.line.sku, u.line.size, u.line.colour].filter(Boolean).length > 0 && <div className="muted">{[u.line.sku, u.line.size, u.line.colour].filter(Boolean).join(' · ')}</div>}</td>
+              <td className="num">{u.line.qty} × ₹{u.line.rate}</td>
+              <td><select value="" onChange={(e) => e.target.value && choose(i, e.target.value)} style={{ width: 'auto', maxWidth: 320 }}>
+                <option value="">{u.options.length ? t('chooseItem') : t('noMatchPickBelow')}</option>
+                {u.options.map((r) => <option key={r.variant_id} value={r.variant_id}>{r.sku} · {r.brand} {r.product_name} {r.size} {r.colour ?? ''}</option>)}
+              </select></td>
+              <td><button className="btn ghost mini" onClick={() => setReview((rv) => rv.filter((_, j) => j !== i))}>{t('skip')}</button></td></tr>))}
+          </tbody></table>
+          <p className="small muted">{t('newItemHint')}</p>
+        </div>
+      )}
       <div className="card">
         <ItemPicker rows={rows} onPick={add} />
         <label className="inline small"><input type="checkbox" checked={incl} onChange={(e) => setIncl(e.target.checked)} style={{ width: 'auto' }} /> {t('costIncludesGst')}</label>

@@ -3,20 +3,15 @@ import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { rs } from '../lib/gst';
 import { inDate, inDateTime } from '../lib/format';
-import { DEFAULT_MODEL, ask, forModel, modelOf, paiseToRupees, systemPrompt, type AiCfg, type Content } from '../lib/ai';
+import { useAiCfg } from '../lib/aiCfg';
+import { ask, forModel, modelOf, paiseToRupees, systemPrompt, type AiCfg, type Content } from '../lib/ai';
 import { REPORTS, presetRange } from '../lib/reports';
 import { stagePo } from './PurchaseOrders';
 
 type Tab = 'ask' | 'reorder' | 'watch' | 'setup';
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
-export function useAiCfg() {
-  const [cfg, setCfg] = useState<AiCfg | null>(null);
-  const reload = () => supabase.from('setting').select('value').eq('key', 'ai').maybeSingle()
-    .then(({ data }) => setCfg((data as { value: AiCfg } | null)?.value ?? { gemini_key: '', model: DEFAULT_MODEL }));
-  useEffect(() => { void reload(); }, []);
-  return { cfg, reload };
-}
+export { useAiCfg };
 
 export default function Smart() {
   const { t } = useSession();
@@ -245,9 +240,10 @@ function Setup({ cfg, onSaved }: { cfg: AiCfg; onSaved: () => void }) {
   const { t } = useSession();
   const [key, setKey] = useState('');
   const [model, setModel] = useState(modelOf(cfg));
+  const [shopOn, setShopOn] = useState(cfg.shop_on !== false);
   const [msg, setMsg] = useState('');
   async function save(k: string) {
-    const { error } = await supabase.from('setting').upsert({ key: 'ai', value: { gemini_key: k, model }, owner_only: true });
+    const { error } = await supabase.from('setting').upsert({ key: 'ai', value: { gemini_key: k, model, shop_on: shopOn }, owner_only: true });
     setMsg(error ? error.message : t('saved')); setKey(''); onSaved();
   }
   return (
@@ -262,8 +258,10 @@ function Setup({ cfg, onSaved }: { cfg: AiCfg; onSaved: () => void }) {
       <label>{t('aiKey')}<input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value.trim())} placeholder="AIza…" /></label>
       <label>{t('aiModel')}<select value={model} onChange={(e) => setModel(e.target.value)}>
         <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite ({t('aiRecommended')})</option><option value="gemini-3.6-flash">Gemini 3.6 Flash ({t('aiSmarter')})</option></select></label>
+      <label className="inline"><input type="checkbox" checked={shopOn} onChange={(e) => setShopOn(e.target.checked)} style={{ width: 'auto' }} /> {t('aiOnWebsite')}</label>
+      <p className="small muted">{t('aiOnWebsiteHelp')}</p>
       <div className="row gap">
-        <button className="btn primary" disabled={!key && model === cfg.model && cfg.model === modelOf(cfg)} onClick={() => save(key || cfg.gemini_key)}>{t('save')}</button>
+        <button className="btn primary" disabled={!key && model === cfg.model && cfg.model === modelOf(cfg) && shopOn === (cfg.shop_on !== false)} onClick={() => save(key || cfg.gemini_key)}>{t('save')}</button>
         {cfg.gemini_key && <button className="btn ghost danger" onClick={() => save('')}>{t('aiRemoveKey')}</button>}
       </div>
       <span className="msg">{msg}</span>

@@ -539,3 +539,17 @@ h1 { letter-spacing: .02em; }
 .form-grid label.check { flex-direction: row; align-items: center; gap: 6px; }
 .form-grid .wide { grid-column: 1 / -1; }
 label.chip.check { display: inline-flex; align-items: center; gap: 4px; margin: 2px; }
+/* AI: brief, offers, voice, bill scan */
+.ai-brief { border-left: 4px solid var(--gold, #d4a017); }
+.ai-brief h4 { margin: 10px 0 4px; }
+.ai-brief .season { background: #fff8e6; padding: 8px 10px; border-radius: 8px; }
+.offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.offer { border: 1px solid var(--line, #e6dccd); border-radius: 10px; padding: 10px; }
+.offer-msg { background: #f7f3ec; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
+.offer-msg p { margin: 0 0 4px; white-space: pre-wrap; }
+.voice { display: inline-flex; align-items: center; gap: 4px; }
+.voice .listening { animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .5; } }
+.voice-msg { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker .row { gap: 6px; align-items: center; }
+.scanbox .voice-msg { max-width: 150px; }

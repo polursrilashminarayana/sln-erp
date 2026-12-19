@@ -3,6 +3,13 @@ import { offPct, type Card } from '../shop/cart';
 import { matches } from './api';
 import { useStore } from './store';
 import { Grid, Sheet } from './ui';
+import { useAiSearch } from '../shopai/widgets';
+import { cardsFor } from '../shopai/api';
+import { aiT } from '../shopai/text';
+
+// last "search by photo" result
+let photoHit: { ids: string[]; seen: string } = { ids: [], seen: '' };
+export const setPhotoHit = (ids: string[], seen: string) => { photoHit = { ids, seen }; };
 
 type Sort = 'f' | 'new' | 'lo' | 'hi' | 'best' | 'disc';
 const PRICES = [50000, 100000, 200000, 500000];
@@ -24,6 +31,7 @@ export default function Listing({ mode, value }: { mode: string; value: string }
   const base = useMemo(() => s.cards.filter((c) => {
     if (mode === 'c') return c.product.group === value;
     if (mode === 's') return matches(c, value, x(c));
+    if (mode === 'photo') return photoHit.ids.includes(c.product.id);
     if (mode === 'o') return (x(c)?.tags ?? []).some((t) => t.toLowerCase() === value.toLowerCase());
     if (mode === 'new') return x(c)?.is_new ?? false;
     if (mode === 'sale') return offPct(c.mrp, c.price) > 0;
@@ -43,11 +51,15 @@ export default function Listing({ mode, value }: { mode: string; value: string }
     f: null, new: (a, b) => Number(x(b)?.is_new ?? 0) - Number(x(a)?.is_new ?? 0), lo: (a, b) => a.price - b.price, hi: (a, b) => b.price - a.price,
     best: (a, b) => (x(b)?.sold ?? 0) - (x(a)?.sold ?? 0), disc: (a, b) => offPct(b.mrp, b.price) - offPct(a.mrp, a.price),
   };
-  if (by[sort]) list = [...list].sort(by[sort]!);
+  const ai = useAiSearch(mode === 's' ? value : '', list.length);
+  const seenIds = new Set(list.map((c) => c.product.id));
+  const aiCards = mode === 's' ? cardsFor(ai.res?.ids, s.cards).filter((c) => !seenIds.has(c.product.id)) : [];
+  if (mode === 'photo' && sort === 'f') list = cardsFor(photoHit.ids, list);
+    if (by[sort]) list = [...list].sort(by[sort]!);
   if (sort === 'f') list = [...list].sort((a, b) => Number(b.anyInStock) - Number(a.anyInStock));
   const active = sub.length + sizes.length + colours.length + (max != null ? 1 : 0) + (stock ? 1 : 0) + (rated ? 1 : 0);
   const clear = () => { setSub([]); setSizes([]); setColours([]); setMax(null); setStock(false); setRated(false); };
-  const title = mode === 'c' || mode === 'o' ? value : mode === 's' ? `“${value}”` : mode === 'new' ? s.t('newArrivals') : mode === 'sale' ? s.t('offers') : mode === 'best' ? s.t('bestsellers') : s.t('exploreAll');
+  const title = mode === 'photo' ? `📷 ${aiT(s.lang)('photo')}` : mode === 'c' || mode === 'o' ? value : mode === 's' ? `“${value}”` : mode === 'new' ? s.t('newArrivals') : mode === 'sale' ? s.t('offers') : mode === 'best' ? s.t('bestsellers') : s.t('exploreAll');
 
   const filters = (
     <div className="b-filters">
@@ -75,7 +87,9 @@ export default function Listing({ mode, value }: { mode: string; value: string }
       <div className="b-list-body">
         <aside className="only-d">{filters}</aside>
         <div>
-          {list.length ? <Grid list={list.slice(0, limit)} /> : <p className="b-center">{s.t('noResults')}</p>}
+          {mode === 'photo' && photoHit.seen && <p className="ai-understood">{aiT(s.lang)('photoSeen')}: {photoHit.seen}</p>}
+          {list.length ? <Grid list={list.slice(0, limit)} /> : !aiCards.length && !ai.busy ? <p className="b-center">{mode === 'photo' ? aiT(s.lang)('photoNone') : s.t('noResults')}</p> : null}
+          {aiCards.length > 0 && <div className="ai-strip"><h2>✨ {aiT(s.lang)('aiResults')}</h2>{ai.res?.understood && <p className="ai-understood">{aiT(s.lang)('youMeant')}: {ai.res.understood}</p>}<Grid list={aiCards} /></div>}
           {list.length > limit && <p className="b-center-row"><button className="b-btn ghost" onClick={() => setLimit(limit + 24)}>{s.t('viewAll')} ({list.length - limit})</button></p>}
         </div>
       </div>
