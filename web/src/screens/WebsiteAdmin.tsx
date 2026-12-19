@@ -152,8 +152,8 @@ function Settings() {
 
       <div className="card">
         <h3>{t('policies')}</h3>
-        {(['shipping', 'returns', 'privacy', 'terms'] as const).map((k) => (
-          <label key={k}>{t(`pol_${k}` as never)}<textarea rows={3} value={s.policies[k]} onChange={(e) => set({ policies: { ...s.policies, [k]: e.target.value } })} /></label>
+        {(['shipping', 'returns', 'privacy', 'terms', 'contact'] as const).map((k) => (
+          <label key={k}>{t(`pol_${k}` as never)}<textarea rows={8} value={s.policies[k] ?? ''} onChange={(e) => set({ policies: { ...s.policies, [k]: e.target.value } })} /></label>
         ))}
       </div>
 

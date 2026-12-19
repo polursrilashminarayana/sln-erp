@@ -23,7 +23,7 @@ export default function FeedbackPage({ billKey }: { billKey: string }) {
   return (
     <div className="center fb-page">
       <div className="card narrow">
-        <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" className="fb-logo" />
+        <img src={`${import.meta.env.BASE_URL}logo.png?v=2`} alt="" className="fb-logo" />
         <h2>{info?.shop ?? 'Sri Lashmi Narayana Silks & Readymades'}</h2>
         {info === undefined && <p className="muted">…</p>}
         {info === null && <p>This link has expired. Thank you for shopping with us! <br /><span className="ta">இந்த இணைப்பு காலாவதியானது. நன்றி!</span></p>}

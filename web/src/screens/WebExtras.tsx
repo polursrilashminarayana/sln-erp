@@ -439,7 +439,7 @@ function CurrencyCard({ x, set }: { x: SiteX; set: (v: Partial<SiteX>) => void }
 }
 
 // ---------------- bookings from the website ----------------
-interface Appt { id: string; kind: 'video' | 'visit'; name: string; mobile: string; day: string; slot: string; looking_for: string | null; product_id: string | null; lang: string; status: string; owner_note: string | null; created_at: string; product?: { name: string } | null }
+interface Appt { id: string; kind: 'video' | 'visit' | 'callback'; name: string; mobile: string; day: string; slot: string; looking_for: string | null; product_id: string | null; lang: string; status: string; owner_note: string | null; created_at: string; product?: { name: string } | null }
 function Bookings() {
   const { t } = useSession();
   const [list, setList] = useState<Appt[] | null>(null);
@@ -456,7 +456,9 @@ function Bookings() {
     const { error } = await supabase.from('shop_appointment').update({ status: st }).eq('id', a.id);
     if (error) setMsg(error.message); else void load();
   }
-  const waMsg = (a: Appt) => `https://wa.me/91${a.mobile}?text=${encodeURIComponent(a.lang === 'ta'
+  const waMsg = (a: Appt) => `https://wa.me/91${a.mobile}?text=${encodeURIComponent(a.kind === 'callback' ? (a.lang === 'ta'
+    ? `வணக்கம் ${a.name}, ஸ்ரீ லஷ்மி நாராயணா சில்க்ஸ். நீங்கள் கேட்டபடி அழைக்கிறோம் — பேச வசதியான நேரம் சொல்லுங்கள்.`
+    : `Hello ${a.name}, this is Sri Lashmi Narayana Silks. You asked us to call you back — when is a good time to talk?`) : a.lang === 'ta'
     ? `வணக்கம் ${a.name}, ஸ்ரீ லஷ்மி நாராயணா சில்க்ஸ். உங்கள் ${a.kind === 'video' ? 'வீடியோ அழைப்பு' : 'கடை வருகை'} ${new Date(a.day).toLocaleDateString('ta-IN', { day: 'numeric', month: 'long' })} ${a.slot} உறுதி செய்யப்பட்டது.`
     : `Hello ${a.name}, this is Sri Lashmi Narayana Silks. Your ${a.kind === 'video' ? 'video call' : 'store visit'} on ${new Date(a.day).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} at ${a.slot} is confirmed.`)}`;
   if (!list) return <p className="muted">{msg || t('loading')}</p>;
@@ -469,12 +471,13 @@ function Bookings() {
         <tbody>{list.map((a) => (
           <tr key={a.id} className={a.status === 'cancelled' || a.status === 'done' ? 'dim' : ''}>
             <td><b>{new Date(a.day).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</b><div className="small">{a.slot}</div></td>
-            <td>{a.kind === 'video' ? '📹 ' + t('wxVideoCall') : '🏬 ' + t('wxStoreVisit')}</td>
+            <td>{a.kind === 'video' ? '📹 ' + t('wxVideoCall') : a.kind === 'callback' ? '📞 ' + t('wxCallBack') : '🏬 ' + t('wxStoreVisit')}</td>
             <td>{a.name}<div className="small mono">{a.mobile}{a.lang === 'ta' ? ' · தமிழ்' : ''}</div></td>
             <td className="small">{a.looking_for}{a.product?.name ? <div className="muted">🛍 {a.product.name}</div> : null}</td>
             <td><span className={`pill ${a.status === 'new' ? 'warn' : ''}`}>{t(`appt_${a.status}` as never)}</span></td>
             <td className="nowrap">
               <a className="btn mini" href={waMsg(a)} target="_blank" rel="noreferrer" onClick={() => a.status === 'new' && void status(a, 'confirmed')}>💬 {t('wxConfirmWa')}</a>
+              {a.kind === 'callback' && <a className="btn primary mini" href={`tel:+91${a.mobile}`} onClick={() => void status(a, 'done')}>📞 {t('wxCallNow')}</a>}
               {a.kind === 'video' && <a className="btn ghost mini" href={`https://wa.me/91${a.mobile}`} target="_blank" rel="noreferrer">📹 {t('wxOpenChat')}</a>}
               {a.status !== 'done' && <button className="btn ghost mini" onClick={() => void status(a, 'done')}>✓</button>}
               {a.status !== 'cancelled' && <button className="btn ghost mini" onClick={() => void status(a, 'cancelled')}>✕</button>}

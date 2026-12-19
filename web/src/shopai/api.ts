@@ -6,7 +6,8 @@ const KEY = import.meta.env.VITE_SUPABASE_KEY as string;
 const headers = { 'Content-Type': 'application/json', apikey: KEY, Authorization: `Bearer ${KEY}` };
 
 export type AiLang = 'en' | 'ta';
-export interface AiAnswer { error?: string; ids?: string[]; reply?: string; whatsapp?: boolean; understood?: string; seen?: string;
+export type AiAction = 'none' | 'track' | 'callback' | 'whatsapp' | 'call' | 'complaint';
+export interface AiAnswer { error?: string; ids?: string[]; reply?: string; whatsapp?: boolean; action?: AiAction; understood?: string; seen?: string;
   size?: string; reason?: string; summary?: string; liked?: string[]; watch?: string[] }
 
 /** Open the website chat and ask a question (optionally about one product). */
@@ -61,4 +62,21 @@ export async function photoBase64(file: File, maxSide = 900): Promise<string> {
   cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
   cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height);
   return cv.toDataURL('image/jpeg', 0.82).split(',')[1];
+}
+
+/** Ask the shop to phone the customer back (shows in the ERP with video-call / visit bookings). */
+export async function requestCallback(p: { name: string; mobile: string; slot: string; note: string; lang: AiLang; product_id?: string }): Promise<{ ok?: boolean; error?: string }> {
+  try {
+    const r = await fetch(`${URL_}/rest/v1/rpc/book_appointment`, { method: 'POST', headers,
+      body: JSON.stringify({ p: { kind: 'callback', name: p.name, mobile: p.mobile, slot: p.slot, looking_for: p.note, lang: p.lang, product_id: p.product_id ?? null } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { error: String((j as { message?: string }).message ?? 'error') };
+    return { ok: true };
+  } catch { return { error: 'network' }; }
+}
+
+/** Shop open now? (India time; default every day 7:00 AM – 10:00 PM) */
+export function shopOpenNow(open = 7, close = 22, now = new Date()): boolean {
+  const h = (now.getUTCHours() + now.getUTCMinutes() / 60 + 5.5) % 24;
+  return h >= open && h < close;
 }

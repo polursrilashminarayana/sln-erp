@@ -17,7 +17,7 @@ export interface Site {
   payments: { upi: boolean; cod: boolean; cod_fee: number; cod_max: number; bank_note?: string };
   auto_confirm: boolean;
   countdown: { on: boolean; title: string; ends_at: string | null };
-  policies: { shipping: string; returns: string; privacy: string; terms: string };
+  policies: { shipping: string; returns: string; privacy: string; terms: string; contact?: string };
   shop: { name: string; tagline: string | null; address: string | null; district: string | null; pincode: string | null; phone: string | null; whatsapp: string | null; email: string | null; gstin: string | null };
   upi_id: string | null; upi_name: string | null;
 }

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { itemsCount } from '../shop/cart';
 import type { SLang } from '../shop/i18n';
 import { go, img, load, LOGO, save, wa } from './api';
-import { ChatBubble, PhotoSearch, useAiSearch } from '../shopai/widgets';
+import { PhotoSearch, useAiSearch } from '../shopai/widgets';
+import { ChatBubble } from '../shopai/Support';
 import { cardsFor } from '../shopai/api';
 import { aiT } from '../shopai/text';
 import { setPhotoHit } from './Listing';
@@ -110,7 +111,7 @@ export default function App() {
         <div>
           <h4>{s.t('policies')}</h4>
           <a href="#/page/about">{s.t('about')}</a><a href="#/page/shipping">{s.t('shipping')}</a><a href="#/page/returns">{s.t('returns')}</a>
-          <a href="#/page/privacy">{s.t('privacy')}</a><a href="#/page/terms">{s.t('terms')}</a><a href="#/account">{s.t('account')}</a>
+          <a href="#/page/privacy">{s.t('privacy')}</a><a href="#/page/terms">{s.t('terms')}</a><a href="#/page/contact">{s.t('contact')}</a><a href="#/account">{s.t('account')}</a>
         </div>
         <div>
           <h4>{s.t('contact')}</h4>
@@ -150,7 +151,7 @@ export default function App() {
       {search && <SearchOverlay onClose={() => setSearch(false)} />}
       <QuickView />
       {s.site && <a className="b-wa" href={wa(s.site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
-      {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} side="left" bottom={route.page === 'product' ? 150 : 84} productId={route.page === 'product' ? route.a : undefined} />}
+      {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} phone={s.site?.shop?.phone} logo={LOGO} side="left" bottom={route.page === 'product' ? 150 : 84} productId={route.page === 'product' ? route.a : undefined} />}
       {s.toastMsg && <div className="b-toast" role="status">{s.toastMsg}</div>}
     </div>
   );
@@ -204,7 +205,7 @@ function SearchOverlay({ onClose }: { onClose: () => void }) {
 function Policy({ which }: { which: string }) {
   const s = useStore(); const site = s.site!;
   const map: Record<string, [Parameters<typeof s.t>[0], string]> = { about: ['about', site.about], shipping: ['shipping', site.policies.shipping], returns: ['returns', site.policies.returns],
-    privacy: ['privacy', site.policies.privacy], terms: ['terms', site.policies.terms] };
+    privacy: ['privacy', site.policies.privacy], terms: ['terms', site.policies.terms], contact: ['contact', site.policies.contact ?? ''] };
   const [k, text] = map[which] ?? map.about;
   return <section className="b-page b-prose"><h1 className="b-h1">{s.t(k)}</h1>{text.split(/\n+/).map((p, i) => <p key={i}>{p}</p>)}</section>;
 }

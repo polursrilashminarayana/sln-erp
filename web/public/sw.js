@@ -2,8 +2,8 @@
 // Pages: try the network first (always the newest version), fall back to the saved copy.
 // Built files (/assets/*, names change every release): saved once, served from the phone.
 // Database calls (supabase.co) are never cached — the app keeps its own offline copy for billing.
-const VERSION = 'sln-v1';
-const SHELL = ['./', './index.html', './shop.html', './logo.png', './logo-192.png', './manifest.webmanifest', './shop.webmanifest'];
+const VERSION = 'sln-v2';
+const SHELL = ['./', './index.html', './shop.html', './logo.png?v=2', './logo-192.png', './manifest.webmanifest', './shop.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

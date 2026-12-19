@@ -6,14 +6,15 @@ import {
   type Card, type CartLine, type Colour, type Product, type Site,
 } from './cart';
 import { SDICT, type SKey, type SLang } from './i18n';
-import { AiStrip, ChatBubble, PhotoSearch, useAiSearch, useLook } from '../shopai/widgets';
+import { AiStrip, PhotoSearch, useAiSearch, useLook } from '../shopai/widgets';
+import { ChatBubble } from '../shopai/Support';
 import { cardsFor, similarCards } from '../shopai/api';
 import { aiT } from '../shopai/text';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string;
 const db = createClient(URL_, import.meta.env.VITE_SUPABASE_KEY as string, { auth: { persistSession: false, autoRefreshToken: false } });
 const img = (path: string) => `${URL_}/storage/v1/object/public/shop/${path}`;
-const LOGO = `${import.meta.env.BASE_URL}logo.png`;
+const LOGO = `${import.meta.env.BASE_URL}logo.png?v=2`;
 const rs = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
@@ -120,7 +121,7 @@ export default function ShopApp() {
           <b>{t('policies')}</b>
           <p className="col-links">
             <a href="#/page/about">{t('about')}</a><a href="#/page/shipping">{t('shipping')}</a><a href="#/page/returns">{t('returns')}</a>
-            <a href="#/page/privacy">{t('privacy')}</a><a href="#/page/terms">{t('terms')}</a>
+            <a href="#/page/privacy">{t('privacy')}</a><a href="#/page/terms">{t('terms')}</a><a href="#/page/contact">{t('contact')}</a>
           </p>
         </div>
         <div>
@@ -130,7 +131,7 @@ export default function ShopApp() {
           <p className="sh-muted small">{t('inclGst')}</p>
         </div>
       </footer>
-      {products && <ChatBubble cards={cards} lang={lang} img={img} whatsapp={site?.whatsapp} side="left" bottom={route.page === 'product' ? 86 : 18} />}
+      {products && <ChatBubble cards={cards} lang={lang} img={img} whatsapp={site?.whatsapp} phone={site?.shop?.phone} logo={LOGO} side="left" bottom={route.page === 'product' ? 86 : 18} />}
       {site && <a className="wa-float" href={wa(site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
       {toast && <div className="sh-toast" role="status">{toast}</div>}
     </div>
@@ -538,7 +539,7 @@ function Track({ t, keyId, site }: { t: (k: SKey) => string; keyId: string; site
 
 function Policy({ t, site, which }: { t: (k: SKey) => string; site: Site; which: string }) {
   const map: Record<string, [SKey, string]> = { about: ['about', site.about], shipping: ['shipping', site.policies.shipping], returns: ['returns', site.policies.returns],
-    privacy: ['privacy', site.policies.privacy], terms: ['terms', site.policies.terms] };
+    privacy: ['privacy', site.policies.privacy], terms: ['terms', site.policies.terms], contact: ['contact', site.policies.contact ?? ''] };
   const [k, text] = map[which] ?? map.about;
   return <section className="sh-card policy"><h2>{t(k)}</h2>{text.split(/\n+/).map((p, i) => <p key={i}>{p}</p>)}</section>;
 }

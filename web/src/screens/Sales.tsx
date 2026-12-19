@@ -39,7 +39,7 @@ export default function Sales() {
   }
   useEffect(() => { void load(); }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    supabase.from('company').select('*').eq('id', 1).single().then(({ data }) => data && setShop({ ...(data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png` }));
+    supabase.from('company').select('*').eq('id', 1).single().then(({ data }) => data && setShop({ ...(data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png?v=2` }));
     supabase.from('setting').select('value').eq('key', 'printer').maybeSingle().then(({ data }) => setPaper(((data?.value as { mode?: string })?.mode ?? 'a4') as PaperSize));
   }, []);
 

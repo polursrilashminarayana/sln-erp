@@ -107,7 +107,7 @@ export default function AttendancePunch({ token }: { token: string }) {
   return (
     <div className="center fb-page">
       <div className="card narrow att-punch">
-        <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" className="fb-logo" />
+        <img src={`${import.meta.env.BASE_URL}logo.png?v=2`} alt="" className="fb-logo" />
         <h2>Sri Lashmi Narayana</h2>
         <p className="muted">Staff attendance · ஊழியர் வருகை</p>
         {info === undefined && <p className="muted">…</p>}

@@ -44,7 +44,7 @@ async function loadOnline(): Promise<PosData> {
     rules: ((rules.data ?? []) as Rule[]).map((r) => ({ ...r, rate_low: Number(r.rate_low), rate_high: r.rate_high == null ? null : Number(r.rate_high) })),
     staff: staff.data as Staff[], counters: counters.data as Counter[],
     settings: Object.fromEntries((settings.data ?? []).map((s) => [s.key, s.value])),
-    shop: { ...(company.data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png` },
+    shop: { ...(company.data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png?v=2` },
     loaded_at: new Date().toISOString(),
   };
 }

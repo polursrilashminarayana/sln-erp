@@ -140,7 +140,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
             {p.description ? p.description.split(/\n+/).map((t, i) => <p key={i}>{t}</p>) : <p>{p.name}{p.brand ? ` by ${p.brand}` : ''} · {p.category}</p>}
             <p className="b-muted small">{colour.sizes.map((z) => z.sku).filter(Boolean).length ? `SKU ${sz?.sku ?? colour.sizes[0].sku}` : ''}</p>
           </details>
-          <details className="b-acc"><summary>{s.t('deliveryExchange')}</summary><p>{s.site!.policies.shipping}</p><p>{s.site!.policies.returns}</p></details>
+          <details className="b-acc"><summary>{s.t('deliveryExchange')}</summary>{[s.site!.policies.shipping, s.site!.policies.returns].flatMap((x) => x.split(/\n+/)).slice(0, 6).map((x, i) => <p key={i}>{x}</p>)}<p><a href="#/page/returns">{s.t('returns')} →</a></p></details>
           <details className="b-acc"><summary>{s.t('careTitle')}</summary><p>{s.t('careText')}</p></details>
         </div>
       </div>

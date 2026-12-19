@@ -6,7 +6,7 @@ import type { Offer } from './offers';
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string;
 export const db = createClient(URL_, import.meta.env.VITE_SUPABASE_KEY as string, { auth: { persistSession: false, autoRefreshToken: false } });
 export const img = (path: string) => (/^https?:/.test(path) ? path : `${URL_}/storage/v1/object/public/shop/${path}`);
-export const LOGO = `${import.meta.env.BASE_URL}logo.png`;
+export const LOGO = `${import.meta.env.BASE_URL}logo.png?v=2`;
 export const rs = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 export const load = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
 export const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
