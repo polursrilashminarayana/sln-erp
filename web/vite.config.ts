@@ -6,5 +6,5 @@ import { resolve } from 'node:path';
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/sln-erp/',
   plugins: [react()],
-  build: { rollupOptions: { input: { main: resolve(__dirname, 'index.html'), shop: resolve(__dirname, 'shop.html') } } },
+  build: { rollupOptions: { input: { main: resolve(__dirname, 'index.html'), shop: resolve(__dirname, 'shop.html'), preview: resolve(__dirname, 'shop-preview.html') } } },
 });

@@ -1,0 +1,189 @@
+import { useEffect, useState } from 'react';
+import { itemsCount } from '../shop/cart';
+import type { SLang } from '../shop/i18n';
+import { go, img, load, LOGO, save, wa } from './api';
+import { useStore } from './store';
+import { Grid, Icon, QuickView, Sheet } from './ui';
+import Home from './Home';
+import Listing from './Listing';
+import ProductPage from './Product';
+import { CartPage, Checkout, Done, Track } from './Bag';
+import Account from './Account';
+
+export type Route = { page: 'home' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string };
+function parse(): Route {
+  const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  if (p === 'c' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
+  if (p === 'new' || p === 'sale' || p === 'all' || p === 'best') return { page: 'list', a: p };
+  if (p === 'p') return { page: 'product', a, b };
+  if (p === 'cart' || p === 'checkout' || p === 'wish' || p === 'account') return { page: p };
+  if (p === 'done' || p === 'track') return { page: p, a };
+  if (p === 'page') return { page: 'policy', a };
+  return { page: 'home' };
+}
+
+export default function App() {
+  const s = useStore();
+  const [route, setRoute] = useState<Route>(parse());
+  const [menu, setMenu] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [installEvt, setInstallEvt] = useState<Event & { prompt?: () => void } | null>(null);
+
+  useEffect(() => {
+    const on = () => { setRoute(parse()); setMenu(false); setSearch(false); };
+    const sc = () => setScrolled(scrollY > 40);
+    const ip = (e: Event) => { e.preventDefault(); setInstallEvt(e); };
+    addEventListener('hashchange', on); addEventListener('scroll', sc, { passive: true }); addEventListener('beforeinstallprompt', ip);
+    return () => { removeEventListener('hashchange', on); removeEventListener('scroll', sc); removeEventListener('beforeinstallprompt', ip); };
+  }, []);
+
+  const n = itemsCount(s.cart);
+  const strip = [s.site?.strip, ...s.offers.filter((o) => o.code).map((o) => `${o.title} · ${s.t('useCode')} ${o.code}`)].filter(Boolean).join('   ✦   ');
+  const page = !s.site || !s.products
+    ? (s.failed ? <p className="b-center">{s.t('closed')}</p> : <Skeleton />)
+    : !s.site.open ? <div className="b-center"><p>{s.t('closed')}</p><a className="b-btn" href={wa(s.site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">WhatsApp</a></div>
+    : route.page === 'home' ? <Home />
+    : route.page === 'list' ? <Listing mode={route.a!} value={route.b ?? ''} />
+    : route.page === 'product' ? <ProductPage id={route.a!} colourId={route.b ?? ''} />
+    : route.page === 'cart' ? <CartPage />
+    : route.page === 'checkout' ? <Checkout />
+    : route.page === 'done' ? <Done keyId={route.a!} />
+    : route.page === 'track' ? <Track keyId={route.a!} />
+    : route.page === 'account' ? <Account />
+    : route.page === 'policy' ? <Policy which={route.a!} />
+    : <Wish />;
+
+  return (
+    <div className={`b-shop ${route.page === 'home' ? 'is-home' : ''}`}>
+      <div className="b-strip" aria-label="Announcements"><div className="b-strip-track"><span>{strip}</span><span aria-hidden>{strip}</span></div></div>
+      <header className={`b-head ${scrolled ? 'scrolled' : ''}`}>
+        <div className="b-head-row">
+          <button className="b-icon only-m" aria-label={s.t('menu')} onClick={() => setMenu(true)}>{<Icon name="menu" />}</button>
+          <nav className="b-nav only-d">
+            <a href="#/new">{s.t('newArrivals')}</a>
+            {s.groups.slice(0, 3).map((g) => <a key={g} href={`#/c/${encodeURIComponent(g)}`}>{g}</a>)}
+            {s.siteX.occasions.length > 0 && <span className="b-drop">
+              <a href={`#/o/${encodeURIComponent(s.siteX.occasions[0].name)}`}>{s.t('occasion')} ▾</a>
+              <span className="b-drop-menu">{s.siteX.occasions.map((o) => <a key={o.name} href={`#/o/${encodeURIComponent(o.name)}`}>{o.name}</a>)}</span>
+            </span>}
+          </nav>
+          <a href="#/" className="b-logo" onClick={() => scrollTo({ top: 0 })}>
+            <img src={LOGO} alt="" width={46} height={46} />
+            <span><b>Sri Lashmi Narayana</b><i>Silks &amp; Readymades</i></span>
+          </a>
+          <div className="b-icons">
+            <button className="b-icon" aria-label={s.t('search')} onClick={() => setSearch(true)}><Icon name="search" /></button>
+            <a className="b-icon only-d" href="#/account" aria-label={s.t('account')}><Icon name="user" /></a>
+            <a className="b-icon only-d" href="#/wish" aria-label={s.t('wishlist')}><Icon name="heart" />{s.wish.length > 0 && <em>{s.wish.length}</em>}</a>
+            <a className="b-icon" href="#/cart" aria-label={s.t('bag')}><Icon name="bag" />{n > 0 && <em>{n}</em>}</a>
+          </div>
+        </div>
+      </header>
+
+      <main className="b-main">{page}</main>
+
+      <footer className="b-foot">
+        <div className="b-foot-brand">
+          <img src={LOGO} alt="" width={56} height={56} />
+          <b>Sri Lashmi Narayana</b><i>Silks &amp; Readymades</i>
+          <p>{s.site?.tagline}</p>
+        </div>
+        <div>
+          <h4>{s.t('categories')}</h4>
+          {s.groups.map((g) => <a key={g} href={`#/c/${encodeURIComponent(g)}`}>{g}</a>)}
+          <a href="#/new">{s.t('newArrivals')}</a><a href="#/sale">{s.t('offers')}</a>
+        </div>
+        <div>
+          <h4>{s.t('policies')}</h4>
+          <a href="#/page/about">{s.t('about')}</a><a href="#/page/shipping">{s.t('shipping')}</a><a href="#/page/returns">{s.t('returns')}</a>
+          <a href="#/page/privacy">{s.t('privacy')}</a><a href="#/page/terms">{s.t('terms')}</a><a href="#/account">{s.t('account')}</a>
+        </div>
+        <div>
+          <h4>{s.t('contact')}</h4>
+          <p>{s.site?.shop?.address}{s.site?.shop?.district ? `, ${s.site.shop.district}${/district/i.test(s.site.shop.district) ? '' : ' District'}` : ''}{s.site?.shop?.pincode ? ` – ${s.site.shop.pincode}` : ''}</p>
+          <p>{s.siteX.hours}</p>
+          <p>{[...new Set([s.site?.shop?.phone, '8072558985', '9943048759'].filter(Boolean))].join(' · ')}</p>
+          {s.site?.shop?.gstin && <p className="b-muted">GSTIN {s.site.shop.gstin}</p>}
+          <label className="b-lang">🌐 <select value={s.lang} onChange={(e) => s.setLang(e.target.value as SLang)} aria-label="Language"><option value="en">English</option><option value="ta">தமிழ்</option></select></label>
+          {installEvt && <button className="b-btn ghost small" onClick={() => { installEvt.prompt?.(); setInstallEvt(null); }}>⬇ {s.t('install')}</button>}
+        </div>
+        <p className="b-foot-note">© {new Date().getFullYear()} Sri Lashmi Narayana Silks &amp; Readymades, Polur · {s.t('inclGst')}</p>
+      </footer>
+
+      <nav className="b-tabbar only-m" aria-label="Shortcuts">
+        <a href="#/" className={route.page === 'home' ? 'on' : ''}><span><Icon name="home" /></span>{s.t('home')}</a>
+        <button onClick={() => setMenu(true)}><span><Icon name="grid" size={20} /></span>{s.t('categories')}</button>
+        <a href="#/wish" className={route.page === 'wish' ? 'on' : ''}><span><Icon name="heart" />{s.wish.length > 0 && <em>{s.wish.length}</em>}</span>{s.t('wishlist')}</a>
+        <a href="#/account" className={route.page === 'account' ? 'on' : ''}><span><Icon name="user" /></span>{s.t('account')}</a>
+        <a href="#/cart" className={route.page === 'cart' ? 'on' : ''}><span><Icon name="bag" />{n > 0 && <em>{n}</em>}</span>{s.t('bag')}</a>
+      </nav>
+
+      <Sheet open={menu} onClose={() => setMenu(false)} side="left" title={s.t('menu')}>
+        <div className="b-menu">
+          <a href="#/new">✦ {s.t('newArrivals')}</a><a href="#/best">★ {s.t('bestsellers')}</a><a href="#/sale">％ {s.t('offers')}</a>
+          <h4>{s.t('categories')}</h4>
+          {s.groups.map((g) => <a key={g} href={`#/c/${encodeURIComponent(g)}`}>{g}</a>)}
+          {s.siteX.occasions.length > 0 && <><h4>{s.t('occasions')}</h4>{s.siteX.occasions.map((o) => <a key={o.name} href={`#/o/${encodeURIComponent(o.name)}`}>{o.name}</a>)}</>}
+          <h4>{s.t('account')}</h4>
+          <a href="#/account">{s.session ? `${s.t('hello')}, ${s.session.name}` : s.t('login')}</a><a href="#/wish">{s.t('wishlist')}</a>
+          {s.site && <a href={wa(s.site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
+        </div>
+      </Sheet>
+      {search && <SearchOverlay onClose={() => setSearch(false)} />}
+      <QuickView />
+      {s.site && <a className="b-wa" href={wa(s.site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
+      {s.toastMsg && <div className="b-toast" role="status">{s.toastMsg}</div>}
+    </div>
+  );
+}
+
+function Skeleton() {
+  return <div className="b-skel"><div className="sk hero" /><div className="b-grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="sk card" />)}</div></div>;
+}
+
+function SearchOverlay({ onClose }: { onClose: () => void }) {
+  const s = useStore();
+  const [q, setQ] = useState('');
+  const recent = load<string[]>('shop.searches', []);
+  const submit = (v: string) => {
+    const x = v.trim(); if (!x) return;
+    save('shop.searches', [x, ...recent.filter((r) => r !== x)].slice(0, 6));
+    onClose(); go(`#/s/${encodeURIComponent(x)}`);
+  };
+  const live = q.trim().length > 1 ? s.cards.filter((c) => `${c.product.name} ${c.product.brand ?? ''} ${c.colour.name} ${c.product.category}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [];
+  return (
+    <div className="b-search" role="dialog" aria-modal="true">
+      <form onSubmit={(e) => { e.preventDefault(); submit(q); }}>
+        <input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={s.t('search')} aria-label={s.t('search')} />
+        <button type="button" className="b-x" onClick={onClose} aria-label="Close">✕</button>
+      </form>
+      {live.length > 0 ? <div className="b-search-live">{live.map((c) => (
+        <a key={c.key} href={`#/p/${c.product.id}/${c.colour.colour_id ?? '-'}`} onClick={onClose}>
+          {c.photo ? <img src={img(c.photo)} alt="" /> : <img src={LOGO} alt="" />}
+          <span>{c.product.name}<small>{c.colour.name}</small></span>
+        </a>))}</div> : (
+        <div className="b-search-hints">
+          {recent.length > 0 && <><h4>{s.t('recentSearches')}</h4><p>{recent.map((r) => <button key={r} onClick={() => submit(r)}>{r}</button>)}</p></>}
+          <h4>{s.t('searchHint')}</h4>
+          <p>{[...s.groups, ...s.siteX.occasions.map((o) => o.name)].slice(0, 10).map((g) => <button key={g} onClick={() => submit(g)}>{g}</button>)}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Policy({ which }: { which: string }) {
+  const s = useStore(); const site = s.site!;
+  const map: Record<string, [Parameters<typeof s.t>[0], string]> = { about: ['about', site.about], shipping: ['shipping', site.policies.shipping], returns: ['returns', site.policies.returns],
+    privacy: ['privacy', site.policies.privacy], terms: ['terms', site.policies.terms] };
+  const [k, text] = map[which] ?? map.about;
+  return <section className="b-page b-prose"><h1 className="b-h1">{s.t(k)}</h1>{text.split(/\n+/).map((p, i) => <p key={i}>{p}</p>)}</section>;
+}
+
+function Wish() {
+  const s = useStore();
+  const list = s.cards.filter((x) => s.wish.includes(x.key));
+  return <section className="b-page"><h1 className="b-h1">{s.t('wishlist')} <small>{list.length}</small></h1>
+    {list.length ? <Grid list={list} /> : <div className="b-empty"><p>♡</p><p>{s.t('wishEmpty')}</p><a className="b-btn" href="#/">{s.t('continueShopping')}</a></div>}</section>;
+}

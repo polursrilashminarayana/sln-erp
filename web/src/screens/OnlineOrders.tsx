@@ -11,7 +11,7 @@ interface Line { id: number; description: string; qty: number; price: number; mr
 interface Order {
   id: string; order_no: string; track_key: string; name: string; mobile: string; address: string | null; city: string | null; pincode: string | null;
   delivery: 'courier' | 'pickup'; payment: 'upi' | 'cod' | 'bank'; country?: string | null; payment_status: 'pending' | 'paid' | 'cod'; payment_ref: string | null;
-  items_total: number; delivery_fee: number; cod_fee: number; total: number; status: Status; courier: string | null; tracking_no: string | null;
+  items_total: number; discount?: number; coupon_code?: string | null; delivery_fee: number; cod_fee: number; total: number; status: Status; courier: string | null; tracking_no: string | null;
   note: string | null; owner_note: string | null; sale_bill_id: string | null; timeline: { at: string; status: string; by?: string; note?: string }[];
   created_at: string; online_order_line: Line[]; bill: { bill_no: string; status: string } | null; ship: Ship;
 }
@@ -122,6 +122,7 @@ function Detail({ o, staff, counters, courierReady, onDone }: { o: Order; staff:
       {o.note && <p className="small">💬 {o.note}</p>}
       <table className="list small"><tbody>
         {o.online_order_line.map((l) => <tr key={l.id}><td>{l.description}</td><td className="num">× {l.qty}</td><td className="num">{rs(l.price * l.qty)}</td></tr>)}
+        {(o.discount ?? 0) > 0 && <tr><td>{t('billDiscount')}{o.coupon_code && o.coupon_code.length <= 20 ? ` · ${o.coupon_code}` : ''}</td><td /><td className="num">− {rs(o.discount!)}</td></tr>}
         {o.delivery_fee > 0 && <tr><td>{t('deliveryCharge')}</td><td /><td className="num">{rs(o.delivery_fee)}</td></tr>}
         {o.cod_fee > 0 && <tr><td>{t('codCharge')}</td><td /><td className="num">{rs(o.cod_fee)}</td></tr>}
         <tr><td><b>{t('total')}</b></td><td /><td className="num"><b>{rs(o.total)}</b></td></tr>

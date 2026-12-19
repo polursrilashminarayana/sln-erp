@@ -38,8 +38,9 @@ import Transfers from './screens/Transfers';
 import Marketplaces from './screens/Marketplaces';
 import OrderAlerts from './components/OrderAlerts';
 import StockHub from './screens/StockHub';
+import WebExtras from './screens/WebExtras';
 
-type Page = 'dashboard' | 'hub' | 'transfers' | 'marketplaces' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'hub' | 'webextras' | 'transfers' | 'marketplaces' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 interface NavItem { page: Page; label: Key; ownerOnly: boolean }
 // Related pages sit together: one heading in the menu, and a tab strip on top of each page.
 const GROUPS: { id: string; label: Key; icon: string; items: NavItem[] }[] = [
@@ -56,6 +57,7 @@ const GROUPS: { id: string; label: Key; icon: string; items: NavItem[] }[] = [
   { id: 'online', label: 'grpOnline', icon: '🌐', items: [
     { page: 'online', label: 'onlineOrders', ownerOnly: true },
     { page: 'website', label: 'website', ownerOnly: true },
+    { page: 'webextras', label: 'webExtras', ownerOnly: true },
     { page: 'marketplaces', label: 'marketplaces', ownerOnly: true },
   ] },
   { id: 'stock', label: 'grpStock', icon: '👗', items: [
@@ -194,6 +196,7 @@ export default function App() {
         {current === 'sales' && <Sales />}
         {current === 'staff' && <StaffScreen />}
         {current === 'hub' && <StockHub />}
+        {current === 'webextras' && <WebExtras />}
         {current === 'stock' && <Stock />}
         {current === 'purchases' && <Purchases />}
         {current === 'orders' && <PurchaseOrders />}
