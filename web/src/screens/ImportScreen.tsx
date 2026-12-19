@@ -12,6 +12,7 @@ import { colourHex, COLOUR_NAMES } from '../lib/colourNames';
 import PhotoSorter from '../components/PhotoSorter';
 import QuickEntry from '../components/QuickEntry';
 import ChartGrid from '../components/ChartGrid';
+import AddCategory from '../components/AddCategory';
 import { toSheet, type QRow } from '../lib/quickEntry';
 import { bestMatches } from '../lib/aiMatch';
 import { skuClashes } from '../lib/cards';
@@ -254,15 +255,19 @@ export default function ImportScreen() {
 /** Loads category and colour names for the quick entry grid. */
 function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[], opts?: CheckOpts) => void }) {
   const [m, setM] = useState<Masters | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [fresh, setFresh] = useState('');
   useEffect(() => { void loadMasters().then(setM); }, []);
   if (!m) return null;
+  const addCat = () => setAdding(true);
   const opts = categoryOptions(m.categories);
   const cats = opts.map((c) => c.label);
   // each category's sizes: its own size set, else its parent's
   const setOf = (id: string | null) => m.sizeSets.find((z) => z.id === id)?.sizes ?? [];
   const catSizes = Object.fromEntries(opts.map((o) => [o.label, setOf(o.cat.size_set_id ?? m.categories.find((c) => c.id === o.cat.parent_id)?.size_set_id ?? null)]));
   return <>
-    <ChartGrid categories={cats} sizeSets={m.sizeSets} catSizes={catSizes} onCheck={onCheck} />
-    <QuickEntry categories={categoryOptions(m.categories).map((c) => c.label)} colours={[...new Set([...m.colours.filter((c) => c.is_active).map((c) => c.name), ...COLOUR_NAMES])]} onCheck={onCheck} />
+    {adding && <AddCategory m={m} onClose={() => setAdding(false)} onSaved={(label) => { setAdding(false); void loadMasters().then((x) => { setM(x); setFresh(label); }); }} />}
+    <ChartGrid categories={cats} sizeSets={m.sizeSets} catSizes={catSizes} onCheck={onCheck} onAddCategory={addCat} newCategory={fresh} />
+    <QuickEntry onAddCategory={addCat} categories={categoryOptions(m.categories).map((c) => c.label)} colours={[...new Set([...m.colours.filter((c) => c.is_active).map((c) => c.name), ...COLOUR_NAMES])]} onCheck={onCheck} />
   </>;
 }

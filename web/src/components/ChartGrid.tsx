@@ -19,7 +19,7 @@ const NOTE_SCHEMA = { type: 'OBJECT', properties: { lines: { type: 'ARRAY', item
     size: { type: 'STRING' }, mrp: { type: 'STRING' }, price: { type: 'STRING', description: 'selling price' }, cost: { type: 'STRING' } }, required: ['size'] } } }, required: ['lines'] };
 
 /** Colour-chart bulk add: type the product once, fill pieces per card × size; only the cards written in your notes are made. Prices can differ by size. */
-export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: { categories: string[]; sizeSets: { name: string; sizes: string[] }[]; catSizes: Record<string, string[]>; onCheck: (rows: QRow[], opts?: { count?: boolean; zeroNew?: boolean }) => void }) {
+export default function ChartGrid({ categories, sizeSets, catSizes, onCheck, onAddCategory, newCategory }: { onAddCategory?: () => void; newCategory?: string; categories: string[]; sizeSets: { name: string; sizes: string[] }[]; catSizes: Record<string, string[]>; onCheck: (rows: QRow[], opts?: { count?: boolean; zeroNew?: boolean }) => void }) {
   const { t, isOwner } = useSession();
   const { cfg } = useAiCfg();
   const [setup, setSetup] = useState<CardSetup | null>(null);
@@ -66,6 +66,8 @@ export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: {
   const useChart = charts.some((b) => b.toLowerCase() === head.brand.trim().toLowerCase()) ? head.brand.trim() : chart;
   const cards = useMemo(() => (charts.some((b) => b.toLowerCase() === useChart.toLowerCase()) ? chartCards(setup, useChart) : []), [setup, useChart, charts.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickCategory = (c: string) => { keepHead({ ...head, category: c }); const l = (catSizes[c] ?? []).map((x) => x.toUpperCase()); if (l.length) setSizes(l); };
+  // a category just added from here → choose it
+  useEffect(() => { if (newCategory && categories.includes(newCategory)) pickCategory(newCategory); }, [newCategory, categories.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const brands = [...new Set((setup?.cards ?? []).map((c) => c.brand).filter(Boolean))];
   // only one brand chart saved → fill it in automatically
   useEffect(() => { if (!head.brand.trim() && brands.length === 1) keepHead({ ...head, brand: brands[0] }); }, [brands.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,8 +131,9 @@ export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: {
         <datalist id="cg-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
         <label className="small">{t('productName')}<input value={head.name} onChange={(e) => keepHead({ ...head, name: e.target.value })} placeholder="Full Length Leggings" /></label>
         <label className="small">{t('category')}
-          <select value={head.category} onChange={(e) => pickCategory(e.target.value)}>
-            <option value="">—</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+          <select value={head.category} onChange={(e) => (e.target.value === '+' ? onAddCategory?.() : pickCategory(e.target.value))}>
+            <option value="">—</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            {onAddCategory && <option value="+">{t('addCategoryBtn')}</option>}</select></label>
         <label className="small">{t('mrp')}<input className="tiny" inputMode="decimal" value={head.mrp} onChange={(e) => keepHead({ ...head, mrp: e.target.value })} placeholder="280" /></label>
         <label className="small">{t('sellingPrice')}<input className="tiny" inputMode="decimal" value={head.price} onChange={(e) => keepHead({ ...head, price: e.target.value })} placeholder="220" /></label>
         <label className="small">{t('cost')}<input className="tiny" inputMode="decimal" value={head.cost} onChange={(e) => keepHead({ ...head, cost: e.target.value })} placeholder="130" /></label>

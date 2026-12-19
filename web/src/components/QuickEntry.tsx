@@ -38,7 +38,7 @@ const SYSTEM = [
 ].join('\n');
 
 /** Bulk stock: chat with the AI (type, speak, photos), fixed card/SKU rules, an editable grid, and checks. */
-export default function QuickEntry({ categories, colours, onCheck }: { categories: string[]; colours: string[]; onCheck: (rows: QRow[]) => void }) {
+export default function QuickEntry({ categories, colours, onCheck, onAddCategory }: { categories: string[]; colours: string[]; onCheck: (rows: QRow[]) => void; onAddCategory?: () => void }) {
   const { t, lang, isOwner } = useSession();
   const { cfg } = useAiCfg();
   const [rows, setRows] = useState<QRow[]>([]);
@@ -208,6 +208,7 @@ export default function QuickEntry({ categories, colours, onCheck }: { categorie
           <label className="row gap small">{t('categoryForEmpty')}
             <select value="" onChange={(e) => { const v = e.target.value; if (v) setRows((rs) => rs.map((r) => (r.category ? r : { ...r, category: v }))); }} style={{ width: 'auto' }}>
               <option value="">—</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+            {onAddCategory && <button type="button" className="btn ghost mini" onClick={onAddCategory}>{t('addCategoryBtn')}</button>}
           </label>)}
         <div className="scroll-x">
           <table className="list qe-grid">
@@ -215,9 +216,10 @@ export default function QuickEntry({ categories, colours, onCheck }: { categorie
             <tbody>{rows.map((r, i) => { const is = issues[i]; return (
               <tr key={i} className={is.length ? 'qe-bad' : ''} title={is.map((x) => issueText[x]).join(' · ')}>{QCOLS.map((k) => (
                 <td key={k}>{k === 'category'
-                  ? <select value={r.category} onChange={(e) => set(i, k, e.target.value)} className={r.category ? '' : 'bad'}>
+                  ? <select value={r.category} onChange={(e) => (e.target.value === '+' ? onAddCategory?.() : set(i, k, e.target.value))} className={r.category && categories.includes(r.category) ? '' : 'bad'}>
                       <option value="">—</option>{!categories.includes(r.category) && r.category && <option value={r.category}>{r.category} ?</option>}
-                      {categories.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+                      {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                      {onAddCategory && <option value="+">{t('addCategoryBtn')}</option>}</select>
                   : <input value={r[k]} list={k === 'colour' ? 'qe-colours' : undefined} inputMode={['mrp', 'price', 'cost', 'qty'].includes(k) ? 'decimal' : undefined}
                       className={`qe-${k}`} onChange={(e) => set(i, k, e.target.value)} placeholder={k === 'sku' ? t('skuYours') : ''} />}</td>))}
                 <td className="nowrap">{is.length > 0 && <span className="pill warn" title={is.map((x) => issueText[x]).join(' · ')}>⚠ {is.length}</span>}
