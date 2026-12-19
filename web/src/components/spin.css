@@ -1,0 +1,16 @@
+.s360 { position: relative; overflow: hidden; touch-action: none; user-select: none; cursor: grab; background: #f6f2ec; aspect-ratio: 3 / 4; outline: none; border-radius: inherit; }
+.s360:active { cursor: grabbing; } .s360.zoomed { cursor: move; }
+.s360-stage { position: absolute; inset: 0; transform-origin: 50% 50%; will-change: transform; transition: transform .08s linear; }
+.s360-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; pointer-events: none; }
+.s360-stage img.on { opacity: 1; }
+.s360-badge { position: absolute; top: 10px; left: 10px; background: rgba(20,10,30,.78); color: #f3d98b; font: 600 12px/1 system-ui; letter-spacing: .08em; padding: 6px 9px; border-radius: 20px; }
+.s360-hint { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); background: rgba(255,255,255,.92); color: #3a1d4a; font-size: 13px; padding: 6px 12px; border-radius: 20px; box-shadow: 0 2px 10px #0002; pointer-events: none; animation: s360-nudge 1.6s ease-in-out infinite; white-space: nowrap; }
+@keyframes s360-nudge { 50% { transform: translateX(calc(-50% + 8px)); } }
+.s360-tools { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; }
+.s360-tools button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); box-shadow: 0 2px 8px #0002; font-size: 18px; color: #3a1d4a; cursor: pointer; }
+.s360-tools button.on { background: #3a1d4a; color: #f3d98b; } .s360-tools button:disabled { opacity: .4; }
+.s360-load { position: absolute; left: 20%; right: 20%; bottom: 20px; height: 4px; background: #0001; border-radius: 4px; overflow: hidden; }
+.s360-load i { display: block; height: 100%; background: #b8892d; transition: width .2s; }
+.s360-scrub { position: absolute; left: 14%; right: 14%; bottom: 12px; }
+.s360-scrub input { width: 100%; accent-color: #b8892d; }
+@media (prefers-reduced-motion: reduce) { .s360-hint { animation: none; } .s360-stage { transition: none; } }

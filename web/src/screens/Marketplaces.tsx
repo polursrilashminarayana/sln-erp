@@ -254,7 +254,7 @@ function Listing({ cfg, counters, onMsg }: { cfg: Cfg; counters: { id: string; b
       fetchAll<CatalogueRow>((a, z) => supabase.from('catalogue').select('*').eq('is_active', true).order('product_name').order('sku').range(a, z)),
       fetchAll<{ variant_id: string; qty: number }>((a, z) => supabase.from('stock_balance').select('variant_id,qty').eq('branch_id', branchId).order('variant_id').range(a, z)),
       fetchAll<{ id: string; description: string | null; web_description: string | null; web_visible: boolean }>((a, z) => supabase.from('product').select('id,description,web_description,web_visible').order('id').range(a, z)),
-      fetchAll<{ product_id: string; colour_id: string | null; path: string; sort_order: number }>((a, z) => supabase.from('product_photo').select('product_id,colour_id,path,sort_order').order('sort_order').range(a, z)),
+      fetchAll<{ product_id: string; colour_id: string | null; path: string; sort_order: number }>((a, z) => supabase.from('product_photo').select('product_id,colour_id,path,sort_order').eq('kind', 'photo').order('sort_order').range(a, z)),
       loadMasters(),
     ]);
     const rules = new Map(m.rules.map((r) => [r.id, r]));

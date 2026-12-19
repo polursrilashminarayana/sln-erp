@@ -1,7 +1,7 @@
 // Shopping cart for the website. Kept on the phone (localStorage). Prices are checked again by the server when ordering.
 
 export interface Size { variant_id: string; size: string; sku: string; mrp: number; price: number; in_stock: boolean }
-export interface Colour { colour_id: string | null; name: string; hex: string | null; photos: string[]; sizes: Size[] }
+export interface Colour { colour_id: string | null; name: string; hex: string | null; photos: string[]; spin?: string[]; sizes: Size[] }
 export interface Product {
   id: string; name: string; brand: string | null; category: string; category_id: string; group: string;
   description: string | null; featured: boolean; mrp: number; price: number; photos: string[]; colours: Colour[];

@@ -82,7 +82,7 @@ export default function PhotoSorter({ filter: initial }: { filter: string }) {
     const ready = shots.filter((s) => s.key);
     if (!ready.length) return;
     setBusy(t('uploading'));
-    const { data: have } = await supabase.from('product_photo').select('product_id,colour_id');
+    const { data: have } = await supabase.from('product_photo').select('product_id,colour_id').eq('kind', 'photo');
     const count = new Map<string, number>();
     for (const h of (have ?? []) as { product_id: string; colour_id: string | null }[]) { const k = `${h.product_id}|${h.colour_id ?? ''}`; count.set(k, (count.get(k) ?? 0) + 1); }
     let ok = 0; const errs: string[] = [];

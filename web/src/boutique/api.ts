@@ -15,9 +15,14 @@ export const go = (h: string) => { location.hash = h; window.scrollTo({ top: 0 }
 
 /** Extra product facts (occasion tags, video, new, rating, "only N left" per item). */
 export interface Extra { id: string; tags: string[]; video: string | null; is_new: boolean; rating: number | null; reviews: number; sold: number; left: Record<string, number> | null }
+export interface Spot { x: number; y: number; product_id: string; colour_id?: string | null }
+export type HeroTheme = 'deepavali' | 'pongal' | 'wedding' | 'plain';
+export interface Hero { on: boolean; theme: HeroTheme; kicker?: string; title: string; subtitle?: string; cta?: string; link?: string; bg?: string | null; fg?: string | null }
 export interface SiteExtra {
   occasions: { name: string; path: string | null }[];
-  lookbook: { title: string; path: string; product_ids: string[]; text?: string }[];
+  lookbook: { title: string; path: string; product_ids: string[]; text?: string; spots?: Spot[] }[];
+  sets?: { title: string; text?: string; product_ids: string[] }[];
+  hero?: Hero;
   size_charts: Record<string, string>;
   hours?: string; trust?: string[];
 }

@@ -241,3 +241,35 @@ Quick stock entry is now a conversation:
 - After an import, take photos of the garments (one per photo).
 - The AI puts each photo on the right product and colour. A card number visible on the tag decides the colour by your cards.
 - Green = sure, orange = please check. Then press **Save photos**: they go to the website and marketplace photos.
+
+## Website: 360° spin, fabric zoom, live colour, sets, festival hero, shop-the-look
+
+These are on the new boutique site (`shop-preview.html`) and set up from the ERP. Migration `0024_shop_spin` adds `product_photo.kind` ('photo' | 'spin'), and `shop_catalogue` now returns each colour's `spin` frames.
+
+**360° spin + fabric zoom**
+- Set up in ERP → Website → product → colour row → **360°**:
+  - Upload 12–36 photos taken while turning the garment on a mannequin, or
+  - Upload one slow full-turn video. The browser takes 24 frames from it.
+- On the website the 360° appears as the first slide:
+  - Drag or swipe to turn, or use the slider or ⟳.
+  - Pinch, mouse wheel or double-tap zooms up to 4× to show fabric, zari and border.
+  - Full screen works for both the 360° slide and the normal photos.
+
+**Live colour**
+- Hovering over a colour shows its photos (and its 360°) straight away. Clicking switches colour without jumping the page.
+- Colours that are out of stock are crossed out.
+
+**Build your set**
+- Set up in ERP → Offers, reviews & more → Festival hero, lookbook & sets → **Sets**. Example: saree + blouse, or kurti + leggings + dupatta.
+- On each of those products the shopper chooses colour and size for every piece, sees the set total, and adds the exact items to the bag at once.
+
+**Festival scroll hero**
+- On the same tab. Themes: Deepavali, Pongal, Wedding or Plain.
+- Add a title, line, button and link, plus a tall saree photo and an optional background.
+- On the home page only, scrolling unfolds the saree and settles the scene. Everything else on the site stays normal.
+- People who have reduced motion turned on see it without the animation.
+- Turn it off to go back to the banners.
+
+**Shop the look**
+- On each lookbook photo, **Tap-points**: choose a product, then click on it in the photo.
+- `#/look/N` is a dark editorial page with pulsing points. Tapping a point lets the shopper pick colour and size and add to bag. **Add the look to bag** adds every piece at once.

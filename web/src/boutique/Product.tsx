@@ -6,6 +6,8 @@ import { useLook } from '../shopai/widgets';
 import { cardsFor, similarCards } from '../shopai/api';
 import { useStore } from './store';
 import { Carousel, ProductCard, Sheet, Stars } from './ui';
+import Spin360 from '../components/Spin360';
+import SetBuilder from './SetBuilder';
 
 export default function ProductPage({ id, colourId }: { id: string; colourId: string }) {
   const s = useStore();
@@ -19,6 +21,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
   const [notify, setNotify] = useState<string | null>(null);
   const [pin, setPin] = useState(() => (localStorage.getItem('shop.pin') ?? ''));
   const [sticky, setSticky] = useState(false);
+  const [peek, setPeek] = useState<Colour | null>(null);
   const btns = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setSizeId(colour?.sizes.length === 1 && colour.sizes[0].in_stock ? colour.sizes[0].variant_id : ''); setQty(1); setWarn(false); if (p) s.seen(p.id); }, [id, colourId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -30,7 +33,9 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
   const lookIds = useLook(id);
   if (!p || !colour) return <p className="b-center">{s.t('notFound')}</p>;
 
-  const photos = [...colour.photos, ...p.photos];
+  const shown = peek ?? colour;
+  const photos = [...shown.photos, ...p.photos];
+  const mySet = (s.siteX.sets ?? []).find((st) => st.product_ids.includes(p.id) && st.product_ids.length > 1);
   const sz = colour.sizes.find((z) => z.variant_id === sizeId);
   const price = sz?.price ?? Math.min(...colour.sizes.map((z) => z.price));
   const mrp = sz?.mrp ?? colour.sizes.find((z) => z.price === price)?.mrp ?? p.mrp;
@@ -61,7 +66,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
     <div className="b-page">
       <nav className="b-crumbs"><a href="#/">{s.t('home')}</a> › <a href={`#/c/${encodeURIComponent(p.group)}`}>{p.group}</a> › <span>{p.name}</span></nav>
       <div className="b-pdp">
-        <Gallery photos={photos} video={x?.video ?? null} alt={`${p.name} ${colour.name}`} badge={x?.is_new ? s.t('newTag') : null} />
+        <Gallery photos={photos} spin={shown.spin ?? []} video={x?.video ?? null} alt={`${p.name} ${colour.name}`} badge={x?.is_new ? s.t('newTag') : null} />
         <div className="b-pdp-info">
           {p.brand && <span className="b-brand">{p.brand}</span>}
           <h1 className="b-pdp-name">{p.name}</h1>
@@ -79,9 +84,11 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
           )}
 
           {p.colours.length > 1 && (<>
-            <h4>{s.t('colour')}: <span>{colour.name}</span></h4>
-            <div className="b-colours">{p.colours.map((k) => (
-              <a key={k.colour_id ?? '-'} href={`#/p/${p.id}/${k.colour_id ?? '-'}`} className={k === colour ? 'on' : ''} title={k.name} aria-label={k.name}>
+            <h4>{s.t('colour')}: <span>{shown.name}</span>{peek && peek !== colour && <small className="b-muted"> · {s.t('tapToChoose')}</small>}</h4>
+            <div className="b-colours" onMouseLeave={() => setPeek(null)}>{p.colours.map((k) => (
+              <a key={k.colour_id ?? '-'} href={`#/p/${p.id}/${k.colour_id ?? '-'}`} className={`${k === colour ? 'on' : ''} ${k.sizes.some((z) => z.in_stock) ? '' : 'oos'}`} title={k.name} aria-label={k.name}
+                onMouseEnter={() => setPeek(k)} onFocus={() => setPeek(k)} onBlur={() => setPeek(null)}
+                onClick={(e) => { e.preventDefault(); setPeek(null); location.replace(`#/p/${p.id}/${k.colour_id ?? '-'}`); }}>
                 {k.photos[0] ? <img src={img(k.photos[0])} alt="" /> : <i style={{ background: k.hex ?? '#ddd' }} />}</a>))}</div>
           </>)}
 
@@ -132,6 +139,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
         </div>
       </div>
 
+      {mySet && <SetBuilder set={mySet} current={p} colourId={colour.colour_id ?? '-'} sizeId={sizeId} />}
       <ReviewsBlock productId={p.id} />
       {look.length > 0 && <Carousel title={s.t('completeLook')}>{look.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
       {similar.length > 0 && <Carousel title={s.t('similar')} link={`#/c/${encodeURIComponent(p.group)}`}>{similar.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
@@ -160,25 +168,31 @@ function SizeTable({ text }: { text: string }) {
   return <table className="b-table"><thead><tr>{rows[0].map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{rows.slice(1).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>;
 }
 
-function Gallery({ photos, video, alt, badge }: { photos: string[]; video: string | null; alt: string; badge: string | null }) {
+function Gallery({ photos, spin, video, alt, badge }: { photos: string[]; spin: string[]; video: string | null; alt: string; badge: string | null }) {
   const s = useStore();
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState<number | null>(null);
   const [lens, setLens] = useState<{ x: number; y: number } | null>(null);
   const rail = useRef<HTMLDivElement>(null);
   const yt = video ? youtubeEmbed(video) : null;
-  const slides: ({ kind: 'img'; src: string } | { kind: 'video'; src: string })[] = [...photos.map((src) => ({ kind: 'img' as const, src })), ...(video ? [{ kind: 'video' as const, src: video }] : [])];
-  useEffect(() => { setI(0); rail.current?.scrollTo({ left: 0 }); }, [photos.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spinUrls = spin.map(img);
+  const labels = { drag: s.t('dragTurn'), zoomIn: s.t('zoomIn'), zoomOut: s.t('zoomOut'), reset: s.t('reset'), turn: s.t('turn') };
+  const slides: ({ kind: 'img'; src: string } | { kind: 'video'; src: string } | { kind: 'spin'; src: string })[] = [
+    ...(spin.length > 2 ? [{ kind: 'spin' as const, src: spin[0] }] : []), ...photos.map((src) => ({ kind: 'img' as const, src })), ...(video ? [{ kind: 'video' as const, src: video }] : [])];
+  useEffect(() => { setI(0); rail.current?.scrollTo({ left: 0 }); }, [photos.join(), spin.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const goTo = (j: number) => { setI(j); rail.current?.scrollTo({ left: j * (rail.current?.clientWidth ?? 0), behavior: 'smooth' }); };
   if (!slides.length) return <div className="b-gallery"><div className="b-main-img"><img src={LOGO} alt="" className="ph" /></div></div>;
   return (
     <div className="b-gallery">
       {slides.length > 1 && <div className="b-thumbs only-d">{slides.map((sl, j) => (
-        <button key={j} className={j === i ? 'on' : ''} onClick={() => goTo(j)}>{sl.kind === 'img' ? <img src={img(sl.src)} alt="" loading="lazy" /> : <span>▶</span>}</button>))}</div>}
+        <button key={j} className={`${j === i ? 'on' : ''} ${sl.kind === 'spin' ? 'b-th360' : ''}`} onClick={() => goTo(j)}>{sl.kind === 'video' ? <span>▶</span> : <img src={img(sl.src)} alt="" loading="lazy" />}{sl.kind === 'spin' && <em>360°</em>}</button>))}</div>}
       <div className="b-main-wrap">
         {badge && <span className="b-badges"><i className="new">{badge}</i></span>}
         <div className="b-main-img" ref={rail} onScroll={(e) => { const el = e.currentTarget; const j = Math.round(el.scrollLeft / el.clientWidth); if (j !== i) setI(j); }}>
-          {slides.map((sl, j) => sl.kind === 'img'
+          {slides.map((sl, j) => sl.kind === 'spin'
+            ? <div key={j} className="b-slide-img spin"><Spin360 frames={spinUrls} alt={`${alt} 360°`} labels={labels} />
+                <button className="b-full" aria-label={s.t('fullScreen')} onClick={() => setZoom(j)}>⛶</button></div>
+            : sl.kind === 'img'
             ? <div key={j} className="b-slide-img" onClick={() => setZoom(j)}
                 onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setLens({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }); }}
                 onMouseLeave={() => setLens(null)}>
@@ -190,12 +204,13 @@ function Gallery({ photos, video, alt, badge }: { photos: string[]; video: strin
         {slides.length > 1 && <div className="b-dots small only-m">{slides.map((_, j) => <button key={j} className={j === i ? 'on' : ''} aria-label={`${j + 1}`} onClick={() => goTo(j)} />)}</div>}
         <p className="b-muted small center only-m">{s.t('tapZoom')}</p>
       </div>
-      {zoom != null && slides[zoom]?.kind === 'img' && (
-        <div className="b-zoom" role="dialog" aria-modal="true" onClick={() => setZoom(null)}>
-          <button className="b-x" aria-label="Close">✕</button>
-          <div className="b-zoom-scroll" onClick={(e) => e.stopPropagation()}><img src={img(slides[zoom].src)} alt={alt} onClick={(e) => e.currentTarget.classList.toggle('big')} /></div>
-          {photos.length > 1 && <div className="b-zoom-nav" onClick={(e) => e.stopPropagation()}>
-            <button onClick={() => setZoom((zoom - 1 + photos.length) % photos.length)}>‹</button><span>{zoom + 1} / {photos.length}</span><button onClick={() => setZoom((zoom + 1) % photos.length)}>›</button></div>}
+      {zoom != null && slides[zoom] && slides[zoom].kind !== 'video' && (
+        <div className="b-zoom" role="dialog" aria-modal="true">
+          <button className="b-x" aria-label="Close" onClick={() => setZoom(null)}>✕</button>
+          <Spin360 className="b-zoom-view" frames={slides[zoom].kind === 'spin' ? spinUrls : [img(slides[zoom].src)]} alt={alt} labels={labels} autoTurn={false} />
+          <p className="b-zoom-tip">{s.t('zoomTip')}</p>
+          {slides.length > 1 && <div className="b-zoom-nav">
+            <button onClick={() => setZoom((zoom - 1 + slides.length) % slides.length)}>‹</button><span>{zoom + 1} / {slides.length}</span><button onClick={() => setZoom((zoom + 1) % slides.length)}>›</button></div>}
         </div>
       )}
     </div>

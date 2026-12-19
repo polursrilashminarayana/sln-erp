@@ -11,15 +11,17 @@ import { Grid, Icon, QuickView, Sheet } from './ui';
 import Home from './Home';
 import Listing from './Listing';
 import ProductPage from './Product';
+import LookPage from './Look';
 import { CartPage, Checkout, Done, Track } from './Bag';
 import Account from './Account';
 
-export type Route = { page: 'home' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string };
+export type Route = { page: 'home' | 'look' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string };
 function parse(): Route {
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   if (p === 'c' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
   if (p === 'new' || p === 'sale' || p === 'all' || p === 'best') return { page: 'list', a: p };
   if (p === 'p') return { page: 'product', a, b };
+  if (p === 'look') return { page: 'look', a };
   if (p === 'photo') return { page: 'list', a: 'photo' };
   if (p === 'cart' || p === 'checkout' || p === 'wish' || p === 'account') return { page: p };
   if (p === 'done' || p === 'track') return { page: p, a };
@@ -51,6 +53,7 @@ export default function App() {
     : route.page === 'home' ? <Home />
     : route.page === 'list' ? <Listing mode={route.a!} value={route.b ?? ''} />
     : route.page === 'product' ? <ProductPage id={route.a!} colourId={route.b ?? ''} />
+    : route.page === 'look' ? <LookPage index={Number(route.a) || 0} />
     : route.page === 'cart' ? <CartPage />
     : route.page === 'checkout' ? <Checkout />
     : route.page === 'done' ? <Done keyId={route.a!} />

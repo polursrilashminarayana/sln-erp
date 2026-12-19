@@ -1,3 +1,5 @@
+import Spin360 from '../components/Spin360';
+import { orderPhotos, videoToFrames } from '../lib/spinFrames';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
@@ -167,7 +169,7 @@ const toLocal = (iso: string) => { const d = new Date(iso); return new Date(d.ge
 // ---------------- Products: show/hide, description, photos per colour ----------------
 interface P { id: string; name: string; web_visible: boolean; web_featured: boolean; web_description: string | null; is_active: boolean; brand: { name: string } | null; category: { name: string } | null;
   product_variant: { id: string; size: string; colour: { id: string; name: string } | null }[] }
-interface Ph { id: string; product_id: string; colour_id: string | null; path: string; sort_order: number }
+interface Ph { id: string; product_id: string; colour_id: string | null; path: string; sort_order: number; kind?: string }
 
 function Products() {
   const { t } = useSession();
@@ -188,7 +190,30 @@ function Products() {
     setList(p.data ?? []); setPhotos(ph.data ?? []);
   }
   useEffect(() => { void load(); }, []);
-  const byProduct = useMemo(() => { const m = new Map<string, Ph[]>(); for (const x of photos) m.set(x.product_id, [...(m.get(x.product_id) ?? []), x]); return m; }, [photos]);
+  const byProduct = useMemo(() => { const m = new Map<string, Ph[]>(); for (const x of photos) if (x.kind !== 'spin') m.set(x.product_id, [...(m.get(x.product_id) ?? []), x]); return m; }, [photos]);
+  const spinOf = (pid: string, cid: string | null) => photos.filter((x) => x.kind === 'spin' && x.product_id === pid && x.colour_id === cid).sort((a, b) => a.sort_order - b.sort_order);
+  const [spinView, setSpinView] = useState<string | null>(null);
+  async function uploadSpin(p: P, colourId: string | null, blobs: Blob[]) {
+    if (blobs.length < 8) { setMsg(t('spinNeedMore')); return; }
+    for (const old of spinOf(p.id, colourId)) { await supabase.from('product_photo').delete().eq('id', old.id); await supabase.storage.from('shop').remove([old.path]); }
+    for (const [i, b] of blobs.entries()) {
+      setMsg(`${t('uploading')} ${i + 1}/${blobs.length}`);
+      try {
+        const path = photoPath(`p/${p.id}/spin`);
+        const up = await supabase.storage.from('shop').upload(path, b instanceof File ? await shrinkImage(b, 1280) : b, { contentType: 'image/jpeg' });
+        if (up.error) throw up.error;
+        const r = await supabase.from('product_photo').insert({ product_id: p.id, colour_id: colourId, path, sort_order: i, kind: 'spin' });
+        if (r.error) throw r.error;
+      } catch (e) { setMsg((e as Error).message); return; }
+    }
+    setMsg(t('saved')); await load();
+  }
+  async function removeSpin(pid: string, cid: string | null) {
+    const list = spinOf(pid, cid);
+    for (const x of list) await supabase.from('product_photo').delete().eq('id', x.id);
+    if (list.length) await supabase.storage.from('shop').remove(list.map((x) => x.path));
+    await load();
+  }
   const shown = list.filter((p) => (!q || `${p.name} ${p.brand?.name ?? ''} ${p.category?.name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
     && (only !== 'nophoto' || !byProduct.get(p.id)?.length) && (only !== 'hidden' || !p.web_visible));
 
@@ -278,6 +303,17 @@ function Products() {
                             ))}
                             <label className="ph-add">+<span>{t('addPhotos')}</span><input type="file" accept="image/*" multiple hidden onChange={(e) => e.target.files?.length && upload(p, c.id, e.target.files)} /></label>
                           </div>
+                          <div className="spin-row small">
+                            <b>360°</b> {spinOf(p.id, c.id).length ? <>{spinOf(p.id, c.id).length} {t('frames')}
+                              <button className="btn ghost mini" onClick={() => setSpinView(spinView === `${p.id}|${c.id}` ? null : `${p.id}|${c.id}`)}>👁 {t('preview')}</button>
+                              <button className="btn ghost mini" onClick={() => removeSpin(p.id, c.id)}>✕</button></> : <span className="muted">{t('spinNone')}</span>}
+                            <label className="btn mini">📷 {t('spinPhotos')}<input type="file" accept="image/*" multiple hidden onChange={(e) => { const fs = e.target.files; if (fs?.length) void uploadSpin(p, c.id, orderPhotos(Array.from(fs))); e.target.value = ''; }} /></label>
+                            <label className="btn mini">🎞 {t('spinVideo')}<input type="file" accept="video/*" capture="environment" hidden onChange={async (e) => {
+                              const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+                              try { setMsg(t('spinReadingVideo')); await uploadSpin(p, c.id, await videoToFrames(f, 24)); } catch (err) { setMsg((err as Error).message); }
+                            }} /></label>
+                          </div>
+                          {spinView === `${p.id}|${c.id}` && spinOf(p.id, c.id).length > 0 && <div style={{ maxWidth: 320 }}><Spin360 frames={spinOf(p.id, c.id).map((x) => shopImageUrl(x.path))} alt={p.name} /></div>}
                         </div>
                       ))}
                       <p className="small muted">{t('photoTips')}</p>

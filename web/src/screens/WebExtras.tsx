@@ -11,7 +11,10 @@ import { whatsappUrl } from '../components/Receipt';
 type Tab = 'coupons' | 'occasions' | 'products' | 'charts' | 'reviews' | 'notify';
 interface Coupon { id?: string; code: string | null; title: string; kind: 'percent' | 'flat' | 'free_delivery'; value: number; min_order: number; min_qty: number;
   max_off: number | null; show_on_site: boolean; starts_at: string | null; ends_at: string | null; max_uses: number | null; per_mobile: number | null; used?: number; is_active: boolean }
-interface SiteX { occasions: { name: string; path: string | null }[]; lookbook: { title: string; path: string; product_ids: string[]; text?: string }[]; size_charts: Record<string, string>; hours?: string; trust?: string[] }
+interface Spot { x: number; y: number; product_id: string }
+interface Hero { on: boolean; theme: 'deepavali' | 'pongal' | 'wedding' | 'plain'; kicker?: string; title: string; subtitle?: string; cta?: string; link?: string; bg?: string | null; fg?: string | null }
+interface SiteX { occasions: { name: string; path: string | null }[]; lookbook: { title: string; path: string; product_ids: string[]; text?: string; spots?: Spot[] }[]; size_charts: Record<string, string>; hours?: string; trust?: string[];
+  sets?: { title: string; text?: string; product_ids: string[] }[]; hero?: Hero }
 const PREVIEW = `${location.origin}${import.meta.env.BASE_URL}shop-preview.html`;
 
 export default function WebExtras() {
@@ -19,7 +22,7 @@ export default function WebExtras() {
   const [tab, setTab] = useState<Tab>('coupons');
   const [ready, setReady] = useState<boolean | null>(null);
   useEffect(() => { void supabase.from('shop_coupon').select('id').limit(1).then(({ error }) => setReady(!error)); }, []);
-  const tabs: [Tab, string][] = [['coupons', t('wxCoupons')], ['occasions', t('wxOccasions')], ['products', t('wxProductTags')], ['charts', t('wxSizeCharts')], ['reviews', t('wxReviews')], ['notify', t('wxNotify')]];
+  const tabs: [Tab, string][] = [['coupons', t('wxCoupons')], ['occasions', t('wxLooksTab')], ['products', t('wxProductTags')], ['charts', t('wxSizeCharts')], ['reviews', t('wxReviews')], ['notify', t('wxNotify')]];
   return (
     <section>
       <div className="row gap wrap"><h1 className="grow">{t('webExtras')}</h1><a className="btn" href={PREVIEW} target="_blank" rel="noreferrer">👁 {t('wxOpenPreview')}</a></div>
@@ -108,6 +111,7 @@ function Occasions() {
   const [x, save] = useSiteX();
   const [msg, setMsg] = useState('');
   const [prods, setProds] = useState<{ id: string; name: string }[]>([]);
+  const [spotFor, setSpotFor] = useState<number | null>(null);
   useEffect(() => { void fetchAll<{ id: string; name: string }>((a, b) => supabase.from('product').select('id,name').eq('is_active', true).order('name').range(a, b) as never).then((r) => setProds(r.data)); }, []);
   if (!x) return <p className="muted">{t('loading')}</p>;
   const set = (v: Partial<SiteX>) => void save({ ...x, ...v }).then((e) => setMsg(e ?? t('saved')));
@@ -145,12 +149,36 @@ function Occasions() {
                 <div className="small">{l.product_ids.map((id) => <span key={id} className="chip">{prods.find((p) => p.id === id)?.name ?? '?'} <button className="link" onClick={() => { const lb = [...x.lookbook]; lb[i] = { ...l, product_ids: l.product_ids.filter((p) => p !== id) }; set({ lookbook: lb }); }}>✕</button></span>)}</div>
                 <select value="" onChange={(e) => { if (!e.target.value) return; const lb = [...x.lookbook]; lb[i] = { ...l, product_ids: [...l.product_ids, e.target.value] }; set({ lookbook: lb }); }}>
                   <option value="">＋ {t('wxAddProduct')}</option>{prods.filter((p) => !l.product_ids.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <button className="btn ghost mini" onClick={() => setSpotFor(spotFor === i ? null : i)}>◉ {t('wxSpots')} ({(l.spots ?? []).length})</button>
+                {spotFor === i && <SpotEditor path={l.path} spots={l.spots ?? []} prods={prods} onChange={(sp) => { const lb = [...x.lookbook]; lb[i] = { ...l, spots: sp, product_ids: [...new Set([...l.product_ids, ...sp.map((z) => z.product_id)])] }; set({ lookbook: lb }); }} />}
               </div>
               <button className="btn ghost mini" onClick={() => set({ lookbook: x.lookbook.filter((_, j) => j !== i) })}>✕</button>
             </div>
           </div>
         ))}
         <label className="btn mini">📷 ＋ {t('wxAddLook')}<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f, (p) => set({ lookbook: [...x.lookbook, { title: 'New look', path: p, product_ids: [] }] })); }} /></label>
+      </div>
+      <HeroCard x={x} set={set} upload={upload} />
+      <div className="card">
+        <h3>🧩 {t('wxSets')}</h3>
+        <p className="small muted">{t('wxSetsHelp')}</p>
+        {(x.sets ?? []).map((st, i) => {
+          const upd = (v: Partial<NonNullable<SiteX['sets']>[number]>) => { const ss = [...(x.sets ?? [])]; ss[i] = { ...st, ...v }; set({ sets: ss }); };
+          return (
+            <div key={i} className="card" style={{ background: '#faf7fc' }}>
+              <div className="row gap wrap">
+                <div className="grow">
+                  <input value={st.title} placeholder={t('wxTitle')} onChange={(e) => upd({ title: e.target.value })} />
+                  <input value={st.text ?? ''} placeholder={t('wxSetText')} onChange={(e) => upd({ text: e.target.value })} />
+                  <div className="small">{st.product_ids.map((id) => <span key={id} className="chip">{prods.find((p) => p.id === id)?.name ?? '?'} <button className="link" onClick={() => upd({ product_ids: st.product_ids.filter((p) => p !== id) })}>✕</button></span>)}</div>
+                  <select value="" onChange={(e) => { if (e.target.value) upd({ product_ids: [...st.product_ids, e.target.value] }); }}>
+                    <option value="">＋ {t('wxAddProduct')}</option>{prods.filter((p) => !st.product_ids.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                </div>
+                <button className="btn ghost mini" onClick={() => set({ sets: (x.sets ?? []).filter((_, j) => j !== i) })}>✕</button>
+              </div>
+            </div>);
+        })}
+        <button className="btn mini" onClick={() => set({ sets: [...(x.sets ?? []), { title: 'Complete the set', product_ids: [] }] })}>＋ {t('wxAddSet')}</button>
       </div>
       <div className="card">
         <h3>{t('wxStoreInfo')}</h3>
@@ -270,6 +298,61 @@ function NotifyAdmin() {
         })}
         {list.length === 0 && <tr><td className="muted pad">{t('wxNoNotify')}</td></tr>}
       </tbody></table></div>
+    </div>
+  );
+}
+
+// ---------------- festival scroll hero ----------------
+function HeroCard({ x, set, upload }: { x: SiteX; set: (v: Partial<SiteX>) => void; upload: (f: File, done: (path: string) => void) => Promise<void> }) {
+  const { t } = useSession();
+  const h: Hero = x.hero ?? { on: false, theme: 'deepavali', title: '' };
+  const put = (v: Partial<Hero>) => set({ hero: { ...h, ...v } });
+  const themes: Hero['theme'][] = ['deepavali', 'pongal', 'wedding', 'plain'];
+  return (
+    <div className="card">
+      <h3>🪔 {t('wxHero')}</h3>
+      <p className="small muted">{t('wxHeroHelp')}</p>
+      <label className="inline-check"><input type="checkbox" checked={h.on} onChange={(e) => put({ on: e.target.checked })} /> {t('wxHeroOn')}</label>
+      <div className="row gap wrap">{themes.map((th) => <button key={th} className={h.theme === th ? 'chip on' : 'chip'} onClick={() => put({ theme: th })}>{t(`wxTheme_${th}` as never)}</button>)}</div>
+      <div className="grid2">
+        <label>{t('wxKicker')}<input value={h.kicker ?? ''} placeholder="Deepavali collection" onChange={(e) => put({ kicker: e.target.value })} /></label>
+        <label>{t('wxTitle')}<input value={h.title} placeholder="Silks that glow like diyas" onChange={(e) => put({ title: e.target.value })} /></label>
+        <label>{t('wxSubtitle')}<input value={h.subtitle ?? ''} placeholder="Kanchipuram, soft silk & festive kurtis — new this week" onChange={(e) => put({ subtitle: e.target.value })} /></label>
+        <label>{t('wxButton')}<input value={h.cta ?? ''} placeholder="Shop the collection" onChange={(e) => put({ cta: e.target.value })} /></label>
+        <label>{t('wxLink')}<input value={h.link ?? ''} placeholder="#/o/Festival" onChange={(e) => put({ link: e.target.value })} /></label>
+      </div>
+      <div className="row gap wrap">
+        {(['fg', 'bg'] as const).map((k) => (
+          <span key={k} className="row gap">
+            {h[k] ? <img src={shopImageUrl(h[k]!)} alt="" width={56} height={70} style={{ objectFit: 'cover', borderRadius: 6 }} /> : <span className="muted small">—</span>}
+            <label className="btn ghost mini">📷 {k === 'fg' ? t('wxHeroFg') : t('wxHeroBg')}<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f, (p) => put({ [k]: p })); }} /></label>
+            {h[k] && <button className="btn ghost mini" onClick={() => put({ [k]: null })}>✕</button>}
+          </span>))}
+      </div>
+      <p className="small muted">{t('wxHeroTip')}</p>
+    </div>
+  );
+}
+
+// ---------------- lookbook tap-points ----------------
+function SpotEditor({ path, spots, prods, onChange }: { path: string; spots: Spot[]; prods: { id: string; name: string }[]; onChange: (s: Spot[]) => void }) {
+  const { t } = useSession();
+  const [pid, setPid] = useState('');
+  return (
+    <div className="spot-ed">
+      <div className="row gap wrap small">
+        <select value={pid} onChange={(e) => setPid(e.target.value)}><option value="">{t('wxSpotPick')}</option>{prods.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <span className="muted">{pid ? t('wxSpotClick') : t('wxSpotFirst')}</span>
+      </div>
+      <div className="spot-img" onClick={(e) => {
+        if (!pid) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        onChange([...spots, { x: Math.round(((e.clientX - r.left) / r.width) * 1000) / 10, y: Math.round(((e.clientY - r.top) / r.height) * 1000) / 10, product_id: pid }]);
+      }}>
+        <img src={shopImageUrl(path)} alt="" />
+        {spots.map((sp, i) => <span key={i} className="spot-dot" style={{ left: `${sp.x}%`, top: `${sp.y}%` }} title={prods.find((p) => p.id === sp.product_id)?.name}>{i + 1}</span>)}
+      </div>
+      {spots.map((sp, i) => <div key={i} className="small">{i + 1}. {prods.find((p) => p.id === sp.product_id)?.name ?? '?'} <button className="link" onClick={() => onChange(spots.filter((_, j) => j !== i))}>✕</button></div>)}
     </div>
   );
 }

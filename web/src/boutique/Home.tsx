@@ -3,6 +3,7 @@ import { countdownParts, type Card } from '../shop/cart';
 import { img, LOGO, rs, wa } from './api';
 import { offerBadge } from './offers';
 import { useStore } from './store';
+import FestivalHero from './FestivalHero';
 import { Carousel, Grid, ProductCard, Reveal, Stars } from './ui';
 
 export default function Home() {
@@ -19,7 +20,7 @@ export default function Home() {
 
   return (
     <>
-      <Hero />
+      {s.siteX.hero?.on && s.siteX.hero.title ? <FestivalHero hero={s.siteX.hero} /> : <Hero />}
       {s.offers.length > 0 && (
         <div className="b-offers-band">
           {s.offers.slice(0, 4).map((o) => (
@@ -70,7 +71,8 @@ export default function Home() {
             const items = l.product_ids.map(byId).filter(Boolean) as Card[];
             return (
               <div key={i} className={`b-look ${i % 2 ? 'flip' : ''}`}>
-                <div className="b-look-img"><img src={img(l.path)} alt={l.title} loading="lazy" /></div>
+                <a className="b-look-img" href={`#/look/${i}`}><img src={img(l.path)} alt={l.title} loading="lazy" />
+                  <em className="b-look-open">{s.t('shopLook')} →</em></a>
                 <div className="b-look-info">
                   <small>{s.t('lookbook')}</small><h3>{l.title}</h3>{l.text && <p>{l.text}</p>}
                   <h4>{s.t('shopLook')}</h4>
