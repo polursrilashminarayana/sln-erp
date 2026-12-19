@@ -602,3 +602,9 @@ label.chip.check { display: inline-flex; align-items: center; gap: 4px; margin: 
 .spot-dot { position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid #b8902a; font: 600 12px/20px system-ui; text-align: center; color: #2e0f45; box-shadow: 0 2px 6px #0004; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; }
 .attrs-ed { margin: 8px 0 12px; } .attrs-ed summary { cursor: pointer; padding: 4px 0; }
+
+/* colour-chart bulk add */
+.cg-table td { padding: 3px 4px; vertical-align: top; }
+.cg-table input.tiny { width: 58px; text-align: right; }
+.cg-table tr.muted td { opacity: .75; }
+.chart-grid label.small input, .chart-grid label.small select { display: block; }

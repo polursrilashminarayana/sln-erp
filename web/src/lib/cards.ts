@@ -28,7 +28,9 @@ export function findCard(cards: Card[], brand: string, cardNo: string): Card | u
 
 export function skuFor(rule: SkuRule, size: string, cardNo: string): string {
   const p = rule.prefixes[size.trim().toUpperCase()];
-  return rule.on && p != null && cleanCard(cardNo) ? `${p}${cleanCard(cardNo)}` : '';
+  // card "01" and card "1" are the same card → L 01, XL 001, XXL 0001 (never L 001, which is XL's)
+  const no = cleanCard(cardNo).replace(/^0+(?=.)/, '');
+  return rule.on && p != null && no ? `${p}${no}` : '';
 }
 
 /** Fill colour from the card and SKU from the rule. Typed colours/SKUs are kept when there is no card. */

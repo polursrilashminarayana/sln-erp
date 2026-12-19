@@ -11,6 +11,7 @@ import { offLabel } from '../lib/pricing';
 import { colourHex, COLOUR_NAMES } from '../lib/colourNames';
 import PhotoSorter from '../components/PhotoSorter';
 import QuickEntry from '../components/QuickEntry';
+import ChartGrid from '../components/ChartGrid';
 import { toSheet, type QRow } from '../lib/quickEntry';
 import { bestMatches } from '../lib/aiMatch';
 import type { CatalogueRow } from '../lib/catalogue';
@@ -231,5 +232,9 @@ function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[]) => void }) {
   const [m, setM] = useState<Masters | null>(null);
   useEffect(() => { void loadMasters().then(setM); }, []);
   if (!m) return null;
-  return <QuickEntry categories={categoryOptions(m.categories).map((c) => c.label)} colours={[...new Set([...m.colours.filter((c) => c.is_active).map((c) => c.name), ...COLOUR_NAMES])]} onCheck={onCheck} />;
+  const cats = categoryOptions(m.categories).map((c) => c.label);
+  return <>
+    <ChartGrid categories={cats} onCheck={onCheck} />
+    <QuickEntry categories={categoryOptions(m.categories).map((c) => c.label)} colours={[...new Set([...m.colours.filter((c) => c.is_active).map((c) => c.name), ...COLOUR_NAMES])]} onCheck={onCheck} />
+  </>;
 }
