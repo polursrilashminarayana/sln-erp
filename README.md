@@ -176,3 +176,16 @@ Bulk import has a **Quick stock entry** grid above the preview:
   - Everything else goes through the normal import checks, then **Import**.
   - New sizes of an existing product take that product's category.
 - Goods bought from a supplier should still go through Purchases (or Scan supplier bill), so that cost and GST are recorded.
+
+## Colour names set their own colour
+
+`web/src/lib/colourNames.ts` holds about 200 colour names that Indian textile shops use, each with a matching colour. Examples: Rama Green, Bottle Green, Mehendi, Parrot Green, Pista, Onion Pink, Rani Pink, Peacock Blue, Arakku, Kavi, Mango Yellow, Wine, Chikku, Sandal and Ash Grey.
+
+- **Where it applies.** When you add a new colour, its colour dot is filled in for you. This works in Add product (as you type, with suggestions), in Brands, sizes & GST → Colours, and in Bulk import.
+- **Spelling and shades.**
+  - Different spellings are understood (Mehandi/Mehndi, Ramar, Firozi, Gray).
+  - "Light …" and "Dark …" give lighter or darker shades.
+  - A name like "Kanchi Green" uses the colour word it ends with.
+- **Fill from photo.** It can now add a new shop colour name that isn't in your list yet. The colour is created with its colour dot.
+- **Voice.** Tamil colour words are understood, e.g. ராமா கிரீன், கிளி பச்சை, மயில் நீலம், அரக்கு, காவி, மெஹந்தி.
+- **Changing a colour.** You can still change any colour dot by hand.

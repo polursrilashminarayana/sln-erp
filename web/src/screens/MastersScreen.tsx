@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { colourHex, titleCase } from '../lib/colourNames';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { loadMasters, type Masters } from '../lib/catalogue';
@@ -73,7 +74,7 @@ export default function MastersScreen() {
 
       {tab === 'colours' && (
         <div className="card">
-          <AddRow placeholder={t('newColour')} onAdd={(v) => run(supabase.from('colour').insert({ name: v }))} />
+          <AddRow placeholder={t('newColour')} onAdd={(v) => run(supabase.from('colour').insert({ name: titleCase(v), hex: colourHex(v) }))} />
           <div className="colour-grid">
             {m.colours.map((c) => (
               <div key={c.id} className="colour-item">

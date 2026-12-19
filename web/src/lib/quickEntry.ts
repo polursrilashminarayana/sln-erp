@@ -1,6 +1,7 @@
 // Quick stock entry for Bulk import: rows typed, read from a photo, or spoken — then checked like a spreadsheet.
 import { TEMPLATE_HEADERS } from './importParse';
 import { parseSpeech } from './voice';
+import { titleCase } from './colourNames';
 
 export interface QRow { brand: string; name: string; category: string; size: string; colour: string; sku: string; mrp: string; price: string; cost: string; qty: string }
 export const QCOLS: (keyof QRow)[] = ['brand', 'name', 'category', 'size', 'colour', 'sku', 'mrp', 'price', 'cost', 'qty'];
@@ -24,8 +25,9 @@ export function rowFromSpeech(said: string): QRow {
   const price = take(/(?:selling|sale|விற்பனை)\s*(?:price|விலை)?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
   const cost = take(/(?:cost|வாங்கிய விலை|அடக்க விலை|purchase)\s*(?:price)?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
   const p = parseSpeech(s);
-  const words = p.text.split(' ').filter((w) => w && w !== p.colour);
-  return { ...emptyRow(), name: words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' '), colour: p.colour ? p.colour[0].toUpperCase() + p.colour.slice(1) : '',
+  const rest = p.colour ? ` ${p.text} `.replace(` ${p.colour} `, ' ') : p.text;
+  const words = rest.split(' ').filter(Boolean);
+  return { ...emptyRow(), name: words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' '), colour: p.colour ? titleCase(p.colour) : '',
     size: p.size ?? '', qty: String(p.qty), mrp, price, cost };
 }
 

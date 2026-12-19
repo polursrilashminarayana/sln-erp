@@ -28,7 +28,7 @@ export default function QuickEntry({ categories, colours, onCheck }: { categorie
   const [vl, setVl] = useState<'ta-IN' | 'en-IN'>(lang === 'ta' ? 'ta-IN' : 'en-IN');
   const file = useRef<HTMLInputElement>(null);
   const hasAi = !!cfg?.gemini_key;
-  const lists = `Categories (copy exactly, choose the closest): ${categories.join(' | ')}\nColours (copy exactly if one fits): ${colours.join(', ')}`;
+  const lists = `Categories (copy exactly, choose the closest): ${categories.join(' | ')}\nColours: use the shop's colour names in Title Case (Rama Green, Bottle Green, Mehendi Green, Onion Pink, Peacock Blue, Arakku …); copy exactly if one of these fits: ${colours.slice(0, 200).join(', ')}`;
 
   async function fromPhotos(files: FileList) {
     if (!cfg?.gemini_key) return setMsg(t('aiNeedsKey'));

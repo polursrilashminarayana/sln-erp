@@ -8,6 +8,7 @@ import { categoryOptions, loadMasters, type Masters } from '../lib/catalogue';
 import { parseRows, TEMPLATE_HEADERS, type ExistingProduct, type ParseResult } from '../lib/importParse';
 import { rs } from '../lib/gst';
 import { offLabel } from '../lib/pricing';
+import { colourHex, COLOUR_NAMES } from '../lib/colourNames';
 import QuickEntry from '../components/QuickEntry';
 import { makeSku, toSheet, type QRow } from '../lib/quickEntry';
 import { bestMatches } from '../lib/aiMatch';
@@ -133,7 +134,7 @@ export default function ImportScreen() {
     setBusy(true); const log: string[] = [];
     // add new colours first
     if (result.newColours.length) {
-      const { error } = await supabase.from('colour').insert(result.newColours.map((name) => ({ name })));
+      const { error } = await supabase.from('colour').insert(result.newColours.map((name) => ({ name, hex: colourHex(name) })));
       if (error) { setProgress(error.message); setBusy(false); return; }
     }
     const { data: colours } = await supabase.from('colour').select('id,name');
@@ -226,5 +227,5 @@ function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[]) => void }) {
   const [m, setM] = useState<Masters | null>(null);
   useEffect(() => { void loadMasters().then(setM); }, []);
   if (!m) return null;
-  return <QuickEntry categories={categoryOptions(m.categories).map((c) => c.label)} colours={m.colours.filter((c) => c.is_active).map((c) => c.name)} onCheck={onCheck} />;
+  return <QuickEntry categories={categoryOptions(m.categories).map((c) => c.label)} colours={[...new Set([...m.colours.filter((c) => c.is_active).map((c) => c.name), ...COLOUR_NAMES])]} onCheck={onCheck} />;
 }

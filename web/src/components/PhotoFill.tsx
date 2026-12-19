@@ -21,7 +21,7 @@ export default function PhotoFill({ categories, colours, onFill }: { categories:
       const g = await askJson<PhotoGuess>(cfg, [await fileToPart(f, 1280), { text: [
         'This is a photo of a clothing item (or its label) in an Indian clothing shop. Describe it for the shop\'s product list.',
         `Choose the category from this list, copied exactly: ${categories.join(' | ')}`,
-        `Choose colours from this list, copied exactly (one or two main colours): ${colours.join(', ')}`,
+        `Colours (one or two main colours): copy from this list if one fits: ${colours.join(', ')}. If none fits, use the name an Indian saree/textile shop uses, like Rama Green, Bottle Green, Mehendi Green, Onion Pink, Rani Pink, Peacock Blue, Mango Yellow, Arakku, Kavi, Wine — in Title Case.`,
         'name: short product name a shop would use, like "Cotton Printed Kurti" or "Kanchipuram Silk Saree" (no brand, no colour, no size).',
         'brand: only if a brand is clearly printed on a label, else empty.',
         'description: 2–3 short lines in simple English for the website — look, likely fabric feel, occasions. Do not invent exact fabric percentages.',

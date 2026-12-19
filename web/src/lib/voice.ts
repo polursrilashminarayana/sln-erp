@@ -1,6 +1,10 @@
 // Spoken words at the counter ("leggings XL black two", "கருப்பு லெக்கின்ஸ் எக்ஸ் எல் இரண்டு") → what to look for.
+import { findColour } from './colourNames';
+
 const TA: [RegExp, string][] = [
-  [/கருப்பு|கறுப்பு/g, 'black'], [/வெள்ளை/g, 'white'], [/சிவப்பு|ரெட்/g, 'red'], [/நீலம்|ப்ளூ/g, 'blue'], [/பச்சை|க்ரீன்/g, 'green'],
+  [/கிளி ?பச்சை/g, 'parrot green'], [/பாட்டில் ?(க்ரீன்|கிரீன்|பச்சை)/g, 'bottle green'], [/ராமா|ராமர்/g, 'rama'], [/மெஹந்தி|மெகந்தி|மருதாணி/g, 'mehendi'],
+  [/மயில் ?(நீலம்|ப்ளூ)|பீகாக்/g, 'peacock blue'], [/அரக்கு/g, 'arakku'], [/காவி/g, 'kavi'], [/ராணி/g, 'rani'], [/ஆனியன்|வெங்காய/g, 'onion'], [/வைன்|ஒயின்/g, 'wine'], [/மேங்கோ|மாம்பழ/g, 'mango'], [/பிஸ்தா/g, 'pista'], [/கத்திரி/g, 'brinjal'], [/சந்தன/g, 'sandal'], [/மஸ்டர்டு|கடுகு/g, 'mustard'],
+  [/கருப்பு|கறுப்பு/g, 'black'], [/வெள்ளை/g, 'white'], [/சிவப்பு|ரெட்/g, 'red'], [/நீலம்|ப்ளூ/g, 'blue'], [/பச்சை|க்ரீன்|கிரீன்/g, 'green'],
   [/மஞ்சள்|எல்லோ/g, 'yellow'], [/இளஞ்சிவப்பு|ரோஸ்|பிங்க்/g, 'pink'], [/ஆரஞ்சு/g, 'orange'], [/ஊதா|பர்பிள்/g, 'purple'], [/சாம்பல்|கிரே/g, 'grey'],
   [/மரூன்/g, 'maroon'], [/கோல்டு|தங்க/g, 'gold'], [/நேவி/g, 'navy'], [/பிரவுன்|காபி/g, 'brown'], [/பீச்/g, 'peach'], [/கிரீம்/g, 'cream'],
   [/சேலை|புடவை|சாரி/g, 'saree'], [/பட்டு/g, 'silk'], [/காட்டன்|பருத்தி/g, 'cotton'], [/லெக்கின்ஸ்|லெக்கிங்ஸ்/g, 'leggings'],
@@ -38,7 +42,7 @@ export function parseSpeech(said: string): Spoken {
     return m;
   });
   s = s.replace(/\b(pieces?|pcs|நம்பர்|பீஸ்|வேணும்|வேண்டும்|குடுங்க|கொடுங்க|add|size|சைஸ்)\b/g, ' ');
-  const colour = COLOURS.find((c) => new RegExp(`\\b${c}\\b`).test(s)) ?? null;
+  const colour = findColour(s)?.toLowerCase() ?? COLOURS.find((c) => new RegExp(`\\b${c}\\b`).test(s)) ?? null;
   return { text: s.replace(/\s+/g, ' ').trim(), size, colour, qty };
 }
 

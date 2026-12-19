@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { COLOUR_NAMES, colourHex, titleCase } from '../lib/colourNames';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import PhotoFill, { type PhotoGuess } from '../components/PhotoFill';
@@ -23,6 +24,7 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
   const [newName, setNewName] = useState('');
   const [newParent, setNewParent] = useState('');
   const [newHex, setNewHex] = useState('#cccccc');
+  const [hexTouched, setHexTouched] = useState(false);
   const cats = useMemo(() => categoryOptions(masters.categories), [masters]);
 
   const [brand, setBrand] = useState('');
@@ -57,7 +59,14 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
     const cat = cats.find((c) => c.label.toLowerCase() === (g.category ?? '').toLowerCase())
       ?? cats.find((c) => (g.category ?? '').toLowerCase().endsWith(c.cat.name.toLowerCase()));
     if (cat) chooseCategory(cat.id);
-    const ids = (g.colours ?? []).map((n) => masters.colours.find((c) => c.name.toLowerCase() === n.toLowerCase())?.id).filter(Boolean) as string[];
+    // colours the photo shows that are not in your list yet are added with their swatch (Rama Green, Onion Pink …)
+    const newOnes = (g.colours ?? []).map((n) => n.trim()).filter((n) => n && !masters.colours.some((c) => c.name.toLowerCase() === n.toLowerCase()));
+    let all = masters.colours;
+    if (newOnes.length) {
+      const { data } = await supabase.from('colour').insert(newOnes.map((n) => ({ name: titleCase(n), hex: colourHex(n) ?? '#cccccc' }))).select('*');
+      if (data?.length) { all = [...all, ...(data as Colour[])].sort((a, b) => a.name.localeCompare(b.name)); setMasters((m) => ({ ...m, colours: all })); }
+    }
+    const ids = (g.colours ?? []).map((n) => all.find((c) => c.name.toLowerCase() === n.trim().toLowerCase())?.id).filter(Boolean) as string[];
     if (ids.length) setColourIds((cur) => [...new Set([...cur, ...ids])]);
     if (cat) {
       const { data } = await fetchAll<CatalogueRow>((a, b) => supabase.from('catalogue').select('*').eq('category_id', cat.id).order('product_id').range(a, b));
@@ -201,7 +210,7 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
   }
 
   function openAdd(what: 'category' | 'size' | 'colour') {
-    setAdding(adding === what ? '' : what); setNewName(''); setNewParent(''); setNewHex('#cccccc'); setMsg('');
+    setAdding(adding === what ? '' : what); setNewName(''); setNewParent(''); setNewHex('#cccccc'); setHexTouched(false); setMsg('');
   }
 
   async function addNew() {
@@ -225,7 +234,7 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
           if (!colourIds.includes(dup.id)) setColourIds((cur) => [...cur, dup.id]);
           setAdding(''); return;
         }
-        const { data, error } = await supabase.from('colour').insert({ name: v, hex: newHex }).select('*').single();
+        const { data, error } = await supabase.from('colour').insert({ name: titleCase(v), hex: newHex }).select('*').single();
         if (error) return setMsg(error.message);
         setMasters((m) => ({ ...m, colours: [...m.colours, data as Colour].sort((a, b) => a.name.localeCompare(b.name)) }));
         setColourIds((cur) => [...cur, (data as Colour).id]);
@@ -248,7 +257,8 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
   const addBox = (placeholder: string, extra?: ReactNode) => (
     <div className="add-box">
       {extra}
-      <input autoFocus value={newName} placeholder={placeholder} onChange={(e) => setNewName(e.target.value)}
+      <input autoFocus value={newName} placeholder={placeholder} list={adding === 'colour' ? 'colour-names' : undefined}
+        onChange={(e) => { setNewName(e.target.value); if (adding === 'colour' && !hexTouched) { const h = colourHex(e.target.value); if (h) setNewHex(h); } }}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addNew(); } }} />
       <button type="button" className="btn primary" disabled={busy || !newName.trim()} onClick={() => void addNew()}>{t('add')}</button>
       <button type="button" className="btn ghost" onClick={() => setAdding('')}>✕</button>
@@ -336,7 +346,8 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
         <div className="row between"><h3>{t('colours')}</h3>
           <button type="button" className="btn add-btn" onClick={() => openAdd('colour')}>+ {t('add')}</button></div>
         {adding === 'colour' && addBox(t('newColour'),
-          <input type="color" className="hex-pick" value={newHex} onChange={(e) => setNewHex(e.target.value)} />)}
+          <><input type="color" className="hex-pick" value={newHex} onChange={(e) => { setNewHex(e.target.value); setHexTouched(true); }} />
+            <datalist id="colour-names">{COLOUR_NAMES.filter((n) => !masters.colours.some((c) => c.name.toLowerCase() === n.toLowerCase())).map((n) => <option key={n} value={n} />)}</datalist></>)}
         <input className="small-input" placeholder="🔍" value={colourFilter} onChange={(e) => setColourFilter(e.target.value)} />
         <div className="chips">
           {shownColours.map((c) => (
