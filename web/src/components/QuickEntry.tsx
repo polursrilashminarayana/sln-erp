@@ -8,7 +8,7 @@ import CameraSnap from './CameraSnap';
 
 const ROW_SCHEMA = { type: 'OBJECT', properties: {
   brand: { type: 'STRING' }, name: { type: 'STRING', description: 'product name without brand, colour or size' },
-  category: { type: 'STRING' }, size: { type: 'STRING' }, colour: { type: 'STRING' }, sku: { type: 'STRING', description: 'item / style code if written, else empty' },
+  category: { type: 'STRING' }, size: { type: 'STRING' }, colour: { type: 'STRING' }, sku: { type: 'STRING', description: 'the SKU / item code / number exactly as written or said, else empty — never make one up' },
   mrp: { type: 'NUMBER' }, price: { type: 'NUMBER', description: 'selling price if written, else 0' }, cost: { type: 'NUMBER', description: 'purchase cost if written, else 0' },
   qty: { type: 'NUMBER', description: 'pieces' } }, required: ['name', 'qty'] };
 const ROWS = { type: 'OBJECT', properties: { rows: { type: 'ARRAY', items: ROW_SCHEMA },
@@ -105,7 +105,7 @@ export default function QuickEntry({ categories, colours, onCheck }: { categorie
         setBusy(t('looking'));
         const r = await askJson<{ rows: Record<string, unknown>[] }>(cfg!, [{ text: [
           `The shop owner said this (Tamil or English) while counting new stock: "${said}"`,
-          'Turn it into stock rows (one per size/colour with its quantity). "MRP 280" = MRP; "cost 130" or "vaangina vilai" = cost; "10 pieces" = qty. English product names.', lists,
+          'Turn it into stock rows (one per size/colour with its quantity). "SKU 1045" / "code 1045" / "kodu 1045" = sku (copy the number exactly, never make one up). "MRP 280" = MRP; "cost 130" or "vaangina vilai" = cost; "10 pieces" = qty. English product names.', lists,
         ].join('\n') + order(command) }], ROWS);
         setRows((cur) => tidy([...cur, ...(r.rows ?? []).map(toRow).filter((x) => x.name)]));
       } else setRows((cur) => tidy([...cur, rowFromSpeech(said)]));
@@ -114,14 +114,16 @@ export default function QuickEntry({ categories, colours, onCheck }: { categorie
   }
 
   const keyOf = (r: QRow) => [r.sku, r.brand, r.name, r.size, r.colour].join('|').toLowerCase();
+  const skuCount = new Map<string, number>(); rows.forEach((r) => { const k = r.sku.trim().toUpperCase(); if (k) skuCount.set(k, (skuCount.get(k) ?? 0) + 1); });
   const seen = new Map<string, number>(); rows.forEach((r) => seen.set(keyOf(r), (seen.get(keyOf(r)) ?? 0) + 1));
-  const issues = rows.map((r) => [...rowIssues(r, categories, colours), ...((seen.get(keyOf(r)) ?? 0) > 1 ? ['twice' as const] : [])]);
+  const issues = rows.map((r) => [...rowIssues(r, categories, colours), ...((seen.get(keyOf(r)) ?? 0) > 1 ? ['twice' as const] : []),
+    ...((seen.get(keyOf(r)) ?? 0) < 2 && (skuCount.get(r.sku.trim().toUpperCase()) ?? 0) > 1 ? ['skuTwice' as const] : [])]);
   const bad = issues.filter((x) => x.length).length;
-  const issueText: Record<Issue | 'twice', string> = { twice: t('issTwice'), noName: t('issNoName'), noCategory: t('issNoCategory'), noMrp: t('issNoMrp'), priceOverMrp: t('issPriceOverMrp'),
+  const issueText: Record<Issue | 'twice' | 'skuTwice', string> = { twice: t('issTwice'), skuTwice: t('issSkuTwice'), noSku: t('issNoSku'), noName: t('issNoName'), noCategory: t('issNoCategory'), noMrp: t('issNoMrp'), priceOverMrp: t('issPriceOverMrp'),
     costOverPrice: t('issCostOverPrice'), noQty: t('issNoQty'), newColour: t('issNewColour') };
   const set = (i: number, k: keyof QRow, v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const head: Record<keyof QRow, string> = { brand: t('brand'), name: t('productName'), category: t('category'), size: t('size'), colour: t('colour'),
-    sku: `${t('sku')} (${t('auto')})`, mrp: t('mrp'), price: t('sellingPrice'), cost: t('cost'), qty: t('qty') };
+    sku: t('sku'), mrp: t('mrp'), price: t('sellingPrice'), cost: t('cost'), qty: t('qty') };
 
   return (
     <div className="card quick-entry">
@@ -155,6 +157,17 @@ export default function QuickEntry({ categories, colours, onCheck }: { categorie
       {cam && <CameraSnap onDone={(fs) => void fromPhotos(fs)} onClose={() => setCam(false)} />}
       {!hasAi && <p className="small muted">{t('quickNoAi')} <a href="#/smart">{t('smartHelpers')}</a></p>}
       {rows.length > 0 && (<>
+        {rows.some((r) => !r.sku.trim()) && (
+          <form className="row gap small" onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget); const start = String(f.get('from') ?? '').trim();
+            const m = start.match(/^(.*?)(\d+)$/); if (!m) return;
+            let n = Number(m[2]); const w = m[2].length;
+            setRows((rs) => rs.map((r) => (r.sku.trim() ? r : { ...r, sku: `${m[1]}${String(n++).padStart(w, '0')}` })));
+          }}>
+            {t('skuFillFrom')}<input name="from" className="tiny" inputMode="numeric" placeholder="1001" style={{ width: 90 }} />
+            <button className="btn mini">{t('fill')}</button>
+          </form>)}
         {rows.some((r) => !r.category) && (
           <label className="row gap small">{t('categoryForEmpty')}
             <select value="" onChange={(e) => { const v = e.target.value; if (v) setRows((rs) => rs.map((r) => (r.category ? r : { ...r, category: v }))); }} style={{ width: 'auto' }}>
@@ -170,7 +183,7 @@ export default function QuickEntry({ categories, colours, onCheck }: { categorie
                       <option value="">—</option>{!categories.includes(r.category) && r.category && <option value={r.category}>{r.category} ?</option>}
                       {categories.map((c) => <option key={c} value={c}>{c}</option>)}</select>
                   : <input value={r[k]} list={k === 'colour' ? 'qe-colours' : undefined} inputMode={['mrp', 'price', 'cost', 'qty'].includes(k) ? 'decimal' : undefined}
-                      className={`qe-${k}`} onChange={(e) => set(i, k, e.target.value)} placeholder={k === 'sku' ? t('auto') : ''} />}</td>))}
+                      className={`qe-${k}`} onChange={(e) => set(i, k, e.target.value)} placeholder={k === 'sku' ? t('skuYours') : ''} />}</td>))}
                 <td className="nowrap">{is.length > 0 && <span className="pill warn" title={is.map((x) => issueText[x]).join(' · ')}>⚠ {is.length}</span>}
                   <button className="btn ghost mini" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>✕</button></td></tr>); })}</tbody>
           </table>

@@ -169,7 +169,8 @@ Bulk import has a **Quick stock entry** grid above the preview:
 
 - **📷 From photos**: photograph a handwritten or printed stock list, a supplier bill, price tags or labels (several at once). Gemini reads each item line into a row. You need the free Gemini key.
 - **🎤 Speak a line**: say for example "Fly Feel leggings black XL 10 pieces MRP 280 cost 130", in Tamil (த) or English. It works without a key, and works better with one.
-- **+ Row**: type a row yourself. Every cell can be edited, and empty SKUs are made automatically (e.g. `RAYPRI-BLU-XL`).
+- **+ Row**: type a row yourself. Every cell can be edited.
+- **SKU is your own number**: type it, write it on the paper, or say it ("SKU 1045 …", "code 1045 …", "கோடு 1045 …"). Nothing is made up. **Number the empty SKUs from** fills the empty SKUs in order (1001, 1002 …) only when you ask. A new item without a SKU, or one SKU used on two different rows, is marked ⚠.
 - **Check rows**:
   - Duplicate lines are added together.
   - Rows that match an item you already have (by SKU, or by name, size and colour) go to **Already in your items — add stock**, which adds the pieces as a stock correction at your branch.

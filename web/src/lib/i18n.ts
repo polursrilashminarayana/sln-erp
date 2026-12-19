@@ -1166,6 +1166,11 @@ export const en = {
   issNoQty: 'no quantity',
   issNewColour: 'unknown colour — check spelling',
   issTwice: 'same item twice — remove one if the same page was photographed twice (otherwise the pieces are added together)',
+  skuYours: 'your no.',
+  issNoSku: 'no SKU — type or say the number (not needed if the item already exists)',
+  issSkuTwice: 'this SKU is used on two different rows',
+  skuFillFrom: 'Number the empty SKUs in order, starting from:',
+  fill: 'Fill',
 } as const;
 
 export type Key = keyof typeof en;
@@ -2335,6 +2340,11 @@ export const ta: Record<Key, string> = {
   issNoQty: 'எண்ணிக்கை இல்லை',
   issNewColour: 'தெரியாத நிறம் — எழுத்தைச் சரிபார்க்கவும்',
   issTwice: 'ஒரே பொருள் இருமுறை — ஒரே பக்கத்தை இருமுறை படம் எடுத்திருந்தால் ஒன்றை நீக்கவும் (இல்லையெனில் எண்ணிக்கை கூட்டப்படும்)',
+  skuYours: 'உங்கள் எண்',
+  issNoSku: 'SKU இல்லை — எண்ணைத் தட்டச்சு செய்யவும் அல்லது சொல்லவும் (ஏற்கனவே உள்ள பொருளுக்குத் தேவையில்லை)',
+  issSkuTwice: 'இந்த SKU இரண்டு வெவ்வேறு வரிகளில் உள்ளது',
+  skuFillFrom: 'காலியான SKU-களை வரிசையாக எண்ணிடு, தொடக்கம்:',
+  fill: 'நிரப்பு',
 };
 
 export const dict: Record<Lang, Record<Key, string>> = { en, ta };

@@ -21,6 +21,8 @@ export function makeSku(r: QRow, used: Set<string>): string {
 export function rowFromSpeech(said: string): QRow {
   let s = said;
   const take = (re: RegExp) => { const m = s.match(re); if (m) s = s.replace(m[0], ' '); return m ? m[1] : ''; };
+  // "SKU 1045", "code 1045", "கோடு 1045" — the number you say becomes the SKU
+  const sku = take(/(?:\bsku\b|\bs\s?k\s?u\b|\bskew\b|\bcode\b|item (?:no|number)|எஸ் ?கே ?யூ|கோடு|கோட்)\s*(?:number|no\.?|நம்பர்)?\s*([0-9A-Za-z/_-]+)/i).toUpperCase();
   const mrp = take(/(?:mrp|எம்ஆர்பி|எம் ஆர் பி)\s*(?:rs\.?|₹|ரூபாய்)?\s*(\d+(?:\.\d+)?)/i);
   const price = take(/(?:selling|sale|விற்பனை)\s*(?:price|விலை)?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
   const cost = take(/(?:cost|வாங்கிய விலை|அடக்க விலை|purchase)\s*(?:price)?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
@@ -28,7 +30,7 @@ export function rowFromSpeech(said: string): QRow {
   const rest = p.colour ? ` ${p.text} `.replace(` ${p.colour} `, ' ') : p.text;
   const words = rest.split(' ').filter(Boolean);
   return { ...emptyRow(), name: words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' '), colour: p.colour ? titleCase(p.colour) : '',
-    size: p.size ?? '', qty: String(p.qty), mrp, price, cost };
+    size: p.size ?? '', qty: String(p.qty), mrp, price, cost, sku };
 }
 
 /** Rows → the spreadsheet shape parseRows() reads. */
@@ -67,10 +69,11 @@ export function tidyRows(rows: QRow[], categories: string[], colours: string[]):
   return out.sort((a, b) => (a.brand + a.name).localeCompare(b.brand + b.name) || a.colour.localeCompare(b.colour) || sizeRank(a.size) - sizeRank(b.size) || a.size.localeCompare(b.size));
 }
 
-export type Issue = 'noName' | 'noCategory' | 'noMrp' | 'priceOverMrp' | 'costOverPrice' | 'noQty' | 'newColour';
+export type Issue = 'noSku' | 'noName' | 'noCategory' | 'noMrp' | 'priceOverMrp' | 'costOverPrice' | 'noQty' | 'newColour';
 /** What looks wrong in a row, so nothing goes in by mistake. */
 export function rowIssues(r: QRow, categories: string[], colours: string[]): Issue[] {
   const out: Issue[] = [];
+  if (!r.sku.trim()) out.push('noSku');
   if (!r.name.trim()) out.push('noName');
   if (!categories.includes(r.category)) out.push('noCategory');
   const mrp = Number(r.mrp) || 0, price = Number(r.price) || mrp, cost = Number(r.cost) || 0;

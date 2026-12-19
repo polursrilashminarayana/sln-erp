@@ -35,7 +35,9 @@ describe('tidy and check', () => {
   });
   it('flags problems', () => {
     expect(rowIssues({ ...emptyRow(), name: 'A', category: 'Leggings', mrp: '200', price: '250', cost: '260', qty: '0' }, cats, []))
-      .toEqual(['priceOverMrp', 'costOverPrice', 'noQty']);
-    expect(rowIssues({ ...emptyRow(), name: 'A', category: 'x', qty: '1' }, cats, [])).toEqual(['noCategory', 'noMrp']);
+      .toEqual(['noSku', 'priceOverMrp', 'costOverPrice', 'noQty']);
+    expect(rowIssues({ ...emptyRow(), sku: '7', name: 'A', category: 'x', qty: '1' }, cats, [])).toEqual(['noCategory', 'noMrp']);
+    expect(rowFromSpeech('SKU 1045 cotton nighty red XL 5 pieces MRP 350')).toMatchObject({ sku: '1045', name: 'Cotton Nighty', size: 'XL', qty: '5', mrp: '350' });
+    expect(rowFromSpeech('கோடு 220 பட்டு சேலை').sku).toBe('220');
   });
 });

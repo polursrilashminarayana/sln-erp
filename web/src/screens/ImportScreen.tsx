@@ -10,7 +10,7 @@ import { rs } from '../lib/gst';
 import { offLabel } from '../lib/pricing';
 import { colourHex, COLOUR_NAMES } from '../lib/colourNames';
 import QuickEntry from '../components/QuickEntry';
-import { makeSku, toSheet, type QRow } from '../lib/quickEntry';
+import { toSheet, type QRow } from '../lib/quickEntry';
 import { bestMatches } from '../lib/aiMatch';
 import type { CatalogueRow } from '../lib/catalogue';
 
@@ -52,7 +52,6 @@ export default function ImportScreen() {
     const m = await loadMasters(); setMasters(m);
     const { data: cat } = await fetchAll<CatalogueRow>((a, b) => supabase.from('catalogue').select('*').order('variant_id').range(a, b));
     const bySku = new Map(cat.map((r) => [r.sku.toUpperCase(), r]));
-    const used = new Set(cat.map((r) => r.sku.toUpperCase()));
     const opts = categoryOptions(m.categories);
     const ins: StockIn[] = []; const fresh: QRow[] = [];
     // the same item read twice (two photos, photo + voice) → one row with the pieces added
@@ -77,7 +76,7 @@ export default function ImportScreen() {
         const lbl = same && opts.find((o) => o.id === same.category_id)?.label;
         if (same && lbl) row = { ...r, category: lbl, brand: r.brand || same.brand || '' };
       }
-      fresh.push({ ...row, sku: r.sku.trim().toUpperCase() || makeSku(r, used) });
+      fresh.push({ ...row, sku: r.sku.trim().toUpperCase() });
     });
     setStockIn(ins);
     const existing: ExistingProduct[] = Array.from(new Map(cat.map((r) => [r.product_id, r as unknown as ExistingProduct])).values());
