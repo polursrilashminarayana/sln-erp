@@ -553,3 +553,12 @@ label.chip.check { display: inline-flex; align-items: center; gap: 4px; margin: 
 .voice-msg { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker .row { gap: 6px; align-items: center; }
 .scanbox .voice-msg { max-width: 150px; }
+.qe-grid td { padding: 4px 3px; }
+.qe-grid input, .qe-grid select { min-width: 64px; padding: 6px 8px; }
+.qe-grid .qe-name { min-width: 160px; }
+.qe-grid select { min-width: 120px; }
+.qe-grid .qe-brand, .qe-grid .qe-colour { min-width: 80px; }
+.qe-grid .qe-mrp, .qe-grid .qe-price, .qe-grid .qe-cost, .qe-grid .qe-qty { width: 66px; min-width: 64px; }
+.qe-grid select.bad { border-color: var(--danger, #b3261e); }
+.btn.listening { animation: qe-pulse 1s infinite; }
+@keyframes qe-pulse { 50% { opacity: .6; } }

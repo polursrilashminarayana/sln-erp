@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { readSheet } from 'read-excel-file/browser';
 import writeExcelFile from 'write-excel-file/browser';
 import { supabase } from '../lib/supabase';
@@ -8,6 +8,12 @@ import { categoryOptions, loadMasters, type Masters } from '../lib/catalogue';
 import { parseRows, TEMPLATE_HEADERS, type ExistingProduct, type ParseResult } from '../lib/importParse';
 import { rs } from '../lib/gst';
 import { offLabel } from '../lib/pricing';
+import QuickEntry from '../components/QuickEntry';
+import { makeSku, toSheet, type QRow } from '../lib/quickEntry';
+import { bestMatches } from '../lib/aiMatch';
+import type { CatalogueRow } from '../lib/catalogue';
+
+interface StockIn { key: number; row: QRow; item: CatalogueRow; qty: number; on: boolean; how: 'sku' | 'match' }
 
 type Cell = string | number | boolean | Date | null;
 
@@ -38,6 +44,58 @@ export default function ImportScreen() {
   const [progress, setProgress] = useState('');
   const [done, setDone] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [stockIn, setStockIn] = useState<StockIn[]>([]);
+
+  async function checkQuick(rows: QRow[]) {
+    setResult(null); setDone([]); setProgress(''); setFileName('');
+    const m = await loadMasters(); setMasters(m);
+    const { data: cat } = await fetchAll<CatalogueRow>((a, b) => supabase.from('catalogue').select('*').order('variant_id').range(a, b));
+    const bySku = new Map(cat.map((r) => [r.sku.toUpperCase(), r]));
+    const used = new Set(cat.map((r) => r.sku.toUpperCase()));
+    const opts = categoryOptions(m.categories);
+    const ins: StockIn[] = []; const fresh: QRow[] = [];
+    // the same item read twice (two photos, photo + voice) → one row with the pieces added
+    const merged = new Map<string, QRow>();
+    for (const r of rows.filter((x) => x.name.trim() || x.sku.trim())) {
+      const k = [r.sku, r.brand, r.name, r.category, r.size, r.colour].map((x) => x.trim().toLowerCase()).join('|');
+      const o = merged.get(k);
+      merged.set(k, o ? { ...o, qty: String((parseInt(o.qty, 10) || 0) + (parseInt(r.qty, 10) || 0)) } : r);
+    }
+    [...merged.values()].forEach((r, i) => {
+      const qty = Math.max(0, parseInt(r.qty, 10) || 0);
+      const hit = r.sku ? bySku.get(r.sku.trim().toUpperCase()) : undefined;
+      if (hit) { ins.push({ key: i, row: r, item: hit, qty, on: qty > 0, how: 'sku' }); return; }
+      if (!r.sku) {
+        const mm = bestMatches({ text: [r.brand, r.name].join(' '), size: r.size, colour: r.colour }, cat, 2);
+        if (mm.sure && mm.list[0].s >= 85) { ins.push({ key: i, row: r, item: mm.list[0].r, qty, on: qty > 0, how: 'match' }); return; }
+      }
+      let row = r;
+      if (!r.category.trim()) {
+        // a new size/colour of a product you already have → take its category and brand
+        const same = cat.find((c) => c.product_name.trim().toLowerCase() === r.name.trim().toLowerCase() && (!r.brand || (c.brand ?? '').toLowerCase() === r.brand.trim().toLowerCase()));
+        const lbl = same && opts.find((o) => o.id === same.category_id)?.label;
+        if (same && lbl) row = { ...r, category: lbl, brand: r.brand || same.brand || '' };
+      }
+      fresh.push({ ...row, sku: r.sku.trim().toUpperCase() || makeSku(r, used) });
+    });
+    setStockIn(ins);
+    const existing: ExistingProduct[] = Array.from(new Map(cat.map((r) => [r.product_id, r as unknown as ExistingProduct])).values());
+    setResult(fresh.length ? parseRows(toSheet(fresh), m, new Set(cat.map((r) => r.sku.toUpperCase())), existing) : null);
+  }
+
+  async function addStock() {
+    const list = stockIn.filter((x) => x.on && x.qty > 0);
+    if (!list.length) return;
+    setBusy(true);
+    let ok = 0; const log: string[] = [];
+    for (const [i, x] of list.entries()) {
+      setProgress(`${i + 1} / ${list.length}: ${x.item.sku}`);
+      const { error } = await supabase.rpc('adjust_stock', { p_variant: x.item.variant_id, p_qty: x.qty, p_reason: 'Stock added (bulk entry)', p_branch: null });
+      if (error) log.push(`${x.item.sku}: ${error.message}`); else ok++;
+    }
+    setProgress(`${t('stockAdded')}: ${ok} ${t('items')}, ${list.reduce((a, x) => a + x.qty, 0)} ${t('pieces')}`);
+    setDone(log); setStockIn([]); setBusy(false);
+  }
 
   async function template() {
     const m = masters ?? await loadMasters(); setMasters(m);
@@ -113,6 +171,28 @@ export default function ImportScreen() {
         {fileName && <p className="small muted">{fileName}</p>}
       </div>
 
+      <QuickEntryLoader onCheck={checkQuick} />
+
+      {stockIn.length > 0 && (
+        <div className="card">
+          <h3>{t('alreadyInList')}</h3>
+          <p className="small muted">{t('alreadyInListHelp')}</p>
+          <table className="list">
+            <thead><tr><th /><th>{t('whatYouGave')}</th><th>{t('yourItem')}</th><th className="num">{t('stock')}</th><th className="num">{t('addQty')}</th></tr></thead>
+            <tbody>{stockIn.map((x) => (
+              <tr key={x.key}>
+                <td><input type="checkbox" checked={x.on} onChange={(e) => setStockIn((s) => s.map((y) => (y === x ? { ...y, on: e.target.checked } : y)))} style={{ width: 'auto' }} /></td>
+                <td className="small">{[x.row.brand, x.row.name, x.row.size, x.row.colour, x.row.sku].filter(Boolean).join(' · ')}</td>
+                <td><b className="mono">{x.item.sku}</b> {x.item.brand} {x.item.product_name} · {x.item.size} {x.item.colour ?? ''}{x.how === 'match' && <span className="pill warn">{t('matchedByName')}</span>}</td>
+                <td className="num">{x.item.stock_qty}</td>
+                <td className="num"><input className="tiny" inputMode="numeric" value={x.qty} onChange={(e) => setStockIn((s) => s.map((y) => (y === x ? { ...y, qty: Math.max(0, parseInt(e.target.value, 10) || 0) } : y)))} /></td>
+              </tr>))}</tbody>
+          </table>
+          <button className="btn primary" disabled={busy || !stockIn.some((x) => x.on && x.qty > 0)} onClick={addStock}>+ {t('addStockBtn')} ({stockIn.filter((x) => x.on).reduce((a, x) => a + x.qty, 0)} {t('pieces')})</button>
+          <p className="small muted">{t('addStockNote')}</p>
+        </div>
+      )}
+
       {result && (
         <div className="card">
           <p><b className="ok-text">{totalVariants} {t('rowsOk')}</b> ({result.products.length} {t('products').toLowerCase()}, {totalQty} {t('pieces')})
@@ -139,4 +219,12 @@ export default function ImportScreen() {
       {done.length > 0 && <div className="card">{done.map((d, i) => <p key={i} className="bad-text small">{d}</p>)}</div>}
     </section>
   );
+}
+
+/** Loads category and colour names for the quick entry grid. */
+function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[]) => void }) {
+  const [m, setM] = useState<Masters | null>(null);
+  useEffect(() => { void loadMasters().then(setM); }, []);
+  if (!m) return null;
+  return <QuickEntry categories={categoryOptions(m.categories).map((c) => c.label)} colours={m.colours.filter((c) => c.is_active).map((c) => c.name)} onCheck={onCheck} />;
 }

@@ -1,0 +1,43 @@
+// Quick stock entry for Bulk import: rows typed, read from a photo, or spoken — then checked like a spreadsheet.
+import { TEMPLATE_HEADERS } from './importParse';
+import { parseSpeech } from './voice';
+
+export interface QRow { brand: string; name: string; category: string; size: string; colour: string; sku: string; mrp: string; price: string; cost: string; qty: string }
+export const QCOLS: (keyof QRow)[] = ['brand', 'name', 'category', 'size', 'colour', 'sku', 'mrp', 'price', 'cost', 'qty'];
+export const emptyRow = (): QRow => ({ brand: '', name: '', category: '', size: '', colour: '', sku: '', mrp: '', price: '', cost: '', qty: '' });
+
+const code = (s: string, n: number) => s.toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean).map((w) => w.slice(0, n)).join('').slice(0, 6);
+/** A readable SKU like LEGFUL-BLA-XL that is not used yet. */
+export function makeSku(r: QRow, used: Set<string>): string {
+  const base = [code(r.name, 3) || 'ITEM', code(r.colour, 3), code(r.size, 4)].filter(Boolean).join('-').slice(0, 28);
+  let s = base; let i = 2;
+  while (used.has(s)) s = `${base}-${i++}`;
+  used.add(s);
+  return s;
+}
+
+/** Spoken line → row without AI: "Fly Feel leggings black XL 10 pieces MRP 280 cost 130". */
+export function rowFromSpeech(said: string): QRow {
+  let s = said;
+  const take = (re: RegExp) => { const m = s.match(re); if (m) s = s.replace(m[0], ' '); return m ? m[1] : ''; };
+  const mrp = take(/(?:mrp|எம்ஆர்பி|எம் ஆர் பி)\s*(?:rs\.?|₹|ரூபாய்)?\s*(\d+(?:\.\d+)?)/i);
+  const price = take(/(?:selling|sale|விற்பனை)\s*(?:price|விலை)?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
+  const cost = take(/(?:cost|வாங்கிய விலை|அடக்க விலை|purchase)\s*(?:price)?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
+  const p = parseSpeech(s);
+  const words = p.text.split(' ').filter((w) => w && w !== p.colour);
+  return { ...emptyRow(), name: words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' '), colour: p.colour ? p.colour[0].toUpperCase() + p.colour.slice(1) : '',
+    size: p.size ?? '', qty: String(p.qty), mrp, price, cost };
+}
+
+/** Rows → the spreadsheet shape parseRows() reads. */
+export function toSheet(rows: QRow[]): (string | number)[][] {
+  const H = [...TEMPLATE_HEADERS];
+  const at = (h: (typeof TEMPLATE_HEADERS)[number]) => H.indexOf(h);
+  return [H, ...rows.map((r) => {
+    const out: (string | number)[] = H.map(() => '');
+    out[at('Brand')] = r.brand; out[at('Product name')] = r.name; out[at('Category')] = r.category; out[at('Size')] = r.size;
+    out[at('Colour')] = r.colour; out[at('SKU')] = r.sku; out[at('MRP')] = r.mrp; out[at('Selling price')] = r.price;
+    out[at('Cost')] = r.cost; out[at('Opening stock')] = r.qty || '0';
+    return out;
+  })];
+}

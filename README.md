@@ -162,3 +162,17 @@ Preview: https://polursrilashminarayana.github.io/sln-erp/shop-preview.html (not
 - **Customer account**: mobile + 4–6 digit PIN (no OTP, 5 wrong PINs lock 15 min), my orders (only orders placed while logged in), saved address, write reviews. Forgot PIN: the owner deletes the account and the customer signs up again.
 - **ERP → Online selling → Offers, reviews & more**: coupons and automatic offers (percent / flat / free delivery, minimum order, minimum pieces for combos, max discount, dates, total uses, uses per mobile, show/hide); occasions (with photos) and lookbook; occasion ticks and video link per product; size charts per category; hide/show reviews; back-in-stock requests with one-tap WhatsApp. Online orders show the coupon discount; **Make bill** puts it on the GST bill as a bill discount.
 - Database: migration `0022_boutique.sql` (needs `0019_abroad.sql`): `shop_coupon`, `shop_account`/`shop_session`, `product_review`, `stock_notify`, `product.web_tags/web_video`, `online_order.coupon_code/discount/account`; public functions `shop_offers`, `quote_coupon`, `place_order_v2`, `shop_signup/login/logout/me`, `add_review`, `shop_reviews`, `shop_top_reviews`, `shop_extra`, `site_extra_public`, `notify_me`; `bill_online_order` and `track_order` updated. Until it is applied the preview still works (no coupons/login/reviews).
+
+## Bulk stock by photo and voice
+
+Bulk import has a **Quick stock entry** grid above the preview:
+
+- **📷 From photos**: photograph a handwritten or printed stock list, a supplier bill, price tags or labels (several at once). Gemini reads each item line into a row. You need the free Gemini key.
+- **🎤 Speak a line**: say for example "Fly Feel leggings black XL 10 pieces MRP 280 cost 130", in Tamil (த) or English. It works without a key, and works better with one.
+- **+ Row**: type a row yourself. Every cell can be edited, and empty SKUs are made automatically (e.g. `RAYPRI-BLU-XL`).
+- **Check rows**:
+  - Duplicate lines are added together.
+  - Rows that match an item you already have (by SKU, or by name, size and colour) go to **Already in your items — add stock**, which adds the pieces as a stock correction at your branch.
+  - Everything else goes through the normal import checks, then **Import**.
+  - New sizes of an existing product take that product's category.
+- Goods bought from a supplier should still go through Purchases (or Scan supplier bill), so that cost and GST are recorded.
