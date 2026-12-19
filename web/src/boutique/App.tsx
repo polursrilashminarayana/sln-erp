@@ -117,7 +117,7 @@ export default function App() {
           <h4>{s.t('contact')}</h4>
           <p>{s.site?.shop?.address}{s.site?.shop?.district ? `, ${s.site.shop.district}${/district/i.test(s.site.shop.district) ? '' : ' District'}` : ''}{s.site?.shop?.pincode ? ` – ${s.site.shop.pincode}` : ''}</p>
           <p>{s.siteX.hours}</p>
-          <p>{[...new Set([s.site?.shop?.phone, '8072558985', '9943048759'].filter(Boolean))].join(' · ')}</p>
+          <p>{[...new Set([...(s.site?.shop?.phone ?? '').split(/[,/]/), '8072558985', '9943048759'].map((x) => x.trim()).filter(Boolean))].join(' · ')}</p>
           {s.site?.shop?.gstin && <p className="b-muted">GSTIN {s.site.shop.gstin}</p>}
           <a href="#/book">📹 {s.t('videoCall')} / 🏬 {s.t('storeVisit')}</a>
           <CurrencyPicker />

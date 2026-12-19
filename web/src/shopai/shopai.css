@@ -42,7 +42,7 @@
 .ai-head small { font-size: 11.5px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-hbtn { width: 32px; height: 32px; border-radius: 50%; font-size: 16px !important; }
 .ai-hbtn:hover { background: rgba(255,255,255,.15) !important; }
-.ai-actions { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid #eee; overflow-x: auto; background: #fff; }
+.ai-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid #eee; background: #fff; }
 .ai-actions a, .ai-actions button { flex: none; border: 1px solid #e4dbe9; background: #fbf8fd; color: #3b1757; border-radius: 999px; padding: 6px 10px;
   font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .ai-actions a:hover, .ai-actions button:hover { border-color: var(--ai-accent, #4a1d6b); }
