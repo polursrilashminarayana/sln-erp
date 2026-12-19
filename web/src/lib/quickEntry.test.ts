@@ -18,3 +18,24 @@ describe('quick stock entry', () => {
     expect(s[1][TEMPLATE_HEADERS.indexOf('Opening stock')]).toBe('0');
   });
 });
+
+import { tidyRows, rowIssues, normSize } from './quickEntry';
+describe('tidy and check', () => {
+  const cats = ['Women › Kurtis', 'Leggings'];
+  it('normalises and sorts', () => {
+    const r = tidyRows([
+      { ...emptyRow(), name: 'rayon kurti', category: 'kurti', size: '2xl', colour: 'rama green', mrp: '₹1,299', qty: '3' },
+      { ...emptyRow(), name: 'Rayon Kurti', category: 'Kurtis', size: 'm', colour: 'Rama Green', mrp: '1299', qty: '2' },
+      { ...emptyRow(), name: 'leggings', category: 'leggings', size: 'free size', mrp: '280', qty: '4.0' },
+    ], cats, ['Rama Green']);
+    expect(r.map((x) => `${x.name}/${x.size}`)).toEqual(['Leggings/FREE', 'Rayon Kurti/M', 'Rayon Kurti/XXL']);
+    expect(r[2]).toMatchObject({ category: 'Women › Kurtis', colour: 'Rama Green', mrp: '1299' });
+    expect(r[0].qty).toBe('4');
+    expect(normSize('5 yrs')).toBe('5Y');
+  });
+  it('flags problems', () => {
+    expect(rowIssues({ ...emptyRow(), name: 'A', category: 'Leggings', mrp: '200', price: '250', cost: '260', qty: '0' }, cats, []))
+      .toEqual(['priceOverMrp', 'costOverPrice', 'noQty']);
+    expect(rowIssues({ ...emptyRow(), name: 'A', category: 'x', qty: '1' }, cats, [])).toEqual(['noCategory', 'noMrp']);
+  });
+});

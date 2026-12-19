@@ -562,3 +562,13 @@ label.chip.check { display: inline-flex; align-items: center; gap: 4px; margin: 
 .qe-grid select.bad { border-color: var(--danger, #b3261e); }
 .btn.listening { animation: qe-pulse 1s infinite; }
 @keyframes qe-pulse { 50% { opacity: .6; } }
+.qe-command { margin: 10px 0; padding: 10px 12px; border: 1px dashed var(--line, #d9cfe6); border-radius: 10px; background: var(--soft, #faf7fd); display: grid; gap: 6px; }
+.qe-command textarea { flex: 1; min-height: 44px; }
+.qe-grid tr.qe-bad td { background: #fff4e5; }
+.warn-text { color: #a15c00; } .ok-text { color: #1b7a3a; }
+.cam-modal { position: fixed; inset: 0; background: rgba(10,6,20,.8); z-index: 1000; display: grid; place-items: center; padding: 10px; }
+.cam-box { background: var(--card, #fff); border-radius: 14px; padding: 12px; width: min(760px, 100%); max-height: 100%; overflow: auto; display: grid; gap: 8px; }
+.cam-video { width: 100%; max-height: 62vh; background: #000; border-radius: 10px; object-fit: contain; }
+.cam-thumbs { display: flex; gap: 6px; overflow-x: auto; } .cam-thumbs span { position: relative; } .cam-thumbs img { height: 70px; border-radius: 6px; display: block; }
+.cam-thumbs button { position: absolute; top: 0; right: 0; background: #fff; }
+.cam-bar .grow { flex: 1; } .cam-shoot { font-size: 1.1em; padding: 10px 18px; }

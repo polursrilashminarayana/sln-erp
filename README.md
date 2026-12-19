@@ -189,3 +189,33 @@ Bulk import has a **Quick stock entry** grid above the preview:
 - **Fill from photo.** It can now add a new shop colour name that isn't in your list yet. The colour is created with its colour dot.
 - **Voice.** Tamil colour words are understood, e.g. ராமா கிரீன், கிளி பச்சை, மயில் நீலம், அரக்கு, காவி, மெஹந்தி.
 - **Changing a colour.** You can still change any colour dot by hand.
+
+## Bulk add with the camera and your command
+
+In Quick stock entry (Bulk import):
+
+**📸 Camera**
+- Opens the live back camera (on a phone or a laptop).
+- Take as many photos as you need: one page, bill or tag per photo. You can turn on the 🔦 torch where the phone allows it.
+- Press **Read photos** when you're done.
+- If the browser blocks the camera, **Phone camera / gallery** opens the phone's own camera app instead.
+
+**🗣 Your command**
+- Type or speak instructions, for example: "All are Kurtis, brand Fly Feel, MRP 599, selling 499, cost 260, sizes M L XL XXL 2 each".
+- The command is used for every photo and voice line. It is remembered on this device.
+- **Apply command to rows** changes the rows you already have.
+
+**Accuracy**
+- **Read every photo twice** (on by default): a second Gemini pass checks the first reading against the photo, line by line.
+- If the paper has a total written on it, the total is compared with the rows.
+- Rows are always tidied and arranged without AI:
+  - sizes (2xl → XXL, free size → FREE, 5 yrs → 5Y)
+  - colour names, categories, ₹ and commas in numbers
+  - sorted by product → colour → size
+- Every row is checked, and rows with a problem are marked ⚠:
+  - no category or MRP
+  - selling price above MRP
+  - cost not below selling price
+  - no quantity
+  - unknown colour
+  - the same item read twice

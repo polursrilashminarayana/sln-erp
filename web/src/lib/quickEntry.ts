@@ -43,3 +43,41 @@ export function toSheet(rows: QRow[]): (string | number)[][] {
     return out;
   })];
 }
+
+// ── Tidy and check (no AI: same input → same result) ──
+import { colourHex, titleCase as tc } from './colourNames';
+const SIZE_SEQ = ['NB', 'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '4XL', '5XL', '6XL', 'FREE'];
+export function normSize(s: string): string {
+  const x = s.trim().toUpperCase().replace(/\s+/g, '').replace(/^FREESIZE$|^FS$/, 'FREE').replace(/^2XL$/, 'XXL').replace(/^3XL$/, 'XXXL').replace(/^XXXXL$/, '4XL');
+  return x.replace(/(\d+)-(\d+)(Y|YRS|YEARS)$/, '$1-$2Y').replace(/^(\d+)(Y|YRS|YEARS)$/, '$1Y');
+}
+const sizeRank = (s: string) => { const i = SIZE_SEQ.indexOf(s); if (i >= 0) return 1000 + i; const n = parseFloat(s); return Number.isNaN(n) ? 5000 : n; };
+const num = (s: string) => { const v = s.replace(/[₹,\s]|rs\.?/gi, ''); return v === '' || Number.isNaN(Number(v)) ? '' : String(Number(v)); };
+
+/** Fix spelling of sizes, colours, numbers and categories, then sort: product → colour → size. */
+export function tidyRows(rows: QRow[], categories: string[], colours: string[]): QRow[] {
+  const cat = (c: string) => {
+    const x = c.trim().toLowerCase(); if (!x) return '';
+    return categories.find((k) => k.toLowerCase() === x) ?? categories.find((k) => k.toLowerCase().split(' › ').pop() === x)
+      ?? categories.find((k) => k.toLowerCase().split(' › ').pop() === x.replace(/s$/, '') || k.toLowerCase().split(' › ').pop() === `${x}s`) ?? c.trim();
+  };
+  const col = (c: string) => { const x = c.trim(); if (!x) return ''; return colours.find((k) => k.toLowerCase() === x.toLowerCase()) ?? tc(x); };
+  const out = rows.map((r) => ({ ...r, brand: r.brand.trim(), name: tc(r.name).replace(/\bT Shirt\b/i, 'T-Shirt'), category: cat(r.category), size: normSize(r.size),
+    colour: col(r.colour), sku: r.sku.trim().toUpperCase(), mrp: num(r.mrp), price: num(r.price), cost: num(r.cost), qty: String(Math.max(0, Math.round(Number(num(r.qty)) || 0))) }));
+  return out.sort((a, b) => (a.brand + a.name).localeCompare(b.brand + b.name) || a.colour.localeCompare(b.colour) || sizeRank(a.size) - sizeRank(b.size) || a.size.localeCompare(b.size));
+}
+
+export type Issue = 'noName' | 'noCategory' | 'noMrp' | 'priceOverMrp' | 'costOverPrice' | 'noQty' | 'newColour';
+/** What looks wrong in a row, so nothing goes in by mistake. */
+export function rowIssues(r: QRow, categories: string[], colours: string[]): Issue[] {
+  const out: Issue[] = [];
+  if (!r.name.trim()) out.push('noName');
+  if (!categories.includes(r.category)) out.push('noCategory');
+  const mrp = Number(r.mrp) || 0, price = Number(r.price) || mrp, cost = Number(r.cost) || 0;
+  if (!mrp) out.push('noMrp');
+  if (mrp && price > mrp) out.push('priceOverMrp');
+  if (cost && price && cost >= price) out.push('costOverPrice');
+  if (!(Number(r.qty) > 0)) out.push('noQty');
+  if (r.colour && !colours.some((c) => c.toLowerCase() === r.colour.toLowerCase()) && !colourHex(r.colour)) out.push('newColour');
+  return out;
+}
