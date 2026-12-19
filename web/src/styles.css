@@ -608,3 +608,7 @@ label.chip.check { display: inline-flex; align-items: center; gap: 4px; margin: 
 .cg-table input.tiny { width: 58px; text-align: right; }
 .cg-table tr.muted td { opacity: .75; }
 .chart-grid label.small input, .chart-grid label.small select { display: block; }
+.cg-sizes > .row { margin: 4px 0; }
+.cg-size { border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 2px 8px; }
+.cg-size.on { border-color: var(--brand, #6b3fa0); font-weight: 600; }
+.cg-sizes input.bad { border-color: var(--danger, #b3261e); }

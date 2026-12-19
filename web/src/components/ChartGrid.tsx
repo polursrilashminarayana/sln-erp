@@ -3,6 +3,7 @@ import { useSession } from '../lib/session';
 import { useAiCfg } from '../lib/aiCfg';
 import { askJson, fileToPart } from '../lib/ai';
 import { loadCards, type CardSetup } from '../lib/cards';
+import { supabase } from '../lib/supabase';
 import { cardNum, cellQty, chartCards, chartRows, qtyKey, type ChartHead } from '../lib/chartGrid';
 import { colourHex } from '../lib/colourNames';
 import type { QRow } from '../lib/quickEntry';
@@ -15,7 +16,7 @@ const NOTE_SCHEMA = { type: 'OBJECT', properties: { lines: { type: 'ARRAY', item
   size: { type: 'STRING' }, card: { type: 'STRING' }, qty: { type: 'STRING', description: 'exactly as written, e.g. "9" or "9+5"' } }, required: ['size', 'card', 'qty'] } } }, required: ['lines'] };
 
 /** Colour-chart bulk add: type the product once, fill pieces per card × size, every card is made (0 when empty). */
-export default function ChartGrid({ categories, onCheck }: { categories: string[]; onCheck: (rows: QRow[]) => void }) {
+export default function ChartGrid({ categories, sizeSets, onCheck }: { categories: string[]; sizeSets: { name: string; sizes: string[] }[]; onCheck: (rows: QRow[]) => void }) {
   const { t, isOwner } = useSession();
   const { cfg } = useAiCfg();
   const [setup, setSetup] = useState<CardSetup | null>(null);
@@ -25,23 +26,40 @@ export default function ChartGrid({ categories, onCheck }: { categories: string[
   const [showCards, setShowCards] = useState(false);
   const [busy, setBusy] = useState('');
   const [cam, setCam] = useState(false);
+  const [prefixes, setPrefixes] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { void loadCards().then(setSetup); }, []);
+  useEffect(() => { void loadCards().then((s) => { setSetup(s); setPrefixes(s.rule.prefixes); }); }, []);
   const ruleSizes = Object.keys(setup?.rule.prefixes ?? {});
   useEffect(() => { if (!sizes.length && ruleSizes.length) setSizes(ruleSizes); }, [ruleSizes.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  // every size from your size sets (and any size that has a prefix), in order
+  const allSizes = [...new Set([...sizeSets.flatMap((z) => z.sizes.map((x) => x.toUpperCase())), ...ruleSizes])];
+  const order = (l: string[]) => allSizes.filter((x) => l.includes(x));
+  const toggle = (l: string[], on: boolean) => setSizes(order(on ? [...new Set([...sizes, ...l])] : sizes.filter((x) => !l.includes(x))));
+  const pre = (sz: string) => prefixes[sz] ?? '';
+  const dupPrefix = sizes.filter((a, i) => pre(a) && sizes.some((b, j) => j !== i && pre(b) === pre(a)));
+  const noPrefix = sizes.filter((x) => !pre(x));
+  const withPrefixes: CardSetup | null = setup ? { ...setup, rule: { ...setup.rule, prefixes } } : null;
+  async function savePrefixes() {
+    if (!isOwner || !setup) return;
+    const clean = Object.fromEntries(Object.entries(prefixes).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k.toUpperCase(), v.trim()]));
+    if (JSON.stringify(clean) === JSON.stringify(setup.rule.prefixes)) return;
+    const { error } = await supabase.from('setting').update({ value: { on: setup.rule.on, prefixes: clean } }).eq('key', 'sku_rule');
+    if (error) setMsg(error.message); else setSetup({ ...setup, rule: { ...setup.rule, prefixes: clean } });
+  }
   const keepHead = (h: ChartHead) => { setHead(h); try { localStorage.setItem(KEEP, JSON.stringify(h)); } catch { /* */ } };
 
   const cards = useMemo(() => chartCards(setup, head.brand), [setup, head.brand]);
   const brands = [...new Set((setup?.cards ?? []).map((c) => c.brand).filter(Boolean))];
   // only one brand chart saved → fill it in automatically
   useEffect(() => { if (!head.brand.trim() && brands.length === 1) keepHead({ ...head, brand: brands[0] }); }, [brands.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = chartRows(head, sizes, cards, qty, setup);
+  const rows = chartRows(head, sizes, cards, qty, withPrefixes);
   const pcs = rows.reduce((a, r) => a + (Number(r.qty) || 0), 0);
   const sizeTotal = (s: string) => cards.reduce((a, c) => a + cellQty(qty[qtyKey(c.card, s)] ?? ''), 0);
   const missing = [!head.brand.trim() && t('brand'), !head.name.trim() && t('productName'), !head.category && t('category'), !head.mrp && t('mrp'),
-    !sizes.length && t('size')].filter(Boolean) as string[];
+    !sizes.length && t('size'), noPrefix.length > 0 && `${t('chartNeedPrefix')}: ${noPrefix.join(', ')}`,
+    dupPrefix.length > 0 && `${t('chartSamePrefix')}: ${[...new Set(dupPrefix)].join(', ')}`].filter(Boolean) as string[];
 
   async function readNote(f: File) {
     if (!cfg?.gemini_key) { setMsg(t('aiNeedsKey')); return; }
@@ -86,13 +104,26 @@ export default function ChartGrid({ categories, onCheck }: { categories: string[
         <label className="small">{t('cost')}<input className="tiny" inputMode="decimal" value={head.cost} onChange={(e) => keepHead({ ...head, cost: e.target.value })} placeholder="130" /></label>
       </div>
 
-      <div className="row gap wrap small">
-        <b>{t('size')}:</b>
-        {ruleSizes.length === 0 && <span className="warn-text">{t('chartNoRule')}</span>}
-        {ruleSizes.map((s) => (
-          <label key={s} className="inline"><input type="checkbox" style={{ width: 'auto' }} checked={sizes.includes(s)}
-            onChange={(e) => setSizes(e.target.checked ? ruleSizes.filter((x) => x === s || sizes.includes(x)) : sizes.filter((x) => x !== s))} />
-            {s} <span className="muted">({setup?.rule.prefixes[s]}…)</span></label>))}
+      <div className="cg-sizes small">
+        <div className="row gap wrap"><b>{t('size')}:</b>
+          {sizeSets.map((z) => { const l = z.sizes.map((x) => x.toUpperCase()); const all = l.every((x) => sizes.includes(x)); return (
+            <button key={z.name} className={`btn mini ${all ? 'primary' : 'ghost'}`} onClick={() => toggle(l, !all)}>{z.name}</button>); })}
+          {sizes.length > 0 && <button className="btn ghost mini" onClick={() => setSizes([])}>✕</button>}
+        </div>
+        <div className="row gap wrap">
+          {allSizes.map((sz) => (
+            <label key={sz} className={`inline cg-size ${sizes.includes(sz) ? 'on' : ''}`}>
+              <input type="checkbox" style={{ width: 'auto' }} checked={sizes.includes(sz)} onChange={(e) => toggle([sz], e.target.checked)} />{sz}
+            </label>))}
+        </div>
+        {sizes.length > 0 && <div className="row gap wrap">
+          <span className="muted">{t('chartSkuStart')}:</span>
+          {sizes.map((sz) => (
+            <label key={sz} className="inline">{sz}
+              <input className={`tiny ${pre(sz) ? '' : 'bad'}`} style={{ width: 64 }} value={pre(sz)} placeholder="—" disabled={!isOwner}
+                onChange={(e) => setPrefixes({ ...prefixes, [sz]: e.target.value.trim() })} onBlur={() => void savePrefixes()} />
+            </label>))}
+        </div>}
       </div>
 
       {head.brand.trim() && cards.length === 0 && <p className="warn-text small">{t('chartNoCards')}</p>}

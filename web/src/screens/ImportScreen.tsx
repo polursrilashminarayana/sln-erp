@@ -234,7 +234,7 @@ function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[]) => void }) {
   if (!m) return null;
   const cats = categoryOptions(m.categories).map((c) => c.label);
   return <>
-    <ChartGrid categories={cats} onCheck={onCheck} />
+    <ChartGrid categories={cats} sizeSets={m.sizeSets} onCheck={onCheck} />
     <QuickEntry categories={categoryOptions(m.categories).map((c) => c.label)} colours={[...new Set([...m.colours.filter((c) => c.is_active).map((c) => c.name), ...COLOUR_NAMES])]} onCheck={onCheck} />
   </>;
 }
