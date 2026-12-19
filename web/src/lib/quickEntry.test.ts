@@ -41,4 +41,7 @@ describe('tidy and check', () => {
     expect(rowFromSpeech('கோடு 220 பட்டு சேலை').sku).toBe('220');
     expect(rowFromSpeech('card 54 leggings XL 3')).toMatchObject({ card: '54', size: 'XL', qty: '3' });
   });
+  it('reads blouse lining lengths', () => {
+    expect(['80 cm', '1 mtr', '1 Meter', '80cms', '1m'].map(normSize)).toEqual(['80CM', '1M', '1M', '80CM', '1M']);
+  });
 });

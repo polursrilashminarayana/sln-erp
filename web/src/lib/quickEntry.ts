@@ -52,9 +52,16 @@ import { colourHex, titleCase as tc } from './colourNames';
 const SIZE_SEQ = ['NB', 'XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '4XL', '5XL', '6XL', 'FREE'];
 export function normSize(s: string): string {
   const x = s.trim().toUpperCase().replace(/\s+/g, '').replace(/^FREESIZE$|^FS$/, 'FREE').replace(/^2XL$/, 'XXL').replace(/^3XL$/, 'XXXL').replace(/^XXXXL$/, '4XL');
+  // lengths (blouse lining / bits): "80 cm" → 80CM, "1 mtr" / "1 meter" → 1M
+  const len = x.match(/^(\d+(?:\.\d+)?)(CM|CMS|M|MT|MTR|MTRS|METER|METERS|METRE|METRES)$/);
+  if (len) return `${len[1]}${len[2].startsWith('C') ? 'CM' : 'M'}`;
   return x.replace(/(\d+)-(\d+)(Y|YRS|YEARS)$/, '$1-$2Y').replace(/^(\d+)(Y|YRS|YEARS)$/, '$1Y');
 }
-const sizeRank = (s: string) => { const i = SIZE_SEQ.indexOf(s); if (i >= 0) return 1000 + i; const n = parseFloat(s); return Number.isNaN(n) ? 5000 : n; };
+const sizeRank = (s: string) => {
+  const i = SIZE_SEQ.indexOf(s); if (i >= 0) return 1000 + i;
+  const len = s.match(/^(\d+(?:\.\d+)?)(CM|M)$/); if (len) return 9000 + parseFloat(len[1]) / (len[2] === 'CM' ? 100 : 1); // 80CM before 1M
+  const n = parseFloat(s); return Number.isNaN(n) ? 5000 : n;
+};
 const num = (s: string) => { const v = s.replace(/[₹,\s]|rs\.?/gi, ''); return v === '' || Number.isNaN(Number(v)) ? '' : String(Number(v)); };
 
 /** Fix spelling of sizes, colours, numbers and categories, then sort: product → colour → size. */
