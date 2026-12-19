@@ -39,39 +39,58 @@ import Marketplaces from './screens/Marketplaces';
 import OrderAlerts from './components/OrderAlerts';
 
 type Page = 'dashboard' | 'transfers' | 'marketplaces' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
-const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
-  { page: 'dashboard', label: 'dashboard', ownerOnly: false },
-  { page: 'reports', label: 'reports', ownerOnly: true },
-  { page: 'smart', label: 'smartHelpers', ownerOnly: true },
-  { page: 'pos', label: 'billing', ownerOnly: false },
-  { page: 'sales', label: 'sales', ownerOnly: false },
-  { page: 'online', label: 'onlineOrders', ownerOnly: true },
-  { page: 'marketplaces', label: 'marketplaces', ownerOnly: true },
-  { page: 'customers', label: 'customers', ownerOnly: true },
-  { page: 'attendance', label: 'attendance', ownerOnly: false },
-  { page: 'products', label: 'products', ownerOnly: false },
-  { page: 'stock', label: 'stockTitle', ownerOnly: true },
-  { page: 'transfers', label: 'transfers', ownerOnly: false },
-  { page: 'purchases', label: 'purchases', ownerOnly: true },
-  { page: 'orders', label: 'purchaseOrders', ownerOnly: true },
-  { page: 'suppliers', label: 'suppliers', ownerOnly: true },
-  { page: 'money', label: 'moneyTitle', ownerOnly: true },
-  { page: 'books', label: 'books', ownerOnly: true },
-  { page: 'gst', label: 'gstReturns', ownerOnly: true },
-  { page: 'payroll', label: 'payroll', ownerOnly: true },
-  { page: 'tags', label: 'priceTags', ownerOnly: false },
-  { page: 'website', label: 'website', ownerOnly: true },
-  { page: 'masters', label: 'masters', ownerOnly: true },
-  { page: 'import', label: 'importItems', ownerOnly: true },
-  { page: 'shop', label: 'shop', ownerOnly: true },
-  { page: 'branches', label: 'branches', ownerOnly: true },
-  { page: 'years', label: 'years', ownerOnly: true },
-  { page: 'staff', label: 'salesStaff', ownerOnly: true },
-  { page: 'users', label: 'users', ownerOnly: true },
-  { page: 'activity', label: 'activity', ownerOnly: true },
-  { page: 'backup', label: 'backup', ownerOnly: true },
-  { page: 'apps', label: 'apps', ownerOnly: false },
+interface NavItem { page: Page; label: Key; ownerOnly: boolean }
+// Related pages sit together: one heading in the menu, and a tab strip on top of each page.
+const GROUPS: { id: string; label: Key; icon: string; items: NavItem[] }[] = [
+  { id: 'home', label: 'dashboard', icon: '🏠', items: [
+    { page: 'dashboard', label: 'dashboard', ownerOnly: false },
+    { page: 'reports', label: 'reports', ownerOnly: true },
+    { page: 'smart', label: 'smartHelpers', ownerOnly: true },
+  ] },
+  { id: 'sales', label: 'grpSales', icon: '🧾', items: [
+    { page: 'pos', label: 'billing', ownerOnly: false },
+    { page: 'sales', label: 'sales', ownerOnly: false },
+    { page: 'customers', label: 'customers', ownerOnly: true },
+  ] },
+  { id: 'online', label: 'grpOnline', icon: '🌐', items: [
+    { page: 'online', label: 'onlineOrders', ownerOnly: true },
+    { page: 'website', label: 'website', ownerOnly: true },
+    { page: 'marketplaces', label: 'marketplaces', ownerOnly: true },
+  ] },
+  { id: 'stock', label: 'grpStock', icon: '👗', items: [
+    { page: 'products', label: 'products', ownerOnly: false },
+    { page: 'stock', label: 'stockTitle', ownerOnly: true },
+    { page: 'tags', label: 'priceTags', ownerOnly: false },
+    { page: 'transfers', label: 'transfers', ownerOnly: false },
+    { page: 'import', label: 'importItems', ownerOnly: true },
+    { page: 'masters', label: 'masters', ownerOnly: true },
+  ] },
+  { id: 'purchase', label: 'grpPurchase', icon: '📦', items: [
+    { page: 'purchases', label: 'purchases', ownerOnly: true },
+    { page: 'orders', label: 'purchaseOrders', ownerOnly: true },
+    { page: 'suppliers', label: 'suppliers', ownerOnly: true },
+  ] },
+  { id: 'staff', label: 'grpStaff', icon: '👥', items: [
+    { page: 'attendance', label: 'attendance', ownerOnly: false },
+    { page: 'staff', label: 'salesStaff', ownerOnly: true },
+    { page: 'payroll', label: 'grpSalaryIncentive', ownerOnly: true },
+  ] },
+  { id: 'accounts', label: 'grpAccounts', icon: '📒', items: [
+    { page: 'money', label: 'moneyTitle', ownerOnly: true },
+    { page: 'books', label: 'books', ownerOnly: true },
+    { page: 'gst', label: 'gstReturns', ownerOnly: true },
+  ] },
+  { id: 'settings', label: 'grpSettings', icon: '⚙️', items: [
+    { page: 'shop', label: 'shop', ownerOnly: true },
+    { page: 'branches', label: 'branches', ownerOnly: true },
+    { page: 'years', label: 'years', ownerOnly: true },
+    { page: 'users', label: 'users', ownerOnly: true },
+    { page: 'activity', label: 'activity', ownerOnly: true },
+    { page: 'backup', label: 'backup', ownerOnly: true },
+    { page: 'apps', label: 'apps', ownerOnly: false },
+  ] },
 ];
+const NAV: NavItem[] = GROUPS.flatMap((g) => g.items);
 
 function pageFromHash(): Page {
   const h = location.hash.replace('#/', '') as Page;
@@ -84,6 +103,11 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [menuOpen, setMenuOpen] = useState(false);
   const [newOrders, setNewOrders] = useState(0);
+  const [openGroups, setOpenGroups] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('sln.navOpen') ?? '[]') as string[]; } catch { return []; } });
+  const toggleGroup = (id: string) => {
+    const next = openGroups.includes(id) ? openGroups.filter((x) => x !== id) : [...openGroups, id];
+    setOpenGroups(next); localStorage.setItem('sln.navOpen', JSON.stringify(next));
+  };
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -113,6 +137,8 @@ export default function App() {
 
   const visible = NAV.filter((n) => !n.ownerOnly || isOwner);
   const current = visible.some((n) => n.page === page) ? page : 'dashboard';
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.ownerOnly || isOwner) })).filter((g) => g.items.length > 0);
+  const currentGroup = groups.find((g) => g.items.some((n) => n.page === current));
 
   return (
     <div className="shell">
@@ -129,14 +155,38 @@ export default function App() {
       </header>
       {!online && <div className="offline">{t('offline')}</div>}
       <nav className={menuOpen ? 'side open' : 'side'}>
-        {visible.map((n) => (
-          <a key={n.page} href={`#/${n.page}`} className={current === n.page ? 'active' : ''} onClick={() => setMenuOpen(false)}>
-            {t(n.label)}{n.page === 'online' && newOrders > 0 && <span className="nav-badge">{newOrders}</span>}
-          </a>
-        ))}
+        {groups.map((g) => {
+          if (g.items.length === 1) {
+            const n = g.items[0];
+            return <a key={g.id} href={`#/${n.page}`} className={current === n.page ? 'active' : ''} onClick={() => setMenuOpen(false)}>{g.icon} {t(n.label)}</a>;
+          }
+          const isOpen = openGroups.includes(g.id) || g === currentGroup;
+          const badge = g.id === 'online' && newOrders > 0;
+          return (
+            <div key={g.id} className="nav-group">
+              <button className={`nav-head ${g === currentGroup ? 'here' : ''}`} aria-expanded={isOpen} onClick={() => toggleGroup(g.id)}>
+                <span>{g.icon} {t(g.label)}{badge && !isOpen && <span className="nav-badge">{newOrders}</span>}</span><span className="caret">{isOpen ? '▾' : '▸'}</span>
+              </button>
+              {isOpen && g.items.map((n) => (
+                <a key={n.page} href={`#/${n.page}`} className={`sub ${current === n.page ? 'active' : ''}`} onClick={() => setMenuOpen(false)}>
+                  {t(n.label)}{n.page === 'online' && newOrders > 0 && <span className="nav-badge">{newOrders}</span>}
+                </a>
+              ))}
+            </div>
+          );
+        })}
       </nav>
       <main className="content">
         {isOwner && <OrderAlerts page={current} onCount={setNewOrders} />}
+        {currentGroup && currentGroup.items.length > 1 && (
+          <div className="group-tabs no-print" role="tablist">
+            {currentGroup.items.map((n) => (
+              <a key={n.page} role="tab" aria-selected={current === n.page} href={`#/${n.page}`} className={current === n.page ? 'on' : ''}>
+                {t(n.label)}{n.page === 'online' && newOrders > 0 && <span className="nav-badge">{newOrders}</span>}
+              </a>
+            ))}
+          </div>
+        )}
         {current === 'dashboard' && <Dashboard />}
         {current === 'pos' && <Pos />}
         {current === 'sales' && <Sales />}

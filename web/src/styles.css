@@ -491,3 +491,15 @@ h1 { letter-spacing: .02em; }
 @media (max-width: 800px) { .split-grid { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .split-row { grid-template-columns: 1fr 1fr; } .split-row .split-total { grid-column: span 2; } .split-row b { font-size: 18px; } }
 .nav-badge { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 99px; background: #c62828; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+
+/* grouped side menu + page tabs */
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-head { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: 0; color: #f5e6b8; font: inherit; font-weight: 600; text-align: left; padding: 10px 12px; border-radius: 8px; cursor: pointer; }
+.nav-head:hover { background: rgba(255,255,255,.08); }
+.nav-head.here { color: #fff; }
+.nav-head .caret { opacity: .7; font-size: 12px; }
+.side a.sub { padding: 8px 12px 8px 34px; font-size: 14px; }
+.group-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 14px; padding-bottom: 2px; border-bottom: 2px solid #e6ddee; scrollbar-width: none; }
+.group-tabs a { flex: none; padding: 8px 14px; border-radius: 10px 10px 0 0; text-decoration: none; color: #62586d; font-weight: 500; white-space: nowrap; }
+.group-tabs a.on { background: var(--maroon, #4b1d6b); color: #ebd89a; font-weight: 600; }
+.group-tabs a:hover:not(.on) { background: #f4eef8; }
