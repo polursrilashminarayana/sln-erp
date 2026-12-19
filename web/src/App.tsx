@@ -36,6 +36,7 @@ import AppsPage from './screens/AppsPage';
 import Smart from './screens/Smart';
 import Transfers from './screens/Transfers';
 import Marketplaces from './screens/Marketplaces';
+import OrderAlerts from './components/OrderAlerts';
 
 type Page = 'dashboard' | 'transfers' | 'marketplaces' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 const NAV: { page: Page; label: Key; ownerOnly: boolean }[] = [
@@ -82,6 +83,7 @@ export default function App() {
   const [page, setPage] = useState<Page>(pageFromHash());
   const [online, setOnline] = useState(navigator.onLine);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [newOrders, setNewOrders] = useState(0);
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -115,7 +117,7 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <button className="btn ghost menu-btn" aria-label="Menu" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
+        <button className="btn ghost menu-btn" aria-label="Menu" onClick={() => setMenuOpen(!menuOpen)}>☰{newOrders > 0 && <span className="nav-badge">{newOrders}</span>}</button>
         <Brand />
         <div className="spacer" />
         <select aria-label={t('language')} value={lang} onChange={(e) => setLang(e.target.value as 'en' | 'ta')}>
@@ -129,11 +131,12 @@ export default function App() {
       <nav className={menuOpen ? 'side open' : 'side'}>
         {visible.map((n) => (
           <a key={n.page} href={`#/${n.page}`} className={current === n.page ? 'active' : ''} onClick={() => setMenuOpen(false)}>
-            {t(n.label)}
+            {t(n.label)}{n.page === 'online' && newOrders > 0 && <span className="nav-badge">{newOrders}</span>}
           </a>
         ))}
       </nav>
       <main className="content">
+        {isOwner && <OrderAlerts page={current} onCount={setNewOrders} />}
         {current === 'dashboard' && <Dashboard />}
         {current === 'pos' && <Pos />}
         {current === 'sales' && <Sales />}

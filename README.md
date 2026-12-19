@@ -135,3 +135,7 @@ All apps open the same live ERP, so they update by themselves and every device s
    - Set the key once in the app (*Backup → Backup key*), then add the same key in GitHub: *Settings → Secrets and variables → Actions → New secret*, name `BACKUP_KEY`.
    - To open a copy on a computer: `gpg -d sln-erp-backup-DATE.json.gz.gpg | gunzip > backup.json` and type the backup key.
    - GitHub pauses scheduled workflows after 60 days without any change to the repository; it re-enables with one click on the Actions page. The nightly database copy (1) is not affected.
+
+## Online order alerts + shop / online sale (added 19 Dec 2026, owner)
+- **Order alerts**: the ERP checks for new website orders every 30 seconds on any screen. A new order rings a bell sound, vibrates the phone, shows a phone/computer notification (tap → Online orders), a yellow banner, a red count on the menu and the app icon, and the count in the tab title. Turn on once with *Turn on order alerts*; *Order sound* (Dashboard / Online orders) switches the ring off or on. Works while the ERP is open (also in the background tab / installed app).
+- **Dashboard → Shop sale · Online sale · Total**, for the day and the month: shop bills, online bills (website orders after *Make bill* + Meesho / Amazon / Flipkart, each shown), total, a shop/online bar, new orders and orders not billed yet (with value). The WhatsApp daily summary includes the split. Server function `sales_split(day)` (migration 0021).

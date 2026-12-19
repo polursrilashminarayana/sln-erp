@@ -5,7 +5,7 @@ import { rs } from '../lib/gst';
 import { inDate } from '../lib/format';
 import BarChart from '../components/BarChart';
 import { whatsappUrl } from '../components/Receipt';
-import { change, summaryText, type Dash } from '../lib/summary';
+import { change, summaryText, type Dash, type Split, type SplitPart } from '../lib/summary';
 
 const SHOP = 'Sri Lashmi Narayana Silks & Readymades';
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -14,15 +14,18 @@ export default function OwnerDashboard() {
   const { t } = useSession();
   const [day, setDay] = useState(today());
   const [d, setD] = useState<Dash | null>(null);
+  const [sp, setSp] = useState<Split | null>(null);
   const [ownerWa, setOwnerWa] = useState('');
   const [err, setErr] = useState('');
 
   async function load() {
-    const [r, c] = await Promise.all([
+    const [r, s, c] = await Promise.all([
       supabase.rpc('dashboard', { p_day: day }),
+      supabase.rpc('sales_split', { p_day: day }),
       supabase.from('company').select('whatsapp,phone').eq('id', 1).maybeSingle(),
     ]);
     if (r.error) setErr(r.error.message); else { setErr(''); setD(r.data as Dash); }
+    setSp(s.error ? null : (s.data as Split));
     const co = c.data as { whatsapp: string | null; phone: string | null } | null;
     setOwnerWa(localStorage.getItem('sln.ownerWa') ?? co?.whatsapp ?? co?.phone ?? '');
   }
@@ -54,7 +57,7 @@ export default function OwnerDashboard() {
   function sendSummary() {
     let num = ownerWa;
     if (!num) { num = prompt(t('ownerWaPrompt')) ?? ''; if (!num) return; localStorage.setItem('sln.ownerWa', num); setOwnerWa(num); }
-    window.open(whatsappUrl(num, summaryText(d!, SHOP)), '_blank', 'noopener');
+    window.open(whatsappUrl(num, summaryText(d!, SHOP, sp)), '_blank', 'noopener');
   }
 
   return (
@@ -74,6 +77,8 @@ export default function OwnerDashboard() {
         <Kpi label={t('monthSoFar')} value={rs(d.mtd.sales)} delta={change(d.mtd.sales, d.mtd.last_month_same)} deltaLabel={t('vsLastMonth')} />
         <Kpi label={t('profitMonth')} value={rs(d.mtd.profit - d.expenses_mtd)} sub={`${t('gross')} ${rs(d.mtd.profit)} (${mMargin.toFixed(1)}%) − ${t('expenses')} ${rs(d.expenses_mtd)}`} />
       </div>
+
+      {sp && <SplitCard sp={sp} isToday={day === today()} />}
 
       {alerts.length > 0 && (
         <div className="card alerts">
@@ -127,6 +132,39 @@ export default function OwnerDashboard() {
       </div>
       <p className="small muted">{t('dashHelp')}</p>
     </section>
+  );
+}
+
+function SplitCard({ sp, isToday }: { sp: Split; isToday: boolean }) {
+  const { t } = useSession();
+  const o = sp.orders;
+  const rows = (p: SplitPart) => [
+    { k: t('websiteSale'), v: p.website }, { k: 'Meesho', v: p.meesho }, { k: 'Amazon', v: p.amazon }, { k: 'Flipkart', v: p.flipkart },
+  ].filter((x) => x.v !== 0);
+  const block = (label: string, p: SplitPart) => {
+    const pct = p.total > 0 ? Math.round((100 * p.online) / p.total) : 0;
+    return (
+      <div className="split-block">
+        <div className="split-title">{label}</div>
+        <div className="split-row">
+          <div><span className="muted small">🏬 {t('shopSale')}</span><b>{rs(p.shop)}</b><span className="muted small">{p.shop_bills} {t('bills').toLowerCase()}</span></div>
+          <div><span className="muted small">🌐 {t('onlineSale')}</span><b>{rs(p.online)}</b><span className="muted small">{p.online_bills} {t('bills').toLowerCase()}{rows(p).length ? ' · ' + rows(p).map((x) => `${x.k} ${rs(x.v)}`).join(' · ') : ''}</span></div>
+          <div className="split-total"><span className="small">{t('totalSale')}</span><b>{rs(p.total)}</b></div>
+        </div>
+        <div className="split-bar" title={`${t('onlineSale')} ${pct}%`}><div style={{ width: `${100 - pct}%` }} /><div style={{ width: `${pct}%` }} /></div>
+      </div>
+    );
+  };
+  return (
+    <div className="card split-card">
+      <div className="row gap wrap"><h3 className="grow">{t('salesSplit')}</h3>
+        <a className="btn ghost mini" href="#/online">🛍 {o.new} {t('ordersNew')} · {o.to_bill} {t('ordersToBill')} ({rs(o.to_bill_value)})</a></div>
+      <div className="split-grid">
+        {block(isToday ? t('todaySales') : inDate(sp.day), sp.today)}
+        {block(t('thisMonth'), sp.mtd)}
+      </div>
+      <p className="small muted">{isToday && o.placed_today > 0 ? `${o.placed_today} ${t('ordersPlacedToday')} (${rs(o.placed_today_value)}). ` : ''}{t('splitHelp')}</p>
+    </div>
   );
 }
 

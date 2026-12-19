@@ -471,3 +471,23 @@ h1 { letter-spacing: .02em; }
 .kpi { border-top: 3px solid var(--gold); box-shadow: 0 4px 16px rgba(51,18,74,.05); }
 .btn.primary { border-radius: 10px; font-weight: 700; }
 .login-bg { background: radial-gradient(circle at 85% 10%, rgba(201,162,39,.25), transparent 40%), linear-gradient(160deg, #ece1f3, var(--bg) 55%); }
+
+/* online order alerts + shop/online split */
+.order-alert { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #fdf3d6; border: 1px solid #e3b93c; color: #4b1d6b; border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; text-decoration: none; font-size: 14px; animation: orderPulse 2s ease-in-out 3; }
+.order-alert.setup { background: #f4eef8; border-color: #cdb8dd; animation: none; }
+.order-alert .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #62586d; }
+@keyframes orderPulse { 50% { box-shadow: 0 0 0 6px rgba(227,185,60,.35); } }
+.sound-toggle { float: right; margin: 0 0 8px 8px; }
+.split-card h3 { margin: 0; }
+.split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+.split-title { font-weight: 600; color: #4b1d6b; margin-bottom: 6px; }
+.split-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.split-row > div { display: flex; flex-direction: column; gap: 2px; background: #faf7fc; border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.split-row b { font-size: 20px; font-variant-numeric: tabular-nums; color: #221a2b; }
+.split-row .split-total { background: #4b1d6b; color: #fff; }
+.split-row .split-total b { color: #f5d77a; }
+.split-bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; margin-top: 8px; background: #eee6f3; }
+.split-bar > div:first-child { background: #4b1d6b; } .split-bar > div:last-child { background: #c9a227; }
+@media (max-width: 800px) { .split-grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .split-row { grid-template-columns: 1fr 1fr; } .split-row .split-total { grid-column: span 2; } .split-row b { font-size: 18px; } }
+.nav-badge { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 99px; background: #c62828; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
