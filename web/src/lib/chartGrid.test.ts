@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellQty, chartCards, chartRows } from './chartGrid';
+import { cellQty, chartCards, chartRows, priceFor, writtenCards } from './chartGrid';
 import type { CardSetup } from './cards';
 
 const setup: CardSetup = {
@@ -24,12 +24,20 @@ describe('colour-chart bulk add', () => {
   });
   it('makes SKUs even when the automatic tick is off', () => {
     const off = { ...setup, rule: { ...setup.rule, on: false } };
-    expect(chartRows(head, ['L', 'XL', 'XXL'], chartCards(off, 'Fly Feel'), { '1|L': '7+1' }, off).slice(0, 3).map((r) => `${r.sku}:${r.qty}`)).toEqual(['01:8', '001:0', '0001:0']);
+    expect(chartRows(head, ['L', 'XL', 'XXL'], chartCards(off, 'Fly Feel'), { '1|L': '7+1' }, off).map((r) => `${r.sku}:${r.qty}`)).toEqual(['01:8']);
   });
-  it('makes every card in every size, zero when empty, SKU = zeros by size + card', () => {
-    const rows = chartRows(head, ['L', 'XL', 'XXL'], chartCards(setup, 'Fly Feel'), { '1|L': '10', '1|XL': '11', '11|XXL': '8+5' }, setup);
-    expect(rows).toHaveLength(9);
-    expect(rows.map((r) => `${r.sku}:${r.qty}`)).toEqual(['01:10', '001:11', '0001:0', '02:0', '002:0', '0002:0', '011:0', '0011:0', '00011:13']);
+  it('makes only the cards and sizes written in the notes (a written 0 counts), SKU = zeros by size + card', () => {
+    const qty = { '1|L': '10', '1|XL': '11', '11|XXL': '8+5', '2|L': '0', '2|XL': ' ' };
+    const rows = chartRows(head, ['L', 'XL', 'XXL'], chartCards(setup, 'Fly Feel'), qty, setup);
+    expect(rows.map((r) => `${r.sku}:${r.qty}`)).toEqual(['01:10', '001:11', '02:0', '00011:13']);
     expect(rows[0]).toMatchObject({ brand: 'Fly Feel', name: 'Full Length Leggings', colour: 'White', mrp: '280', price: '220', cost: '130', size: 'L' });
+    expect(writtenCards(chartCards(setup, 'Fly Feel'), ['L', 'XL', 'XXL'], qty).map((c) => c.card)).toEqual(['1', '2', '11']);
+  });
+  it('uses a different price per size when typed, else the top price', () => {
+    const sp = { XXL: { mrp: '320', price: '260', cost: '' }, xl: { price: '240' } };
+    expect(priceFor(head, sp, 'XXL')).toEqual({ mrp: '320', price: '260', cost: '130' });
+    expect(priceFor(head, sp, 'L')).toEqual({ mrp: '280', price: '220', cost: '130' });
+    const rows = chartRows(head, ['L', 'XXL'], chartCards(setup, 'Fly Feel'), { '1|L': '2', '1|XXL': '3' }, setup, sp);
+    expect(rows.map((r) => `${r.size}:${r.mrp}/${r.price}/${r.cost}`)).toEqual(['L:280/220/130', 'XXL:320/260/130']);
   });
 });
