@@ -17,6 +17,16 @@ export default function Products() {
   const [loading, setLoading] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [delMsg, setDelMsg] = useState('');
+  const [limit, setLimit] = useState('');
+  useEffect(() => { void supabase.from('setting').select('value').eq('key', 'stock_limit').maybeSingle()
+    .then(({ data }) => setLimit(String((data?.value as { min?: number } | undefined)?.min ?? 5))); }, []);
+  async function saveLimit(only?: string[]) {
+    const n = parseInt(limit, 10);
+    if (Number.isNaN(n) || n < 0) return;
+    const { data, error } = await supabase.rpc('set_stock_limit', { p_min: n, p_variants: only ?? null });
+    setDelMsg(error ? error.message : `${t('stockLimitSaved')}: ${n} → ${data as number} ${t('items')}`);
+    if (!error) void load();
+  }
 
   async function deleteItems() {
     const ids = [...picked];
@@ -69,6 +79,12 @@ export default function Products() {
           {masters && categoryOptions(masters.categories).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
       </div>
+      {isOwner && <div className="row gap wrap small">
+        <label className="inline">⚠ {t('stockLimitAll')}
+          <input className="tiny" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, ''))} style={{ width: 60 }} /></label>
+        <button className="btn mini" onClick={() => void saveLimit()}>{t('applyAllItems')}</button>
+        {picked.size > 0 && <button className="btn ghost mini" onClick={() => void saveLimit([...picked])}>{t('applySelected')} ({picked.size})</button>}
+      </div>}
       {isOwner && (picked.size > 0 || delMsg) && <div className="row gap wrap">
         {picked.size > 0 && <><button className="btn danger" onClick={() => void deleteItems()}>🗑 {t('deleteSelected')} ({picked.size})</button>
           <button className="btn ghost mini" onClick={() => setPicked(new Set())}>✕</button></>}
