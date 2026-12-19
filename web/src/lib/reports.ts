@@ -48,6 +48,8 @@ export const REPORTS: ReportDef[] = [
   { key: 'sales_colour', section: 'items', en: 'Colours sold', ta: 'விற்ற நிறங்கள்', cols: [t('colour'), n('qty'), m('sales')] },
   { key: 'sell_through', section: 'items', en: 'Sell-through', ta: 'விற்பனை விகிதம்', help: 'Sold ÷ (sold + still in stock) for the period. Low % = slow movers.', cols: [t('product'), t('brand'), n('sold'), n('stock'), p('sell_through_pct')] },
   // Stock
+  { key: 'stock_product', section: 'stock', en: 'Product-wise stock', ta: 'பொருள்வாரி இருப்பு', usesDates: false, help: 'Every product: items, pieces by size, low and out-of-stock items, and stock value.', cols: [t('brand'), t('product'), t('category'), n('items'), n('pieces'), t('by_size'), n('low'), n('out_of_stock'), m('value_cost'), m('value_selling')] },
+  { key: 'stock_items', section: 'stock', en: 'Stock of every item', ta: 'ஒவ்வொரு பொருளின் இருப்பு', usesDates: false, help: 'Each size and colour with its colour card number, SKU, stock and status (Low = at or below the reorder level).', cols: [t('brand'), t('product'), t('size'), t('colour'), t('card_no'), t('sku'), n('stock'), t('status'), mn('price'), mn('cost'), m('value_cost')] },
   { key: 'stock_category', section: 'stock', en: 'Stock value by category', ta: 'வகைவாரி இருப்பு மதிப்பு', usesDates: false, cols: [t('category'), n('items'), n('pieces'), m('value_cost'), m('value_selling'), m('value_mrp')] },
   { key: 'low_stock', section: 'stock', en: 'Reorder list (low and out of stock)', ta: 'மறு ஆர்டர் பட்டியல்', usesDates: false, help: 'Items at or below their reorder level, and items sold in the last 60 days that are now out of stock.', cols: [t('sku'), t('product'), t('size'), t('colour'), nn('stock'), nn('reorder_level'), nn('sold_30d'), t('last_supplier')] },
   { key: 'dead_stock', section: 'stock', en: 'Dead stock (no sale in 90 days)', ta: '90 நாள் விற்காத இருப்பு', help: 'Bought more than 90 days before the end date and not sold since. Consider a sale or return to supplier.', cols: [t('sku'), t('product'), t('size'), t('colour'), n('stock'), m('value_cost'), d('last_in'), d('last_sold')] },
@@ -109,6 +111,8 @@ export const COL_LABEL: Record<string, [string, string]> = {
   late: ['Late', 'தாமதம்'], not_marked: ['Not marked', 'குறிக்கவில்லை'], paid_on: ['Paid on', 'கொடுத்த தேதி'], salary_month: ['Salary month', 'சம்பள மாதம்'],
   paid_days: ['Days paid', 'சம்பள நாட்கள்'], gross: ['Salary for days ₹', 'நாள் சம்பளம் ₹'], late_cut: ['Late cut ₹', 'தாமதக் கழிவு ₹'], bonus: ['Bonus ₹', 'போனஸ் ₹'],
   recovered: ['Taken back ₹', 'பிடித்தம் ₹'], paid_from: ['Paid from', 'எதிலிருந்து'], item: ['Item', 'பொருள்'], old_mrp: ['Old MRP ₹', 'பழைய MRP ₹'],
+  by_size: ['Stock by size', 'அளவுவாரி இருப்பு'], low: ['Low items', 'குறைவு'], out_of_stock: ['Out of stock', 'இருப்பு இல்லை'],
+  card_no: ['Card no.', 'கார்டு எண்'], price: ['Price ₹', 'விலை ₹'],
   new_mrp: ['New MRP ₹', 'புதிய MRP ₹'], old_price: ['Old price ₹', 'பழைய விலை ₹'], new_price: ['New price ₹', 'புதிய விலை ₹'],
 };
 

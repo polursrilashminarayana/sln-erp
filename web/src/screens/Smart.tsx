@@ -7,6 +7,8 @@ import { useAiCfg } from '../lib/aiCfg';
 import { ask, forModel, modelOf, paiseToRupees, systemPrompt, type AiCfg, type Content } from '../lib/ai';
 import { REPORTS, presetRange } from '../lib/reports';
 import { stagePo } from './PurchaseOrders';
+import { fetchAll } from '../lib/fetchAll';
+import { findStock, type Card, type StockRow } from '../lib/stockAsk';
 
 type Tab = 'ask' | 'reorder' | 'watch' | 'setup';
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -53,6 +55,17 @@ function Ask({ cfg }: { cfg: AiCfg }) {
       if (error) throw error;
       const d = paiseToRupees(data) as Record<string, unknown>; delete d.trend; delete d.hours; return d;
     }
+    if (name === 'find_stock') {
+      const [items, cards] = await Promise.all([
+        fetchAll<StockRow>((a, b) => supabase.from('stock_value')
+          .select('sku,brand,product_name,category,size,colour,colour_id,stock_qty,reorder_level,price_paise,mrp_paise,cost_paise')
+          .eq('is_active', true).order('variant_id').range(a, b)),
+        fetchAll<Card>((a, b) => supabase.from('colour_card').select('brand,card_no,colour_id').order('created_at').range(a, b)),
+      ]);
+      if (items.error) throw items.error;
+      const only = args.only === 'low' || args.only === 'out' ? args.only : 'all';
+      return findStock(items.data ?? [], cards.data ?? [], String(args.query ?? ''), only);
+    }
     if (name === 'reorder_forecast') {
       const { data, error } = await supabase.rpc('reorder_forecast', { p_cover: 30, p_lead: 7 });
       if (error) throw error;
@@ -77,8 +90,8 @@ function Ask({ cfg }: { cfg: AiCfg }) {
     setBusy(false);
   }
   const examples = lang === 'ta'
-    ? ['இன்றைய விற்பனை எவ்வளவு, நேற்றை விட கூடுதலா?', 'இந்த மாதம் அதிகம் விற்ற 5 பொருட்கள் எவை?', 'எந்த ஊழியர் இந்த மாதம் அதிகம் விற்றார்?', 'என்ன பொருட்களை இப்போது வாங்க வேண்டும்?', 'கடந்த மாத லாபம் எவ்வளவு?']
-    : ['How were sales today compared to last week?', 'Top 5 products this month?', 'Which staff member sold the most this month?', 'What should I buy now?', 'What was my profit last month?', 'Which sizes sell most in leggings?'];
+    ? ['இன்றைய விற்பனை எவ்வளவு, நேற்றை விட கூடுதலா?', 'இந்த மாதம் அதிகம் விற்ற 5 பொருட்கள் எவை?', 'எந்த ஊழியர் இந்த மாதம் அதிகம் விற்றார்?', 'என்ன பொருட்களை இப்போது வாங்க வேண்டும்?', 'பொருள்வாரி இருப்பு எவ்வளவு?', 'Palazzo XL இருப்பு எவ்வளவு?', 'கடந்த மாத லாபம் எவ்வளவு?']
+    : ['How were sales today compared to last week?', 'Top 5 products this month?', 'Which staff member sold the most this month?', 'What should I buy now?', 'Product-wise stock', 'Palazzo XL stock?', 'Which leggings colours are out of stock?', 'What was my profit last month?', 'Which sizes sell most in leggings?'];
 
   return (
     <div className="ask">
@@ -92,7 +105,7 @@ function Ask({ cfg }: { cfg: AiCfg }) {
         {msgs.map((m, i) => (
           <div key={i} className={`bubble ${m.who} ${m.err ? 'err' : ''}`}>
             <div className="b-text">{m.text}</div>
-            {m.used && m.used.length > 0 && <div className="b-used">📊 {m.used.map((u) => { const k = u.split(' ')[0]; return REPORTS.find((r) => r.key === k)?.[lang === 'ta' ? 'ta' : 'en'] ?? k; }).join(' · ')}</div>}
+            {m.used && m.used.length > 0 && <div className="b-used">📊 {m.used.map((u) => { const k = u.split(' ')[0]; if (k === 'find_stock') return lang === 'ta' ? 'இருப்பு தேடல்' : 'Stock search'; return REPORTS.find((r) => r.key === k)?.[lang === 'ta' ? 'ta' : 'en'] ?? k; }).join(' · ')}</div>}
           </div>
         ))}
         {busy && <div className="bubble ai"><div className="b-text muted">{t('thinking')}</div></div>}

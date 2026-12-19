@@ -306,3 +306,8 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 - 🎤 voice search (Tamil or English).
 - **Picked for you**: based on what the customer viewed and saved; no AI call.
 - Share your wishlist on WhatsApp (`#/wish/<items>`).
+
+## AI stock report and product search (19 Dec 2026, owner only)
+- **Smart helpers → Ask your shop** can now answer stock questions from the live stock: "Product-wise stock", "Palazzo XL stock?", "Fly Feel full length 019", "0054", "which leggings colours are out of stock?". Search by brand, product, size, colour, colour card number or SKU (sizes match exactly, so L never finds XL).
+- **Reports → Stock** has two new reports: *Product-wise stock* (items, pieces by size, low / out of stock, value at cost and selling price) and *Stock of every item* (size, colour, card number, SKU, stock, status). Both download to Excel like every report.
+- Database: `report()` gained `stock_product` and `stock_items` (migration 0031).

@@ -30,6 +30,17 @@ export const TOOLS = [{
       parameters: { type: 'object', properties: { day: { type: 'string', description: 'YYYY-MM-DD, default today' } } },
     },
     {
+      name: 'find_stock',
+      description: 'Stock in the shop right now, product-wise and item by item. Search with words: brand, product, size, colour, colour card number or SKU (e.g. "palazzo xl", "fly feel full length 019", "0054", "black leggings"). Leave query empty for every product. Returns product totals (pieces by size, low and out-of-stock items, value in rupees) and the matching items with colour card number, SKU, stock and status.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Search words; empty = whole shop' },
+          only: { type: 'string', enum: ['all', 'low', 'out'], description: 'all items, only low stock, or only out of stock' },
+        },
+      },
+    },
+    {
       name: 'reorder_forecast',
       description: 'Items to buy now: sales speed, days of stock left and suggested quantity for the next 30 days.',
       parameters: { type: 'object', properties: {} },
@@ -42,6 +53,7 @@ export function systemPrompt(today: string, shop: string): string {
   return [
     `You are the helpful assistant inside the billing software of ${shop}, a clothing shop (sarees, silks, readymades) in Polur, Tamil Nadu, India.`,
     `Today is ${today} (India time). The financial year starts on 1 April. "This month" means from the 1st of this month to today.`,
+    'For stock questions (how many pieces, which sizes or colours are left, is an item available, low or out of stock, product-wise stock) use find_stock: one call per product the owner names. Leggings colours are known by colour card number; mention it with the colour.',
     'Answer the owner\'s question using the tools; never guess numbers. Use as few tool calls as needed (at most 4).',
     'Reply in the same language as the question (Tamil question → Tamil answer in simple words; English → simple English).',
     'Keep answers short: lead with the answer, then 2–5 bullet points with the key numbers. Write money as ₹ with Indian commas (₹1,25,000).',
