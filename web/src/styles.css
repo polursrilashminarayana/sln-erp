@@ -572,3 +572,26 @@ label.chip.check { display: inline-flex; align-items: center; gap: 4px; margin: 
 .cam-thumbs { display: flex; gap: 6px; overflow-x: auto; } .cam-thumbs span { position: relative; } .cam-thumbs img { height: 70px; border-radius: 6px; display: block; }
 .cam-thumbs button { position: absolute; top: 0; right: 0; background: #fff; }
 .cam-bar .grow { flex: 1; } .cam-shoot { font-size: 1.1em; padding: 10px 18px; }
+.qe-chat { border: 1px solid var(--line, #e3d9ee); border-radius: 12px; overflow: hidden; margin: 8px 0; background: var(--card, #fff); }
+.qe-msgs { max-height: 340px; min-height: 120px; overflow-y: auto; padding: 10px; display: grid; gap: 8px; background: var(--soft, #faf7fd); align-content: start; }
+.qe-msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; }
+.qe-msg p { margin: 0; }
+.qe-msg.ai { background: #fff; border: 1px solid var(--line, #e3d9ee); justify-self: start; border-bottom-left-radius: 4px; }
+.qe-msg.you { background: var(--primary, #4a1d6b); color: #fff; justify-self: end; border-bottom-right-radius: 4px; }
+.qe-pics { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; } .qe-pics img { height: 64px; border-radius: 8px; display: block; }
+.qe-pics.pending { padding: 6px 10px; } .qe-pics span { position: relative; } .qe-pics.pending button { position: absolute; top: 0; right: 0; background: #fff; }
+.qe-input { display: flex; gap: 6px; align-items: flex-end; padding: 8px; border-top: 1px solid var(--line, #e3d9ee); }
+.qe-input textarea { flex: 1; min-height: 42px; resize: vertical; }
+.qe-input .btn { padding: 8px 10px; }
+.cards-panel { border: 1px dashed var(--line, #d9cfe6); border-radius: 10px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; }
+.cards-panel h4 { margin: 4px 0 0; }
+.cards-panel .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0002; margin-right: 6px; vertical-align: middle; }
+.cards-panel td input:not(.tiny) { width: auto; min-width: 160px; display: inline-block; }
+.qe-grid .qe-card { width: 64px; min-width: 56px; }
+.ps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 8px 0; }
+.ps-item { border: 2px solid var(--line, #e3d9ee); border-radius: 10px; padding: 6px; display: grid; gap: 4px; position: relative; }
+.ps-item.ok { border-color: #2e9e4f; } .ps-item.low { border-color: #e0a800; } .ps-item.none { border-color: #c8102e; }
+.ps-item img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 6px; }
+.ps-item > button { position: absolute; top: 8px; right: 8px; background: #fff; }
+.ps-item select { font-size: .85em; }
+.qe-grid .qe-colour { min-width: 112px; } .qe-grid .qe-sku { min-width: 84px; }

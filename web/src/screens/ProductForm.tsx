@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { loadCards, type CardSetup } from '../lib/cards';
 import { COLOUR_NAMES, colourHex, titleCase } from '../lib/colourNames';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
@@ -46,6 +47,26 @@ export default function ProductForm({ masters: mastersProp, productId, onDone }:
   const [cells, setCells] = useState<Record<string, Cell>>({});
   const [prefix, setPrefix] = useState<Record<string, string>>({});
   const [codes, setCodes] = useState<Record<string, string>>({});
+  // saved SKU rule + brand colour cards fill the size prefixes and colour codes (you can still change them)
+  const [cardSetup, setCardSetup] = useState<CardSetup | null>(null);
+  useEffect(() => { void loadCards().then(setCardSetup); }, []);
+  useEffect(() => {
+    if (!cardSetup?.rule.on) return;
+    setPrefix((p) => ({ ...cardSetup.rule.prefixes, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== '')) }));
+  }, [cardSetup]);
+  useEffect(() => {
+    if (!cardSetup) return;
+    const b = brand.trim().toLowerCase();
+    setCodes((cur) => {
+      const next = { ...cur };
+      for (const ck of colourIds) {
+        if (next[ck]) continue;
+        const c = cardSetup.cards.find((x) => x.colour_id === ck && x.brand.toLowerCase() === b) ?? cardSetup.cards.find((x) => x.colour_id === ck && !x.brand);
+        if (c) next[ck] = c.card_no;
+      }
+      return next;
+    });
+  }, [cardSetup, brand, colourIds]);
   const [colourFilter, setColourFilter] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);

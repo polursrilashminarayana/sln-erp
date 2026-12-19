@@ -39,5 +39,6 @@ describe('tidy and check', () => {
     expect(rowIssues({ ...emptyRow(), sku: '7', name: 'A', category: 'x', qty: '1' }, cats, [])).toEqual(['noCategory', 'noMrp']);
     expect(rowFromSpeech('SKU 1045 cotton nighty red XL 5 pieces MRP 350')).toMatchObject({ sku: '1045', name: 'Cotton Nighty', size: 'XL', qty: '5', mrp: '350' });
     expect(rowFromSpeech('கோடு 220 பட்டு சேலை').sku).toBe('220');
+    expect(rowFromSpeech('card 54 leggings XL 3')).toMatchObject({ card: '54', size: 'XL', qty: '3' });
   });
 });

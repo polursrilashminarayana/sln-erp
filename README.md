@@ -220,3 +220,24 @@ In Quick stock entry (Bulk import):
   - no quantity
   - unknown colour
   - the same item read twice
+
+## Bulk add: chat assistant, colour cards and SKU rule, product photos
+
+**Chat (free, uses Gemini)**
+
+Quick stock entry is now a conversation:
+- Type, speak (🎤 Tamil or English), or attach photos (📸 camera, 🖼 gallery).
+- The assistant fills or changes the rows and tells you what it did. When something is unclear it asks you.
+- It follows **📌 Your command** (standing instructions). Photos are read twice.
+- You can ask for changes like "make cost 130 for all" or "remove card 31".
+
+**🎨 Colour cards & SKU rule (owner)**
+- Save each brand's shade-card numbers with their colour, typed in or read from a photo of the card. Leave the brand empty for a chart used by all brands.
+- Turn on the SKU rule and set a size prefix for each size (L = 0, XL = 00, XXL = 000).
+- A card number in a note, photo or voice line then fills the colour and the SKU **by fixed rule, with no AI guessing**. For example, card 54 → L 054, XL 0054, XXL 00054.
+- Add product uses the same prefixes and card numbers.
+
+**🖼 Product photos (owner)**
+- After an import, take photos of the garments (one per photo).
+- The AI puts each photo on the right product and colour. A card number visible on the tag decides the colour by your cards.
+- Green = sure, orange = please check. Then press **Save photos**: they go to the website and marketplace photos.

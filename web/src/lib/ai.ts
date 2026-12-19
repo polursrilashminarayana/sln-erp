@@ -3,7 +3,7 @@
 import { REPORTS, type ReportDef } from './reports';
 
 export interface AiCfg { gemini_key: string; model: string; shop_on?: boolean }
-type Part = { text?: string; inlineData?: { mimeType: string; data: string }; functionCall?: { name: string; args: Record<string, unknown> }; functionResponse?: { name: string; response: unknown }; thoughtSignature?: string };
+export type Part = { text?: string; inlineData?: { mimeType: string; data: string }; functionCall?: { name: string; args: Record<string, unknown> }; functionResponse?: { name: string; response: unknown }; thoughtSignature?: string };
 export interface Content { role: 'user' | 'model'; parts: Part[] }
 export type Runner = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 

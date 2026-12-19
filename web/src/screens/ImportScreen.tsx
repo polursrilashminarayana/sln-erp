@@ -9,6 +9,7 @@ import { parseRows, TEMPLATE_HEADERS, type ExistingProduct, type ParseResult } f
 import { rs } from '../lib/gst';
 import { offLabel } from '../lib/pricing';
 import { colourHex, COLOUR_NAMES } from '../lib/colourNames';
+import PhotoSorter from '../components/PhotoSorter';
 import QuickEntry from '../components/QuickEntry';
 import { toSheet, type QRow } from '../lib/quickEntry';
 import { bestMatches } from '../lib/aiMatch';
@@ -38,7 +39,7 @@ function parseCsv(text: string): Cell[][] {
 }
 
 export default function ImportScreen() {
-  const { t } = useSession();
+  const { t, isOwner } = useSession();
   const [masters, setMasters] = useState<Masters | null>(null);
   const [result, setResult] = useState<ParseResult | null>(null);
   const [fileName, setFileName] = useState('');
@@ -46,6 +47,7 @@ export default function ImportScreen() {
   const [done, setDone] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [stockIn, setStockIn] = useState<StockIn[]>([]);
+  const [photoFor, setPhotoFor] = useState('');
 
   async function checkQuick(rows: QRow[]) {
     setResult(null); setDone([]); setProgress(''); setFileName('');
@@ -149,6 +151,8 @@ export default function ImportScreen() {
       if (error) log.push(`${t('row')} ${p.rows.join(', ')}: ${error.message}`); else ok++;
     }
     setProgress(`${t('imported')}: ${ok} / ${result.products.length} ${t('products').toLowerCase()}`);
+    const firstP = result.products[0];
+    if (ok && firstP) setPhotoFor(result.products.every((x) => x.brand_name === firstP.brand_name && x.name === firstP.name) ? `${firstP.brand_name ?? ''} ${firstP.name}`.trim() : (firstP.brand_name ?? ''));
     setDone(log); setResult(null); setBusy(false);
   }
 
@@ -213,10 +217,11 @@ export default function ImportScreen() {
               </tr>))}</tbody>
           </table>
           <button className="btn primary" disabled={busy || result.products.length === 0} onClick={importNow}>{t('importNow')} {totalVariants}</button>
-        </div>
+    </div>
       )}
       {progress && <p className="msg">{progress}</p>}
       {done.length > 0 && <div className="card">{done.map((d, i) => <p key={i} className="bad-text small">{d}</p>)}</div>}
+      {isOwner && <PhotoSorter filter={photoFor} />}
     </section>
   );
 }

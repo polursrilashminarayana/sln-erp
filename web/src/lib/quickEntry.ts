@@ -3,9 +3,9 @@ import { TEMPLATE_HEADERS } from './importParse';
 import { parseSpeech } from './voice';
 import { titleCase } from './colourNames';
 
-export interface QRow { brand: string; name: string; category: string; size: string; colour: string; sku: string; mrp: string; price: string; cost: string; qty: string }
-export const QCOLS: (keyof QRow)[] = ['brand', 'name', 'category', 'size', 'colour', 'sku', 'mrp', 'price', 'cost', 'qty'];
-export const emptyRow = (): QRow => ({ brand: '', name: '', category: '', size: '', colour: '', sku: '', mrp: '', price: '', cost: '', qty: '' });
+export interface QRow { brand: string; name: string; category: string; size: string; card: string; colour: string; sku: string; mrp: string; price: string; cost: string; qty: string }
+export const QCOLS: (keyof QRow)[] = ['brand', 'name', 'category', 'size', 'card', 'colour', 'sku', 'mrp', 'price', 'cost', 'qty'];
+export const emptyRow = (): QRow => ({ brand: '', name: '', category: '', size: '', card: '', colour: '', sku: '', mrp: '', price: '', cost: '', qty: '' });
 
 const code = (s: string, n: number) => s.toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean).map((w) => w.slice(0, n)).join('').slice(0, 6);
 /** A readable SKU like LEGFUL-BLA-XL that is not used yet. */
@@ -23,6 +23,7 @@ export function rowFromSpeech(said: string): QRow {
   const take = (re: RegExp) => { const m = s.match(re); if (m) s = s.replace(m[0], ' '); return m ? m[1] : ''; };
   // "SKU 1045", "code 1045", "கோடு 1045" — the number you say becomes the SKU
   const sku = take(/(?:\bsku\b|\bs\s?k\s?u\b|\bskew\b|\bcode\b|item (?:no|number)|எஸ் ?கே ?யூ|கோடு|கோட்)\s*(?:number|no\.?|நம்பர்)?\s*([0-9A-Za-z/_-]+)/i).toUpperCase();
+  const card = take(/(?:\bcard\b|\bkaard\b|கார்டு|கார்ட்|ஷேட்|\bshade\b)\s*(?:number|no\.?|நம்பர்)?\s*([0-9A-Za-z]+)/i).toUpperCase();
   const mrp = take(/(?:mrp|எம்ஆர்பி|எம் ஆர் பி)\s*(?:rs\.?|₹|ரூபாய்)?\s*(\d+(?:\.\d+)?)/i);
   const price = take(/(?:selling|sale|விற்பனை)\s*(?:price|விலை)?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
   const cost = take(/(?:cost|வாங்கிய விலை|அடக்க விலை|purchase)\s*(?:price)?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)/i);
@@ -30,7 +31,7 @@ export function rowFromSpeech(said: string): QRow {
   const rest = p.colour ? ` ${p.text} `.replace(` ${p.colour} `, ' ') : p.text;
   const words = rest.split(' ').filter(Boolean);
   return { ...emptyRow(), name: words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' '), colour: p.colour ? titleCase(p.colour) : '',
-    size: p.size ?? '', qty: String(p.qty), mrp, price, cost, sku };
+    size: p.size ?? '', qty: String(p.qty), mrp, price, cost, sku, card };
 }
 
 /** Rows → the spreadsheet shape parseRows() reads. */
