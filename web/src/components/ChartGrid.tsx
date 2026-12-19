@@ -16,7 +16,7 @@ const NOTE_SCHEMA = { type: 'OBJECT', properties: { lines: { type: 'ARRAY', item
   size: { type: 'STRING' }, card: { type: 'STRING' }, qty: { type: 'STRING', description: 'exactly as written, e.g. "9" or "9+5"' } }, required: ['size', 'card', 'qty'] } } }, required: ['lines'] };
 
 /** Colour-chart bulk add: type the product once, fill pieces per card × size, every card is made (0 when empty). */
-export default function ChartGrid({ categories, sizeSets, onCheck }: { categories: string[]; sizeSets: { name: string; sizes: string[] }[]; onCheck: (rows: QRow[]) => void }) {
+export default function ChartGrid({ categories, sizeSets, catSizes, onCheck }: { categories: string[]; sizeSets: { name: string; sizes: string[] }[]; catSizes: Record<string, string[]>; onCheck: (rows: QRow[]) => void }) {
   const { t, isOwner } = useSession();
   const { cfg } = useAiCfg();
   const [setup, setSetup] = useState<CardSetup | null>(null);
@@ -27,6 +27,7 @@ export default function ChartGrid({ categories, sizeSets, onCheck }: { categorie
   const [busy, setBusy] = useState('');
   const [cam, setCam] = useState(false);
   const [prefixes, setPrefixes] = useState<Record<string, string>>({});
+  const [chart, setChart] = useState(() => localStorage.getItem('sln.chartUse') ?? '');
   const [msg, setMsg] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
@@ -50,7 +51,11 @@ export default function ChartGrid({ categories, sizeSets, onCheck }: { categorie
   }
   const keepHead = (h: ChartHead) => { setHead(h); try { localStorage.setItem(KEEP, JSON.stringify(h)); } catch { /* */ } };
 
-  const cards = useMemo(() => chartCards(setup, head.brand), [setup, head.brand]);
+  const charts = [...new Set((setup?.cards ?? []).map((c) => c.brand))];
+  // the product's own brand chart if there is one, else the chart you picked
+  const useChart = charts.some((b) => b.toLowerCase() === head.brand.trim().toLowerCase()) ? head.brand.trim() : chart;
+  const cards = useMemo(() => (charts.some((b) => b.toLowerCase() === useChart.toLowerCase()) ? chartCards(setup, useChart) : []), [setup, useChart, charts.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickCategory = (c: string) => { keepHead({ ...head, category: c }); const l = (catSizes[c] ?? []).map((x) => x.toUpperCase()); if (l.length) setSizes(l); };
   const brands = [...new Set((setup?.cards ?? []).map((c) => c.brand).filter(Boolean))];
   // only one brand chart saved → fill it in automatically
   useEffect(() => { if (!head.brand.trim() && brands.length === 1) keepHead({ ...head, brand: brands[0] }); }, [brands.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -97,7 +102,7 @@ export default function ChartGrid({ categories, sizeSets, onCheck }: { categorie
         <datalist id="cg-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
         <label className="small">{t('productName')}<input value={head.name} onChange={(e) => keepHead({ ...head, name: e.target.value })} placeholder="Full Length Leggings" /></label>
         <label className="small">{t('category')}
-          <select value={head.category} onChange={(e) => keepHead({ ...head, category: e.target.value })}>
+          <select value={head.category} onChange={(e) => pickCategory(e.target.value)}>
             <option value="">—</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
         <label className="small">{t('mrp')}<input className="tiny" inputMode="decimal" value={head.mrp} onChange={(e) => keepHead({ ...head, mrp: e.target.value })} placeholder="280" /></label>
         <label className="small">{t('sellingPrice')}<input className="tiny" inputMode="decimal" value={head.price} onChange={(e) => keepHead({ ...head, price: e.target.value })} placeholder="220" /></label>
@@ -126,7 +131,14 @@ export default function ChartGrid({ categories, sizeSets, onCheck }: { categorie
         </div>}
       </div>
 
-      {head.brand.trim() && cards.length === 0 && <p className="warn-text small">{t('chartNoCards')}</p>}
+      <div className="row gap wrap small">
+        <label className="inline">{t('colourChart')}:
+          <select value={useChart} disabled={charts.some((b) => b.toLowerCase() === head.brand.trim().toLowerCase())}
+            onChange={(e) => { setChart(e.target.value); try { localStorage.setItem('sln.chartUse', e.target.value); } catch { /* */ } }} style={{ width: 'auto' }}>
+            <option value="">—</option>{charts.map((b) => <option key={b} value={b}>{b || t('anyBrand')}</option>)}</select></label>
+        {cards.length > 0 && <span className="muted">{cards.length} {t('colour').toLowerCase()}</span>}
+      </div>
+      {cards.length === 0 && <p className="warn-text small">{t('chartNoCards')}</p>}
 
       {cards.length > 0 && sizes.length > 0 && (<>
         <p className="small muted">{t('chartPlusHelp')}</p>

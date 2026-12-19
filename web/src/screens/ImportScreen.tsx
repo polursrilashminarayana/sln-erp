@@ -54,7 +54,8 @@ export default function ImportScreen() {
     setResult(null); setDone([]); setProgress(''); setFileName('');
     const m = await loadMasters(); setMasters(m);
     const { data: cat } = await fetchAll<CatalogueRow>((a, b) => supabase.from('catalogue').select('*').order('variant_id').range(a, b));
-    const bySku = new Map(cat.map((r) => [r.sku.toUpperCase(), r]));
+    const live = cat.filter((r) => r.is_active);
+    const bySku = new Map(live.map((r) => [r.sku.toUpperCase(), r]));
     const opts = categoryOptions(m.categories);
     const ins: StockIn[] = []; const fresh: QRow[] = [];
     // the same item read twice (two photos, photo + voice) → one row with the pieces added
@@ -69,20 +70,20 @@ export default function ImportScreen() {
       const hit = r.sku ? bySku.get(r.sku.trim().toUpperCase()) : undefined;
       if (hit) { ins.push({ key: i, row: r, item: hit, qty, on: qty > 0, how: 'sku' }); return; }
       if (!r.sku) {
-        const mm = bestMatches({ text: [r.brand, r.name].join(' '), size: r.size, colour: r.colour }, cat, 2);
+        const mm = bestMatches({ text: [r.brand, r.name].join(' '), size: r.size, colour: r.colour }, live, 2);
         if (mm.sure && mm.list[0].s >= 85) { ins.push({ key: i, row: r, item: mm.list[0].r, qty, on: qty > 0, how: 'match' }); return; }
       }
       let row = r;
       if (!r.category.trim()) {
         // a new size/colour of a product you already have → take its category and brand
-        const same = cat.find((c) => c.product_name.trim().toLowerCase() === r.name.trim().toLowerCase() && (!r.brand || (c.brand ?? '').toLowerCase() === r.brand.trim().toLowerCase()));
+        const same = live.find((c) => c.product_name.trim().toLowerCase() === r.name.trim().toLowerCase() && (!r.brand || (c.brand ?? '').toLowerCase() === r.brand.trim().toLowerCase()));
         const lbl = same && opts.find((o) => o.id === same.category_id)?.label;
         if (same && lbl) row = { ...r, category: lbl, brand: r.brand || same.brand || '' };
       }
       fresh.push({ ...row, sku: r.sku.trim().toUpperCase() });
     });
     setStockIn(ins);
-    const existing: ExistingProduct[] = Array.from(new Map(cat.map((r) => [r.product_id, r as unknown as ExistingProduct])).values());
+    const existing: ExistingProduct[] = Array.from(new Map(live.map((r) => [r.product_id, r as unknown as ExistingProduct])).values());
     setResult(fresh.length ? parseRows(toSheet(fresh), m, new Set(cat.map((r) => r.sku.toUpperCase())), existing) : null);
   }
 
@@ -125,9 +126,9 @@ export default function ImportScreen() {
     try {
       rows = f.name.toLowerCase().endsWith('.csv') ? parseCsv(await f.text()) : (await readSheet(f)) as Cell[][];
     } catch (e) { setProgress(`${t('error')}: ${(e as Error).message}`); return; }
-    const { data: cat } = await fetchAll<{ sku: string; product_id: string; brand: string | null; product_name: string; category_id: string }>((a, b) => supabase.from('catalogue').select('sku,product_id,brand,product_name,category_id').order('variant_id').range(a, b));
+    const { data: cat } = await fetchAll<{ sku: string; product_id: string; brand: string | null; product_name: string; category_id: string; is_active: boolean }>((a, b) => supabase.from('catalogue').select('sku,product_id,brand,product_name,category_id,is_active').order('variant_id').range(a, b));
     const skus = new Set((cat ?? []).map((r) => String(r.sku).toUpperCase()));
-    const existing: ExistingProduct[] = Array.from(new Map((cat ?? []).map((r) => [r.product_id, r as ExistingProduct])).values());
+    const existing: ExistingProduct[] = Array.from(new Map((cat ?? []).filter((r) => r.is_active).map((r) => [r.product_id, r as ExistingProduct])).values());
     setResult(parseRows(rows, m, skus, existing));
   }
 
@@ -232,9 +233,13 @@ function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[]) => void }) {
   const [m, setM] = useState<Masters | null>(null);
   useEffect(() => { void loadMasters().then(setM); }, []);
   if (!m) return null;
-  const cats = categoryOptions(m.categories).map((c) => c.label);
+  const opts = categoryOptions(m.categories);
+  const cats = opts.map((c) => c.label);
+  // each category's sizes: its own size set, else its parent's
+  const setOf = (id: string | null) => m.sizeSets.find((z) => z.id === id)?.sizes ?? [];
+  const catSizes = Object.fromEntries(opts.map((o) => [o.label, setOf(o.cat.size_set_id ?? m.categories.find((c) => c.id === o.cat.parent_id)?.size_set_id ?? null)]));
   return <>
-    <ChartGrid categories={cats} sizeSets={m.sizeSets} onCheck={onCheck} />
+    <ChartGrid categories={cats} sizeSets={m.sizeSets} catSizes={catSizes} onCheck={onCheck} />
     <QuickEntry categories={categoryOptions(m.categories).map((c) => c.label)} colours={[...new Set([...m.colours.filter((c) => c.is_active).map((c) => c.name), ...COLOUR_NAMES])]} onCheck={onCheck} />
   </>;
 }

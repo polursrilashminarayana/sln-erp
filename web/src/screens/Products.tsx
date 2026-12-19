@@ -15,6 +15,19 @@ export default function Products() {
   const [cat, setCat] = useState('');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [loading, setLoading] = useState(true);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [delMsg, setDelMsg] = useState('');
+
+  async function deleteItems() {
+    const ids = [...picked];
+    const skus = rows.filter((r) => picked.has(r.variant_id)).map((r) => r.sku);
+    if (!ids.length || !window.confirm(`${t('deleteItemsAsk')} (${ids.length}): ${skus.slice(0, 30).join(', ')}${skus.length > 30 ? ' …' : ''}`)) return;
+    const { data, error } = await supabase.rpc('delete_items', { p_variants: ids });
+    if (error) { setDelMsg(error.message); return; }
+    const d = data as { removed: number; hidden: number };
+    setDelMsg(`${t('deleted')}: ${d.removed + d.hidden} ${t('items')} — ${t('skuFreeAgain')}: ${skus.join(', ')}`);
+    setPicked(new Set()); void load();
+  }
 
   async function load() {
     setLoading(true);
@@ -28,7 +41,7 @@ export default function Products() {
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return rows.filter((r) =>
+    return rows.filter((r) => !(!r.is_active && r.sku.includes('-DEL-')) &&
       (!cat || r.category_id === cat) &&
       (!s || r.sku.toLowerCase() === s || r.sku.toLowerCase().startsWith(s) ||
         r.product_name.toLowerCase().includes(s) || (r.brand ?? '').toLowerCase().includes(s) ||
@@ -56,11 +69,19 @@ export default function Products() {
           {masters && categoryOptions(masters.categories).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
       </div>
+      {isOwner && (picked.size > 0 || delMsg) && <div className="row gap wrap">
+        {picked.size > 0 && <><button className="btn danger" onClick={() => void deleteItems()}>🗑 {t('deleteSelected')} ({picked.size})</button>
+          <button className="btn ghost mini" onClick={() => setPicked(new Set())}>✕</button></>}
+        {delMsg && <span className="small">{delMsg}</span>}
+      </div>}
       <p className="muted small">{productsCount} {t('products').toLowerCase()} · {shown.length} {t('items')} · {pieces} {t('pieces')}</p>
       <div className="card flush">
         {loading ? <p className="muted pad">{t('loading')}</p> : (
           <table className="list">
             <thead><tr>
+              {isOwner && <th><input type="checkbox" style={{ width: 'auto' }} title={t('selectAll')}
+                checked={shown.length > 0 && shown.slice(0, 500).every((r) => picked.has(r.variant_id))}
+                onChange={(e) => setPicked(e.target.checked ? new Set(shown.slice(0, 500).map((r) => r.variant_id)) : new Set())} /></th>}
               <th>{t('sku')}</th><th>{t('brand')} / {t('productName')}</th><th>{t('size')}</th><th>{t('colour')}</th>
               <th className="num">{t('mrp')}</th><th className="num">{t('sellingPrice')}</th><th className="num">{t('stock')}</th>
             </tr></thead>
@@ -69,6 +90,8 @@ export default function Products() {
                 const low = r.stock_qty <= 0 ? 'out' : r.stock_qty <= r.reorder_level ? 'low' : '';
                 return (
                   <tr key={r.variant_id} className={isOwner ? 'click' : ''} onClick={() => isOwner && setEditing(r.product_id)}>
+                    {isOwner && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" style={{ width: 'auto' }} checked={picked.has(r.variant_id)}
+                      onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(r.variant_id); else n.delete(r.variant_id); return n; })} /></td>}
                     <td className="mono"><b>{r.sku}</b></td>
                     <td><span className="muted small">{r.brand}</span> {r.product_name}<div className="muted small">{r.category}</div></td>
                     <td>{r.size}</td>
