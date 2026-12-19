@@ -26,3 +26,23 @@ export function offLabel(mrpPaise: number, pricePaise: number): string {
   const { pct } = discountOf(mrpPaise, pricePaise);
   return pct >= 1 ? `${Math.floor(pct)}% OFF` : '';
 }
+
+/**
+ * Owner's price change for one value (all in paise, rounded to the rupee). Returns null when the box is empty (keep as it is).
+ *  "300" → ₹300 · "+20" / "-20" → ₹20 more / less · "+10%" / "-10%" → 10% more / less
+ *  For the selling price only: "20% off" (or "off 20%") → 20% below the MRP.
+ */
+export function priceChange(cur: number, input: string, mrp?: number): number | null | 'bad' {
+  const s = input.trim().toLowerCase().replace(/₹|rs\.?|\s+/g, '');
+  if (!s) return null;
+  const r = (p: number) => Math.max(0, Math.round(p / 100) * 100);
+  let m = s.match(/^(?:off)?(\d+(?:\.\d+)?)%off$|^off(\d+(?:\.\d+)?)%$/);
+  if (m) { const pc = Number(m[1] ?? m[2]); return mrp == null || pc > 100 ? 'bad' : r(mrp * (1 - pc / 100)); }
+  m = s.match(/^([+-])(\d+(?:\.\d+)?)%$/);
+  if (m) return r(cur * (1 + (m[1] === '-' ? -1 : 1) * Number(m[2]) / 100));
+  m = s.match(/^([+-])(\d+(?:\.\d+)?)$/);
+  if (m) return r(cur + (m[1] === '-' ? -1 : 1) * Number(m[2]) * 100);
+  m = s.match(/^(\d+(?:\.\d+)?)$/);
+  if (m) return r(Number(m[1]) * 100);
+  return 'bad';
+}
