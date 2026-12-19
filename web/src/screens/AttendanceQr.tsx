@@ -72,6 +72,7 @@ function QrSetup({ staff }: { staff: Staff[] }) {
   const [fingers, setFingers] = useState<Record<string, number>>({});
   const [pins, setPins] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState('');
+  const [rowMsg, setRowMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
   async function load() {
     const [c, p, f] = await Promise.all([supabase.from('setting').select('value').eq('key', 'attendance_qr').maybeSingle(), supabase.rpc('staff_pin_status'), supabase.rpc('staff_finger_status')]);
     setCfg((c.data?.value as Cfg) ?? null); setHas((p.data as string[]) ?? []); setFingers((f.data as Record<string, number>) ?? {});
@@ -99,8 +100,10 @@ function QrSetup({ staff }: { staff: Staff[] }) {
   }
   async function setPin(id: string, pin: string) {
     const { error } = await supabase.rpc('set_staff_pin', { p_staff: id, p_pin: pin });
-    if (error) return setMsg(error.message);
-    setPins({ ...pins, [id]: '' }); setMsg(t('saved')); void load();
+    if (error) return setRowMsg({ ...rowMsg, [id]: { ok: false, text: `✗ ${error.message}` } });
+    setPins({ ...pins, [id]: '' });
+    setRowMsg({ ...rowMsg, [id]: { ok: true, text: pin ? `✓ ${t('pinSaved')}` : `✓ ${t('pinRemoved')}` } });
+    void load();
   }
   return (
     <div className="card">
@@ -131,10 +134,11 @@ function QrSetup({ staff }: { staff: Staff[] }) {
             <td><b>{s.name}</b> {has.includes(s.id) ? <span className="pill">✓ {t('pinSet')}</span> : <span className="pill warn">{t('noPin')}</span>}
               {fingers[s.id] ? <span className="pill">👆 {fingers[s.id]} {t('phones')} <button className="link-btn" onClick={() => removeFingers(s.id)}>✕</button></span> : null}</td>
             <td><input className="tiny" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} placeholder="••••" value={pins[s.id] ?? ''}
-              onChange={(e) => setPins({ ...pins, [s.id]: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></td>
+              onChange={(e) => { setPins({ ...pins, [s.id]: e.target.value.replace(/\D/g, '').slice(0, 4) }); setRowMsg(({ [s.id]: _drop, ...rest }) => rest); }} /></td>
             <td className="row gap">
               <button className="btn mini" disabled={(pins[s.id] ?? '').length !== 4} onClick={() => setPin(s.id, pins[s.id])}>{has.includes(s.id) ? t('changePin') : t('setPin')}</button>
               {has.includes(s.id) && <button className="btn ghost mini" onClick={() => setPin(s.id, '')}>{t('removePin')}</button>}
+              {rowMsg[s.id] && <span className={`small ${rowMsg[s.id].ok ? 'ok-text' : 'bad-text'}`}>{rowMsg[s.id].text}</span>}
             </td>
           </tr>))}</tbody>
       </table>
