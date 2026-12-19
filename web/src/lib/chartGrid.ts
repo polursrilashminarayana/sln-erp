@@ -29,7 +29,8 @@ export const qtyKey = (card: string, size: string) => `${cardNum(card)}|${size.t
 
 /** All rows: card by card, each in every size, with the SKU from the rule. */
 export function chartRows(head: ChartHead, sizes: string[], cards: ChartCard[], qty: Record<string, string>, setup: CardSetup | null): QRow[] {
-  const rule = setup?.rule ?? { on: false, prefixes: {} };
+  // this screen is the SKU rule itself: use the size prefixes even if the "automatic" tick is off
+  const rule = { on: true, prefixes: setup?.rule.prefixes ?? {} };
   const out: QRow[] = [];
   for (const c of cards) for (const s of sizes) {
     out.push({ ...emptyRow(), brand: head.brand.trim(), name: head.name.trim(), category: head.category, size: s.toUpperCase(),

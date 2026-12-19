@@ -7,6 +7,7 @@ import { cardNum, cellQty, chartCards, chartRows, qtyKey, type ChartHead } from 
 import { colourHex } from '../lib/colourNames';
 import type { QRow } from '../lib/quickEntry';
 import CardsPanel from './CardsPanel';
+import CameraSnap from './CameraSnap';
 
 const KEEP = 'sln.chartHead';
 const blank: ChartHead = { brand: '', name: '', category: '', mrp: '', price: '', cost: '' };
@@ -23,6 +24,7 @@ export default function ChartGrid({ categories, onCheck }: { categories: string[
   const [qty, setQty] = useState<Record<string, string>>({});
   const [showCards, setShowCards] = useState(false);
   const [busy, setBusy] = useState('');
+  const [cam, setCam] = useState(false);
   const [msg, setMsg] = useState('');
   const file = useRef<HTMLInputElement>(null);
 
@@ -33,11 +35,13 @@ export default function ChartGrid({ categories, onCheck }: { categories: string[
 
   const cards = useMemo(() => chartCards(setup, head.brand), [setup, head.brand]);
   const brands = [...new Set((setup?.cards ?? []).map((c) => c.brand).filter(Boolean))];
+  // only one brand chart saved → fill it in automatically
+  useEffect(() => { if (!head.brand.trim() && brands.length === 1) keepHead({ ...head, brand: brands[0] }); }, [brands.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = chartRows(head, sizes, cards, qty, setup);
   const pcs = rows.reduce((a, r) => a + (Number(r.qty) || 0), 0);
   const sizeTotal = (s: string) => cards.reduce((a, c) => a + cellQty(qty[qtyKey(c.card, s)] ?? ''), 0);
   const missing = [!head.brand.trim() && t('brand'), !head.name.trim() && t('productName'), !head.category && t('category'), !head.mrp && t('mrp'),
-    !sizes.length && t('size'), !setup?.rule.on && t('skuRule')].filter(Boolean) as string[];
+    !sizes.length && t('size')].filter(Boolean) as string[];
 
   async function readNote(f: File) {
     if (!cfg?.gemini_key) { setMsg(t('aiNeedsKey')); return; }
@@ -94,12 +98,15 @@ export default function ChartGrid({ categories, onCheck }: { categories: string[
       {head.brand.trim() && cards.length === 0 && <p className="warn-text small">{t('chartNoCards')}</p>}
 
       {cards.length > 0 && sizes.length > 0 && (<>
+        <p className="small muted">{t('chartPlusHelp')}</p>
         <div className="row gap wrap">
-          <button className="btn" disabled={!!busy} onClick={() => file.current?.click()}>📷 {t('readNotebook')}</button>
+          <button className="btn" disabled={!!busy} onClick={() => setCam(true)}>📸 {t('camera')}</button>
+          <button className="btn" disabled={!!busy} onClick={() => file.current?.click()}>🖼 {t('readNotebook')}</button>
           <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void readNote(f); e.target.value = ''; }} />
           <button className="btn ghost mini" onClick={() => setQty({})}>{t('clearAll')}</button>
           {(busy || msg) && <span className="small muted">{busy ? `${busy}…` : msg}</span>}
         </div>
+        {cam && <CameraSnap onDone={(fs) => { setCam(false); if (fs[0]) void readNote(fs[0]); }} onClose={() => setCam(false)} />}
         <div className="scroll-x">
           <table className="list compact cg-table">
             <thead><tr><th>{t('cardNo')}</th><th>{t('colour')}</th>{sizes.map((s) => <th key={s} className="num">{s}</th>)}</tr></thead>
@@ -110,6 +117,7 @@ export default function ChartGrid({ categories, onCheck }: { categories: string[
                 {sizes.map((s) => { const k = qtyKey(c.card, s); const sku = rows.find((r) => r.card === c.card && r.size === s)?.sku; return (
                   <td key={s} className="num">
                     <input className="tiny" inputMode="numeric" value={qty[k] ?? ''} placeholder="0" onChange={(e) => setQty({ ...qty, [k]: e.target.value })} />
+                    {(qty[k] ?? '').includes('+') && <div className="small ok-text">= {cellQty(qty[k] ?? '')}</div>}
                     <div className="mono small muted">{sku}</div>
                   </td>); })}
               </tr>))}</tbody>
