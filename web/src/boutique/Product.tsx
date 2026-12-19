@@ -8,6 +8,7 @@ import { useStore } from './store';
 import { Carousel, ProductCard, Sheet, Stars } from './ui';
 import Spin360 from '../components/Spin360';
 import SetBuilder from './SetBuilder';
+import { Approx, AskChips, ReviewSummary, ServicesBox, SizeFinder, SpecTable } from './Textile';
 
 export default function ProductPage({ id, colourId }: { id: string; colourId: string }) {
   const s = useStore();
@@ -71,7 +72,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
           {p.brand && <span className="b-brand">{p.brand}</span>}
           <h1 className="b-pdp-name">{p.name}</h1>
           {x?.rating ? <a href="#reviews" className="b-rate" onClick={(e) => { e.preventDefault(); document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' }); }}><Stars value={x.rating} /> {x.rating} · {x.reviews} {s.t('reviews').toLowerCase()}</a> : null}
-          <p className="b-price big"><b>{rs(price)}</b>{mrp > price && <><s>{s.t('mrp')} {rs(mrp)}</s><em>{offPct(mrp, price)}% OFF</em></>}</p>
+          <p className="b-price big"><b>{rs(price)}</b>{mrp > price && <><s>{s.t('mrp')} {rs(mrp)}</s><em>{offPct(mrp, price)}% OFF</em></>}<Approx paise={price} /></p>
           <p className="b-muted small">{s.t('inclTaxes')}</p>
 
           {s.offers.length > 0 && (
@@ -93,7 +94,8 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
           </>)}
 
           {colour.sizes.some((z) => z.size) && (<>
-            <h4 className="b-size-head">{s.t('size')} <button className="b-link" onClick={() => setChart(true)}>📏 {s.t('sizeChart')}</button></h4>
+            <h4 className="b-size-head">{s.t('size')} <span className="b-size-links"><SizeFinder p={p} onPick={(v) => { const z = colour.sizes.find((x) => x.size === v); if (z?.in_stock) { setSizeId(z.variant_id); setWarn(false); } else if (z) setNotify(z.variant_id); }} />
+              <button className="b-link" onClick={() => setChart(true)}>📏 {s.t('sizeChart')}</button></span></h4>
             <div className={`b-sizes ${warn && !sz ? 'warn' : ''}`}>{colour.sizes.map((z) => {
               const left = x?.left?.[z.variant_id];
               return (
@@ -107,6 +109,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
             {sz && x?.left?.[sz.variant_id] ? <p className="b-hurry">🔥 {s.t('onlyLeft', { n: x.left[sz.variant_id] })}</p> : null}
           </>)}
 
+          {(s.siteX.services ?? []).length > 0 && <ServicesBox p={p} services={s.siteX.services!} />}
           <div className="b-qty"><span>{s.t('qty')}</span><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="−">−</button><b>{qty}</b><button onClick={() => setQty(Math.min(20, qty + 1))} aria-label="+">+</button></div>
           <div className="b-pdp-btns" ref={btns}>
             {anyStock ? <>
@@ -127,10 +130,13 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
 
           <div className="b-pdp-actions">
             <button className="b-link" onClick={() => void share()}>↗ {s.t('share')}</button>
+            {s.siteX.booking?.on !== false && s.siteX.booking?.video !== false && <a className="b-link" href={`#/book/${p.id}`}>📹 {s.t('seeOnVideo')}</a>}
             <a className="b-link" href={wa(s.site!.whatsapp, `Hello, I want to know about ${p.name}${colour.name ? ` (${colour.name})` : ''}${sz ? ` size ${sz.size}` : ''}. ${url}`)} target="_blank" rel="noreferrer">💬 {s.t('askWhatsapp')}</a>
           </div>
 
+          <AskChips p={p} />
           <details className="b-acc" open><summary>{s.t('details')}</summary>
+            <SpecTable attrs={p.attrs} />
             {p.description ? p.description.split(/\n+/).map((t, i) => <p key={i}>{t}</p>) : <p>{p.name}{p.brand ? ` by ${p.brand}` : ''} · {p.category}</p>}
             <p className="b-muted small">{colour.sizes.map((z) => z.sku).filter(Boolean).length ? `SKU ${sz?.sku ?? colour.sizes[0].sku}` : ''}</p>
           </details>
@@ -239,6 +245,7 @@ function ReviewsBlock({ productId }: { productId: string }) {
     <section className="b-sec b-reviews" id="reviews">
       <div className="b-sec-head"><h2 className="b-h2">{s.t('reviews')}</h2>
         {s.session ? <button className="b-btn ghost small" onClick={() => setWrite(!write)}>✎ {s.t('writeReview')}</button> : <a className="b-link" href="#/account">{s.t('reviewLogin')}</a>}</div>
+      {total >= 3 && <ReviewSummary productId={productId} />}
       {total > 0 && r ? (
         <div className="b-rev-sum">
           <div className="b-rev-avg"><b>{r.avg}</b><Stars value={r.avg ?? 0} size={18} /><small>{s.t('basedOn', { n: total })}</small></div>

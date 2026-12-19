@@ -4,6 +4,7 @@ import { areaFor, deliveryFee, itemsCount, itemsTotal, orderMessage, setQty, typ
 import type { SKey } from '../shop/i18n';
 import { call, go, img, load, LOGO, rs, save, wa, type Me } from './api';
 import { bestAuto, freeGap, nextAuto, offerBadge } from './offers';
+import { getServices, servicesNote } from './Textile';
 import { useStore } from './store';
 import { Carousel, ProductCard } from './ui';
 
@@ -148,6 +149,10 @@ export function Checkout() {
   const [payIn, setPay] = useState<'upi' | 'cod'>(site.payments.upi ? 'upi' : 'cod');
   const pay: 'upi' | 'cod' | 'bank' = intl ? 'bank' : payIn;
   const [note, setNote] = useState('');
+  const [gift, setGift] = useState(false);
+  const [giftMsg, setGiftMsg] = useState('');
+  const inCart = new Set(s.cart.map((l) => l.name));
+  const services = getServices().filter((x) => inCart.has(x.product));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -174,13 +179,13 @@ export function Checkout() {
 
   async function place() {
     setBusy(true); setErr(''); save('shop.me', f);
-    const base = { ...f, country: intl ? country : null, delivery: intl ? 'courier' : how, payment: pay, note, items: s.cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty })) };
+    const base = { ...f, country: intl ? country : null, delivery: intl ? 'courier' : how, payment: pay, note: [services.length ? servicesNote() : '', gift ? `GIFT WRAP${giftMsg.trim() ? `: "${giftMsg.trim()}"` : ''}` : '', note.trim()].filter(Boolean).join(' | ').slice(0, 500), items: s.cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty })) };
     let r = await call<{ order_no: string; track_key: string; total: number; discount?: number }>('place_order_v2', { p: { ...base, coupon: s.coupon || null, token: s.session?.token ?? null } });
     if (r.missing) r = await call('place_order', { p: base });   // database not updated yet: order without coupon
     setBusy(false);
     if (r.error || !r.data) { setErr(r.error ?? 'Error'); return; }
     save(`shop.order.${r.data.track_key}`, { ...r.data, payment: pay, name: f.name, lines: s.cart });
-    s.setCart(() => []); s.setCoupon('');
+    s.setCart(() => []); s.setCoupon(''); save('shop.services', []);
     go(`#/done/${r.data.track_key}`);
   }
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
@@ -220,6 +225,9 @@ export function Checkout() {
             {!intl && site.payments.cod && <label className={pay === 'cod' ? 'on' : ''}><input type="radio" checked={pay === 'cod'} onChange={() => setPay('cod')} /> 💵 {s.t('cod')}{site.payments.cod_fee > 0 ? ` (+${rs(site.payments.cod_fee)})` : ''}</label>}
           </div>
           {codTooHigh && <p className="b-bad small">COD ≤ {rs(site.payments.cod_max)}</p>}
+          {services.length > 0 && <div className="b-svc-list"><h4>🪡 {s.t('services')}</h4>{services.map((x) => <p key={x.service + x.product} className="small">{x.label} · {x.product} — {x.price ? rs(x.price) : s.t('free')}{x.measures ? ` · ${x.measures}` : ''}</p>)}<p className="b-muted small">{s.t('servicesNote')}</p></div>}
+          <label className="b-check"><input type="checkbox" checked={gift} onChange={(e) => setGift(e.target.checked)} /> 🎁 {s.t('giftWrap')}</label>
+          {gift && <label className="b-field">{s.t('giftMsg')}<input value={giftMsg} maxLength={120} onChange={(e) => setGiftMsg(e.target.value)} /></label>}
           <label className="b-field">{s.t('note')}<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
         <aside className="b-bag-side">

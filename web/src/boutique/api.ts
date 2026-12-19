@@ -18,11 +18,18 @@ export interface Extra { id: string; tags: string[]; video: string | null; is_ne
 export interface Spot { x: number; y: number; product_id: string; colour_id?: string | null }
 export type HeroTheme = 'deepavali' | 'pongal' | 'wedding' | 'plain';
 export interface Hero { on: boolean; theme: HeroTheme; kicker?: string; title: string; subtitle?: string; cta?: string; link?: string; bg?: string | null; fg?: string | null }
+/** Saree finishing / stitching offered with some products. price in paise (0 = free); charged when the order is confirmed. */
+export interface Service { id: string; label: string; price: number; groups: string[]; measure?: boolean }
+/** Approximate prices for customers abroad: 1 rupee = rate units. Orders are still charged in rupees. */
+export interface Currency { code: string; symbol: string; rate: number }
 export interface SiteExtra {
   occasions: { name: string; path: string | null }[];
   lookbook: { title: string; path: string; product_ids: string[]; text?: string; spots?: Spot[] }[];
   sets?: { title: string; text?: string; product_ids: string[] }[];
   hero?: Hero;
+  services?: Service[];
+  currencies?: Currency[];
+  booking?: { on: boolean; video: boolean; visit: boolean; slots: string[]; days_off?: number[]; note?: string };
   size_charts: Record<string, string>;
   hours?: string; trust?: string[];
 }

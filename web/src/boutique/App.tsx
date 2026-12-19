@@ -12,16 +12,20 @@ import Home from './Home';
 import Listing from './Listing';
 import ProductPage from './Product';
 import LookPage from './Look';
+import { BookPage, CurrencyPicker } from './Textile';
+import { listen, speechSupported } from '../lib/voice';
 import { CartPage, Checkout, Done, Track } from './Bag';
 import Account from './Account';
 
-export type Route = { page: 'home' | 'look' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string };
+export type Route = { page: 'home' | 'look' | 'book' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string };
 function parse(): Route {
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   if (p === 'c' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
   if (p === 'new' || p === 'sale' || p === 'all' || p === 'best') return { page: 'list', a: p };
   if (p === 'p') return { page: 'product', a, b };
   if (p === 'look') return { page: 'look', a };
+  if (p === 'book') return { page: 'book', a };
+  if (p === 'wish' && a) return { page: 'wish', a };
   if (p === 'photo') return { page: 'list', a: 'photo' };
   if (p === 'cart' || p === 'checkout' || p === 'wish' || p === 'account') return { page: p };
   if (p === 'done' || p === 'track') return { page: p, a };
@@ -54,13 +58,14 @@ export default function App() {
     : route.page === 'list' ? <Listing mode={route.a!} value={route.b ?? ''} />
     : route.page === 'product' ? <ProductPage id={route.a!} colourId={route.b ?? ''} />
     : route.page === 'look' ? <LookPage index={Number(route.a) || 0} />
+    : route.page === 'book' ? <BookPage productId={route.a} />
     : route.page === 'cart' ? <CartPage />
     : route.page === 'checkout' ? <Checkout />
     : route.page === 'done' ? <Done keyId={route.a!} />
     : route.page === 'track' ? <Track keyId={route.a!} />
     : route.page === 'account' ? <Account />
     : route.page === 'policy' ? <Policy which={route.a!} />
-    : <Wish />;
+    : <Wish shared={route.a} />;
 
   return (
     <div className={`b-shop ${route.page === 'home' ? 'is-home' : ''}`}>
@@ -113,6 +118,8 @@ export default function App() {
           <p>{s.siteX.hours}</p>
           <p>{[...new Set([s.site?.shop?.phone, '8072558985', '9943048759'].filter(Boolean))].join(' · ')}</p>
           {s.site?.shop?.gstin && <p className="b-muted">GSTIN {s.site.shop.gstin}</p>}
+          <a href="#/book">📹 {s.t('videoCall')} / 🏬 {s.t('storeVisit')}</a>
+          <CurrencyPicker />
           <label className="b-lang">🌐 <select value={s.lang} onChange={(e) => s.setLang(e.target.value as SLang)} aria-label="Language"><option value="en">English</option><option value="ta">தமிழ்</option></select></label>
           {installEvt && <button className="b-btn ghost small" onClick={() => { installEvt.prompt?.(); setInstallEvt(null); }}>⬇ {s.t('install')}</button>}
         </div>
@@ -136,12 +143,14 @@ export default function App() {
           <h4>{s.t('account')}</h4>
           <a href="#/account">{s.session ? `${s.t('hello')}, ${s.session.name}` : s.t('login')}</a><a href="#/wish">{s.t('wishlist')}</a>
           {s.site && <a href={wa(s.site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
+          <a href="#/book">📹 {s.t('bookVideo')}</a>
+          <CurrencyPicker />
         </div>
       </Sheet>
       {search && <SearchOverlay onClose={() => setSearch(false)} />}
       <QuickView />
       {s.site && <a className="b-wa" href={wa(s.site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
-      {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} side="left" bottom={route.page === 'product' ? 150 : 84} />}
+      {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} side="left" bottom={route.page === 'product' ? 150 : 84} productId={route.page === 'product' ? route.a : undefined} />}
       {s.toastMsg && <div className="b-toast" role="status">{s.toastMsg}</div>}
     </div>
   );
@@ -154,6 +163,7 @@ function Skeleton() {
 function SearchOverlay({ onClose }: { onClose: () => void }) {
   const s = useStore();
   const [q, setQ] = useState('');
+  const [hearing, setHearing] = useState(false);
   const recent = load<string[]>('shop.searches', []);
   const submit = (v: string) => {
     const x = v.trim(); if (!x) return;
@@ -167,6 +177,11 @@ function SearchOverlay({ onClose }: { onClose: () => void }) {
     <div className="b-search" role="dialog" aria-modal="true">
       <form onSubmit={(e) => { e.preventDefault(); submit(q); }}>
         <input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={s.t('search')} aria-label={s.t('search')} />
+        {speechSupported() && <button type="button" className={`b-mic ${hearing ? 'on' : ''}`} aria-label={s.t('voiceSearch')} onClick={async () => {
+          if (hearing) return; setHearing(true);
+          try { const said = (await listen(s.lang === 'ta' ? 'ta-IN' : 'en-IN').done).trim(); if (said) { setQ(said); submit(said); } } catch { /* mic blocked */ }
+          setHearing(false);
+        }}>🎤</button>}
         <button type="button" className="b-x" onClick={onClose} aria-label="Close">✕</button>
       </form>
       <p className="b-search-photo"><PhotoSearch lang={s.lang} onResult={(ids, seen) => { setPhotoHit(ids, seen); onClose(); go(`#/photo/${Date.now()}`); }} />
@@ -194,9 +209,12 @@ function Policy({ which }: { which: string }) {
   return <section className="b-page b-prose"><h1 className="b-h1">{s.t(k)}</h1>{text.split(/\n+/).map((p, i) => <p key={i}>{p}</p>)}</section>;
 }
 
-function Wish() {
+function Wish({ shared }: { shared?: string }) {
   const s = useStore();
-  const list = s.cards.filter((x) => s.wish.includes(x.key));
-  return <section className="b-page"><h1 className="b-h1">{s.t('wishlist')} <small>{list.length}</small></h1>
+  const keys = shared ? shared.split(',') : s.wish;
+  const list = s.cards.filter((x) => keys.includes(x.key));
+  const link = `${location.origin}${location.pathname}#/wish/${s.wish.join(',')}`;
+  return <section className="b-page"><h1 className="b-h1">{shared ? s.t('sharedWish') : s.t('wishlist')} <small>{list.length}</small></h1>
+    {!shared && list.length > 0 && <p><a className="b-btn ghost small" href={`https://wa.me/?text=${encodeURIComponent(`${s.t('myWishlist')}: ${link}`)}`} target="_blank" rel="noreferrer">💬 {s.t('shareWish')}</a></p>}
     {list.length ? <Grid list={list} /> : <div className="b-empty"><p>♡</p><p>{s.t('wishEmpty')}</p><a className="b-btn" href="#/">{s.t('continueShopping')}</a></div>}</section>;
 }

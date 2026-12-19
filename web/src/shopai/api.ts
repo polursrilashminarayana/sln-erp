@@ -6,7 +6,11 @@ const KEY = import.meta.env.VITE_SUPABASE_KEY as string;
 const headers = { 'Content-Type': 'application/json', apikey: KEY, Authorization: `Bearer ${KEY}` };
 
 export type AiLang = 'en' | 'ta';
-export interface AiAnswer { error?: string; ids?: string[]; reply?: string; whatsapp?: boolean; understood?: string; seen?: string }
+export interface AiAnswer { error?: string; ids?: string[]; reply?: string; whatsapp?: boolean; understood?: string; seen?: string;
+  size?: string; reason?: string; summary?: string; liked?: string[]; watch?: string[] }
+
+/** Open the website chat and ask a question (optionally about one product). */
+export const askAi = (q: string, productId?: string) => window.dispatchEvent(new CustomEvent('ai:ask', { detail: { q, productId } }));
 
 let onP: Promise<boolean> | null = null;
 /** Is AI switched on for the website (owner has a key and did not turn it off)? */
@@ -15,7 +19,7 @@ export function aiOn(): Promise<boolean> {
   return onP;
 }
 
-export async function shopAi(action: 'chat' | 'search' | 'photo' | 'look', body: Record<string, unknown>): Promise<AiAnswer> {
+export async function shopAi(action: 'chat' | 'search' | 'photo' | 'look' | 'size' | 'reviews', body: Record<string, unknown>): Promise<AiAnswer> {
   try {
     const r = await fetch(`${URL_}/functions/v1/shop-ai`, { method: 'POST', headers, body: JSON.stringify({ action, ...body }) });
     return (await r.json()) as AiAnswer;

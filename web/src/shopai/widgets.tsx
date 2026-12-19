@@ -26,7 +26,7 @@ function Mini({ c, img }: { c: Card; img: (p: string) => string }) {
 interface Msg { role: 'user' | 'assistant'; text: string; ids?: string[]; whatsapp?: boolean }
 
 /** Floating "Ask us" chat: the assistant answers from live stock and shows products to open. */
-export function ChatBubble({ cards, lang, img, whatsapp, bottom = 18, side = 'right' }: { cards: Card[]; lang: AiLang; img: (p: string) => string; whatsapp?: string | null; bottom?: number; side?: 'left' | 'right' }) {
+export function ChatBubble({ cards, lang, img, whatsapp, bottom = 18, side = 'right', productId }: { cards: Card[]; lang: AiLang; img: (p: string) => string; whatsapp?: string | null; bottom?: number; side?: 'left' | 'right'; productId?: string }) {
   const on = useAiOn();
   const t = aiT(lang);
   const [open, setOpen] = useState(false);
@@ -35,21 +35,27 @@ export function ChatBubble({ cards, lang, img, whatsapp, bottom = 18, side = 'ri
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { try { sessionStorage.setItem('ai.chat', JSON.stringify(msgs.slice(-20))); } catch { /* ignore */ } end.current?.scrollIntoView({ block: 'end' }); }, [msgs, open]);
+  const sendRef = useRef<(q: string, pid?: string) => void>(() => undefined);
+  useEffect(() => {
+    const onAsk = (e: Event) => { const d = (e as CustomEvent<{ q: string; productId?: string }>).detail; setOpen(true); sendRef.current(d.q, d.productId); };
+    window.addEventListener('ai:ask', onAsk); return () => window.removeEventListener('ai:ask', onAsk);
+  }, []);
   if (!on) return null;
   const wa = (whatsapp ?? '').replace(/\D/g, '');
   const waLink = wa ? `https://wa.me/${wa.length === 10 ? `91${wa}` : wa}` : null;
 
-  async function send(q: string) {
+  async function send(q: string, pid = productId) {
     const s = q.trim();
     if (!s || busy) return;
     const next: Msg[] = [...msgs, { role: 'user', text: s }];
     setMsgs(next); setText(''); setBusy(true);
-    const r = await shopAi('chat', { lang, messages: next.slice(-10).map((m) => ({ role: m.role, text: m.text })) });
+    const r = await shopAi('chat', { lang, product_id: pid, messages: next.slice(-10).map((m) => ({ role: m.role, text: m.text })) });
     setBusy(false);
     setMsgs([...next, r.error ? { role: 'assistant', text: r.error === 'busy' ? t('busy') : t('error'), whatsapp: true }
       : { role: 'assistant', text: r.reply ?? '', ids: r.ids, whatsapp: r.whatsapp }]);
   }
 
+  sendRef.current = (q, pid) => void send(q, pid);
   return (
     <>
       {!open && <button className="ai-bubble" style={side === 'left' ? { bottom, left: 16, right: 'auto' } : { bottom }} onClick={() => setOpen(true)} aria-label={t('ask')}>💬 <span>{t('ask')}</span></button>}

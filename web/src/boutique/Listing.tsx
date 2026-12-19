@@ -20,6 +20,7 @@ export default function Listing({ mode, value }: { mode: string; value: string }
   const [sub, setSub] = useState<string[]>([]);
   const [sizes, setSizes] = useState<string[]>([]);
   const [colours, setColours] = useState<string[]>([]);
+  const [fabrics, setFabrics] = useState<string[]>([]);
   const [max, setMax] = useState<number | null>(null);
   const [stock, setStock] = useState(false);
   const [rated, setRated] = useState(false);
@@ -41,10 +42,11 @@ export default function Listing({ mode, value }: { mode: string; value: string }
 
   const subs = [...new Set(pool.map((c) => c.product.category))];
   const allSizes = [...new Set(pool.flatMap((c) => c.colour.sizes.map((z) => z.size)).filter(Boolean))];
+  const allFabrics = [...new Set(pool.map((c) => (c.product.attrs?.fabric ?? '').trim()).filter(Boolean))].sort();
   const allColours = [...new Map(pool.filter((c) => c.colour.name).map((c) => [c.colour.name, c.colour.hex])).entries()].sort((a, b) => a[0].localeCompare(b[0]));
   const tog = (arr: string[], set: (v: string[]) => void, v: string) => set(arr.includes(v) ? arr.filter((a) => a !== v) : [...arr, v]);
 
-  let list = pool.filter((c) => (!sub.length || sub.includes(c.product.category)) && (!colours.length || colours.includes(c.colour.name))
+  let list = pool.filter((c) => (!sub.length || sub.includes(c.product.category)) && (!fabrics.length || fabrics.includes((c.product.attrs?.fabric ?? '').trim())) && (!colours.length || colours.includes(c.colour.name))
     && (!sizes.length || c.colour.sizes.some((z) => sizes.includes(z.size) && (!stock || z.in_stock)))
     && (!stock || c.anyInStock) && (max == null || c.price <= max) && (!rated || (x(c)?.rating ?? 0) >= 4));
   const by: Record<Sort, ((a: Card, b: Card) => number) | null> = {
@@ -57,13 +59,14 @@ export default function Listing({ mode, value }: { mode: string; value: string }
   if (mode === 'photo' && sort === 'f') list = cardsFor(photoHit.ids, list);
     if (by[sort]) list = [...list].sort(by[sort]!);
   if (sort === 'f') list = [...list].sort((a, b) => Number(b.anyInStock) - Number(a.anyInStock));
-  const active = sub.length + sizes.length + colours.length + (max != null ? 1 : 0) + (stock ? 1 : 0) + (rated ? 1 : 0);
+  const active = fabrics.length + sub.length + sizes.length + colours.length + (max != null ? 1 : 0) + (stock ? 1 : 0) + (rated ? 1 : 0);
   const clear = () => { setSub([]); setSizes([]); setColours([]); setMax(null); setStock(false); setRated(false); };
   const title = mode === 'photo' ? `📷 ${aiT(s.lang)('photo')}` : mode === 'c' || mode === 'o' ? value : mode === 's' ? `“${value}”` : mode === 'new' ? s.t('newArrivals') : mode === 'sale' ? s.t('offers') : mode === 'best' ? s.t('bestsellers') : s.t('exploreAll');
 
   const filters = (
     <div className="b-filters">
       {subs.length > 1 && <div><h4>{s.t('categories')}</h4><p className="b-chips">{subs.map((v) => <button key={v} className={sub.includes(v) ? 'on' : ''} onClick={() => tog(sub, setSub, v)}>{v}</button>)}</p></div>}
+      {allFabrics.length > 1 && <div><h4>{s.t('fabric')}</h4><p className="b-chips">{allFabrics.map((v) => <button key={v} className={fabrics.includes(v) ? 'on' : ''} onClick={() => tog(fabrics, setFabrics, v)}>{v}</button>)}</p></div>}
       {allSizes.length > 0 && <div><h4>{s.t('size')}</h4><p className="b-chips">{allSizes.map((v) => <button key={v} className={sizes.includes(v) ? 'on' : ''} onClick={() => tog(sizes, setSizes, v)}>{v}</button>)}</p></div>}
       {allColours.length > 1 && <div><h4>{s.t('colour')}</h4><p className="b-chips">{allColours.map(([v, hex]) => <button key={v} className={colours.includes(v) ? 'on' : ''} onClick={() => tog(colours, setColours, v)}><i style={{ background: hex ?? '#ccc' }} />{v}</button>)}</p></div>}
       <div><h4>{s.t('price')}</h4><p className="b-chips">{PRICES.map((p) => <button key={p} className={max === p ? 'on' : ''} onClick={() => setMax(max === p ? null : p)}>{s.t('under')} ₹{(p / 100).toLocaleString('en-IN')}</button>)}</p></div>

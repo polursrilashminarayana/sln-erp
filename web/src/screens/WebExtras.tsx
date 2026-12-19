@@ -8,13 +8,16 @@ import { inDate } from '../lib/format';
 import { photoPath, shopImageUrl, shrinkImage } from '../lib/image';
 import { whatsappUrl } from '../components/Receipt';
 
-type Tab = 'coupons' | 'occasions' | 'products' | 'charts' | 'reviews' | 'notify';
+type Tab = 'coupons' | 'occasions' | 'products' | 'charts' | 'reviews' | 'notify' | 'bookings';
 interface Coupon { id?: string; code: string | null; title: string; kind: 'percent' | 'flat' | 'free_delivery'; value: number; min_order: number; min_qty: number;
   max_off: number | null; show_on_site: boolean; starts_at: string | null; ends_at: string | null; max_uses: number | null; per_mobile: number | null; used?: number; is_active: boolean }
 interface Spot { x: number; y: number; product_id: string }
 interface Hero { on: boolean; theme: 'deepavali' | 'pongal' | 'wedding' | 'plain'; kicker?: string; title: string; subtitle?: string; cta?: string; link?: string; bg?: string | null; fg?: string | null }
 interface SiteX { occasions: { name: string; path: string | null }[]; lookbook: { title: string; path: string; product_ids: string[]; text?: string; spots?: Spot[] }[]; size_charts: Record<string, string>; hours?: string; trust?: string[];
-  sets?: { title: string; text?: string; product_ids: string[] }[]; hero?: Hero }
+  sets?: { title: string; text?: string; product_ids: string[] }[]; hero?: Hero;
+  services?: { id: string; label: string; price: number; groups: string[]; measure?: boolean }[];
+  currencies?: { code: string; symbol: string; rate: number }[];
+  booking?: { on: boolean; video: boolean; visit: boolean; slots: string[]; days_off?: number[]; note?: string } }
 const PREVIEW = `${location.origin}${import.meta.env.BASE_URL}shop-preview.html`;
 
 export default function WebExtras() {
@@ -22,14 +25,14 @@ export default function WebExtras() {
   const [tab, setTab] = useState<Tab>('coupons');
   const [ready, setReady] = useState<boolean | null>(null);
   useEffect(() => { void supabase.from('shop_coupon').select('id').limit(1).then(({ error }) => setReady(!error)); }, []);
-  const tabs: [Tab, string][] = [['coupons', t('wxCoupons')], ['occasions', t('wxLooksTab')], ['products', t('wxProductTags')], ['charts', t('wxSizeCharts')], ['reviews', t('wxReviews')], ['notify', t('wxNotify')]];
+  const tabs: [Tab, string][] = [['coupons', t('wxCoupons')], ['occasions', t('wxLooksTab')], ['products', t('wxProductTags')], ['charts', t('wxSizeCharts')], ['reviews', t('wxReviews')], ['notify', t('wxNotify')], ['bookings', t('wxBookings')]];
   return (
     <section>
       <div className="row gap wrap"><h1 className="grow">{t('webExtras')}</h1><a className="btn" href={PREVIEW} target="_blank" rel="noreferrer">👁 {t('wxOpenPreview')}</a></div>
       <p className="small muted">{t('wxPreviewLink')}: <a href={PREVIEW} target="_blank" rel="noreferrer">{PREVIEW}</a></p>
       {ready === false && <div className="card alerts"><span>⚠ {t('wxNotReady')}</span></div>}
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'tab on' : 'tab'} onClick={() => setTab(k)}>{l}</button>)}</div>
-      {ready && (tab === 'coupons' ? <Coupons /> : tab === 'occasions' ? <Occasions /> : tab === 'products' ? <ProductTags /> : tab === 'charts' ? <Charts /> : tab === 'reviews' ? <ReviewsAdmin /> : <NotifyAdmin />)}
+      {ready && (tab === 'coupons' ? <Coupons /> : tab === 'occasions' ? <Occasions /> : tab === 'products' ? <ProductTags /> : tab === 'charts' ? <Charts /> : tab === 'reviews' ? <ReviewsAdmin /> : tab === 'bookings' ? <Bookings /> : <NotifyAdmin />)}
     </section>
   );
 }
@@ -159,6 +162,9 @@ function Occasions() {
         <label className="btn mini">📷 ＋ {t('wxAddLook')}<input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f, (p) => set({ lookbook: [...x.lookbook, { title: 'New look', path: p, product_ids: [] }] })); }} /></label>
       </div>
       <HeroCard x={x} set={set} upload={upload} />
+      <ServicesCard x={x} set={set} />
+      <BookingCard x={x} set={set} />
+      <CurrencyCard x={x} set={set} />
       <div className="card">
         <h3>🧩 {t('wxSets')}</h3>
         <p className="small muted">{t('wxSetsHelp')}</p>
@@ -209,7 +215,7 @@ function ProductTags() {
     <div>
       <div className="row gap"><input className="grow" type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} /><span className="msg">{msg}</span></div>
       <p className="small muted">{t('wxTagsHelp')}</p>
-      <div className="card flush"><table className="list"><thead><tr><th>{t('products')}</th><th>{t('wxOccasions')}</th><th>{t('wxVideo')}</th></tr></thead>
+      <div className="card flush"><table className="list"><thead><tr><th>{t('products')}</th><th>{t('wxOccasions')}</th><th>{t('wxVideoCall')}</th></tr></thead>
         <tbody>{shown.map((p) => (
           <tr key={p.id}>
             <td>{p.name}</td>
@@ -353,6 +359,129 @@ function SpotEditor({ path, spots, prods, onChange }: { path: string; spots: Spo
         {spots.map((sp, i) => <span key={i} className="spot-dot" style={{ left: `${sp.x}%`, top: `${sp.y}%` }} title={prods.find((p) => p.id === sp.product_id)?.name}>{i + 1}</span>)}
       </div>
       {spots.map((sp, i) => <div key={i} className="small">{i + 1}. {prods.find((p) => p.id === sp.product_id)?.name ?? '?'} <button className="link" onClick={() => onChange(spots.filter((_, j) => j !== i))}>✕</button></div>)}
+    </div>
+  );
+}
+
+// ---------------- saree finishing / stitching services ----------------
+function ServicesCard({ x, set }: { x: SiteX; set: (v: Partial<SiteX>) => void }) {
+  const { t } = useSession();
+  const list = x.services ?? [];
+  const upd = (i: number, v: Partial<NonNullable<SiteX['services']>[number]>) => { const l = [...list]; l[i] = { ...l[i], ...v }; set({ services: l }); };
+  return (
+    <div className="card">
+      <h3>🪡 {t('wxServices')}</h3>
+      <p className="small muted">{t('wxServicesHelp')}</p>
+      {list.map((sv, i) => (
+        <div key={sv.id} className="row gap wrap" style={{ marginBottom: 8 }}>
+          <input value={sv.label} style={{ minWidth: 200 }} onChange={(e) => upd(i, { label: e.target.value })} />
+          <label className="small">₹<input className="tiny" inputMode="numeric" style={{ width: 80 }} value={String(sv.price / 100)} onChange={(e) => upd(i, { price: Math.max(0, Math.round(Number(e.target.value || 0) * 100)) })} /></label>
+          <input className="grow" value={sv.groups.join(', ')} placeholder={t('wxServiceGroups')} onChange={(e) => upd(i, { groups: e.target.value.split(',').map((g) => g.trim()).filter(Boolean) })} />
+          <label className="inline-check small"><input type="checkbox" checked={!!sv.measure} onChange={(e) => upd(i, { measure: e.target.checked })} /> {t('wxAskMeasure')}</label>
+          <button className="btn ghost mini" onClick={() => set({ services: list.filter((_, j) => j !== i) })}>✕</button>
+        </div>))}
+      <div className="row gap wrap">
+        <button className="btn mini" onClick={() => set({ services: [...list, { id: crypto.randomUUID().slice(0, 8), label: 'Fall & pico', price: 0, groups: ['Sarees'] }] })}>＋ {t('wxAddService')}</button>
+        {!list.length && <button className="btn ghost mini" onClick={() => set({ services: [
+          { id: 'fallpico', label: 'Fall & pico', price: 0, groups: ['Sarees'] },
+          { id: 'blouse', label: 'Blouse stitching', price: 45000, groups: ['Sarees'], measure: true },
+          { id: 'tassels', label: 'Pallu tassels (kuchu)', price: 15000, groups: ['Sarees'] }] })}>✨ {t('wxServiceDefaults')}</button>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------- video call / store visit booking settings ----------------
+function BookingCard({ x, set }: { x: SiteX; set: (v: Partial<SiteX>) => void }) {
+  const { t } = useSession();
+  const b = x.booking ?? { on: true, video: true, visit: true, slots: ['10:00 – 11:00', '11:00 – 12:00', '12:00 – 1:00', '4:00 – 5:00', '5:00 – 6:00', '6:00 – 7:00'], days_off: [] };
+  const put = (v: Partial<typeof b>) => set({ booking: { ...b, ...v } });
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return (
+    <div className="card">
+      <h3>📹 {t('wxBooking')}</h3>
+      <p className="small muted">{t('wxBookingHelp')}</p>
+      <div className="row gap wrap">
+        <label className="inline-check"><input type="checkbox" checked={b.on} onChange={(e) => put({ on: e.target.checked })} /> {t('wxBookingOn')}</label>
+        <label className="inline-check"><input type="checkbox" checked={b.video} onChange={(e) => put({ video: e.target.checked })} /> 📹 {t('wxVideoCall')}</label>
+        <label className="inline-check"><input type="checkbox" checked={b.visit} onChange={(e) => put({ visit: e.target.checked })} /> 🏬 {t('wxStoreVisit')}</label>
+      </div>
+      <label>{t('wxSlots')}<input value={b.slots.join(' ; ')} onChange={(e) => put({ slots: e.target.value.split(';').map((v) => v.trim()).filter(Boolean) })} /></label>
+      <div className="row gap wrap small">{t('wxDaysOff')}: {days.map((d, i) => (
+        <label key={d} className="inline-check"><input type="checkbox" checked={(b.days_off ?? []).includes(i)} onChange={(e) => put({ days_off: e.target.checked ? [...(b.days_off ?? []), i] : (b.days_off ?? []).filter((z) => z !== i) })} /> {d}</label>))}</div>
+      <label>{t('wxBookingNote')}<input value={b.note ?? ''} placeholder="We call from 7598201999 on WhatsApp video." onChange={(e) => put({ note: e.target.value })} /></label>
+    </div>
+  );
+}
+
+// ---------------- approximate prices abroad ----------------
+function CurrencyCard({ x, set }: { x: SiteX; set: (v: Partial<SiteX>) => void }) {
+  const { t } = useSession();
+  const list = x.currencies ?? [];
+  const upd = (i: number, v: Partial<NonNullable<SiteX['currencies']>[number]>) => { const l = [...list]; l[i] = { ...l[i], ...v }; set({ currencies: l }); };
+  return (
+    <div className="card">
+      <h3>🌍 {t('wxCurrencies')}</h3>
+      <p className="small muted">{t('wxCurrenciesHelp')}</p>
+      {list.map((c, i) => (
+        <div key={i} className="row gap wrap" style={{ marginBottom: 6 }}>
+          <input className="tiny" style={{ width: 70 }} value={c.code} onChange={(e) => upd(i, { code: e.target.value.toUpperCase().slice(0, 3) })} />
+          <input className="tiny" style={{ width: 50 }} value={c.symbol} onChange={(e) => upd(i, { symbol: e.target.value.slice(0, 3) })} />
+          <label className="small">₹100 = <input className="tiny" style={{ width: 80 }} inputMode="decimal" value={String(+(c.rate * 100).toFixed(4))} onChange={(e) => upd(i, { rate: Math.max(0, Number(e.target.value || 0) / 100) })} /> {c.code}</label>
+          <button className="btn ghost mini" onClick={() => set({ currencies: list.filter((_, j) => j !== i) })}>✕</button>
+        </div>))}
+      <div className="row gap wrap">
+        <button className="btn mini" onClick={() => set({ currencies: [...list, { code: 'USD', symbol: '$', rate: 0.0115 }] })}>＋ {t('wxAddCurrency')}</button>
+        {!list.length && <button className="btn ghost mini" onClick={() => set({ currencies: [{ code: 'USD', symbol: '$', rate: 0.0115 }, { code: 'AED', symbol: 'AED ', rate: 0.0423 }, { code: 'SGD', symbol: 'S$', rate: 0.0151 }, { code: 'MYR', symbol: 'RM', rate: 0.0505 }, { code: 'GBP', symbol: '£', rate: 0.0091 }] })}>✨ {t('wxCurrencyDefaults')}</button>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------- bookings from the website ----------------
+interface Appt { id: string; kind: 'video' | 'visit'; name: string; mobile: string; day: string; slot: string; looking_for: string | null; product_id: string | null; lang: string; status: string; owner_note: string | null; created_at: string; product?: { name: string } | null }
+function Bookings() {
+  const { t } = useSession();
+  const [list, setList] = useState<Appt[] | null>(null);
+  const [all, setAll] = useState(false);
+  const [msg, setMsg] = useState('');
+  async function load() {
+    let q = supabase.from('shop_appointment').select('*, product(name)').order('day').order('created_at');
+    if (!all) q = q.gte('day', new Date(Date.now() - 864e5).toISOString().slice(0, 10)).in('status', ['new', 'confirmed']);
+    const { data, error } = await q.limit(300);
+    if (error) setMsg(error.message); else setList(data as Appt[]);
+  }
+  useEffect(() => { void load(); }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function status(a: Appt, st: string) {
+    const { error } = await supabase.from('shop_appointment').update({ status: st }).eq('id', a.id);
+    if (error) setMsg(error.message); else void load();
+  }
+  const waMsg = (a: Appt) => `https://wa.me/91${a.mobile}?text=${encodeURIComponent(a.lang === 'ta'
+    ? `வணக்கம் ${a.name}, ஸ்ரீ லஷ்மி நாராயணா சில்க்ஸ். உங்கள் ${a.kind === 'video' ? 'வீடியோ அழைப்பு' : 'கடை வருகை'} ${new Date(a.day).toLocaleDateString('ta-IN', { day: 'numeric', month: 'long' })} ${a.slot} உறுதி செய்யப்பட்டது.`
+    : `Hello ${a.name}, this is Sri Lashmi Narayana Silks. Your ${a.kind === 'video' ? 'video call' : 'store visit'} on ${new Date(a.day).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} at ${a.slot} is confirmed.`)}`;
+  if (!list) return <p className="muted">{msg || t('loading')}</p>;
+  return (
+    <div>
+      <div className="row gap wrap"><label className="inline-check"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> {t('wxShowAll')}</label><span className="msg">{msg}</span></div>
+      <p className="small muted">{t('wxBookingsHelp')}</p>
+      <div className="card flush"><table className="list">
+        <thead><tr><th>{t('date')}</th><th>{t('type')}</th><th>{t('customer')}</th><th>{t('wxLookingFor')}</th><th>{t('status')}</th><th /></tr></thead>
+        <tbody>{list.map((a) => (
+          <tr key={a.id} className={a.status === 'cancelled' || a.status === 'done' ? 'dim' : ''}>
+            <td><b>{new Date(a.day).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</b><div className="small">{a.slot}</div></td>
+            <td>{a.kind === 'video' ? '📹 ' + t('wxVideoCall') : '🏬 ' + t('wxStoreVisit')}</td>
+            <td>{a.name}<div className="small mono">{a.mobile}{a.lang === 'ta' ? ' · தமிழ்' : ''}</div></td>
+            <td className="small">{a.looking_for}{a.product?.name ? <div className="muted">🛍 {a.product.name}</div> : null}</td>
+            <td><span className={`pill ${a.status === 'new' ? 'warn' : ''}`}>{t(`appt_${a.status}` as never)}</span></td>
+            <td className="nowrap">
+              <a className="btn mini" href={waMsg(a)} target="_blank" rel="noreferrer" onClick={() => a.status === 'new' && void status(a, 'confirmed')}>💬 {t('wxConfirmWa')}</a>
+              {a.kind === 'video' && <a className="btn ghost mini" href={`https://wa.me/91${a.mobile}`} target="_blank" rel="noreferrer">📹 {t('wxOpenChat')}</a>}
+              {a.status !== 'done' && <button className="btn ghost mini" onClick={() => void status(a, 'done')}>✓</button>}
+              {a.status !== 'cancelled' && <button className="btn ghost mini" onClick={() => void status(a, 'cancelled')}>✕</button>}
+            </td>
+          </tr>))}
+          {list.length === 0 && <tr><td colSpan={6} className="muted pad">{t('wxNoBookings')}</td></tr>}</tbody>
+      </table></div>
     </div>
   );
 }

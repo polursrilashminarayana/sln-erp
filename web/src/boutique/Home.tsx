@@ -4,6 +4,7 @@ import { img, LOGO, rs, wa } from './api';
 import { offerBadge } from './offers';
 import { useStore } from './store';
 import FestivalHero from './FestivalHero';
+import { forYou, VideoBand } from './Textile';
 import { Carousel, Grid, ProductCard, Reveal, Stars } from './ui';
 
 export default function Home() {
@@ -14,6 +15,7 @@ export default function Home() {
   const newList = (newIn.length >= 4 ? newIn : s.cards).slice(0, 16);
   const best = [...s.cards].sort((a, b) => (s.extra.get(b.product.id)?.sold ?? 0) - (s.extra.get(a.product.id)?.sold ?? 0)).filter((c) => c.anyInStock).slice(0, 16);
   const picks = s.cards.filter((c) => c.product.featured);
+  const mine = forYou(s.cards, s.recent, s.wish);
   const area = site.delivery.areas[0];
   const trust = s.siteX.trust ?? ['Genuine silks & quality fabrics', 'Easy exchange in 7 days', 'Secure UPI & cash on delivery', 'Fast courier across India'];
   const trustIcons = ['❖', '↺', '🔒', '🚚'];
@@ -43,6 +45,7 @@ export default function Home() {
         </div>
       </section>
 
+      {mine.length >= 3 && <Carousel title={`✨ ${s.t('forYou')}`}>{mine.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
       <Countdown />
 
       {s.siteX.occasions.length > 0 && (
@@ -62,6 +65,7 @@ export default function Home() {
         </section></Reveal>
       )}
 
+      <Reveal><VideoBand /></Reveal>
       {newList.length > 0 && <Carousel title={s.t('newArrivals')} link="#/new">{newList.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
 
       {s.siteX.lookbook.length > 0 && (

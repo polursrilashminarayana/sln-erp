@@ -4,7 +4,7 @@ export interface Size { variant_id: string; size: string; sku: string; mrp: numb
 export interface Colour { colour_id: string | null; name: string; hex: string | null; photos: string[]; spin?: string[]; sizes: Size[] }
 export interface Product {
   id: string; name: string; brand: string | null; category: string; category_id: string; group: string;
-  description: string | null; featured: boolean; mrp: number; price: number; photos: string[]; colours: Colour[];
+  description: string | null; featured: boolean; mrp: number; price: number; photos: string[]; colours: Colour[]; attrs?: Record<string, string>;
 }
 export interface Area { code: string; name: string; fee: number; free_above: number | null; days?: string }
 /** Other countries: courier (Shiprocket X), paid by bank transfer. fee null = told on WhatsApp after packing. */

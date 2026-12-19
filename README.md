@@ -273,3 +273,36 @@ These are on the new boutique site (`shop-preview.html`) and set up from the ERP
 **Shop the look**
 - On each lookbook photo, **Tap-points**: choose a product, then click on it in the photo.
 - `#/look/N` is a dark editorial page with pulsing points. Tapping a point lets the shopper pick colour and size and add to bag. **Add the look to bag** adds every piece at once.
+
+## Website: features from big textile sites (Nalli, RmKV, Kankatala, Taneira style)
+
+Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalogue` as `attrs`), the `shop_appointment` table and `book_appointment()`, which anyone can call and which is rate-limited.
+
+**Product details table**
+- Set up in ERP → Website → product → 📋. Fields: fabric, weave, work/zari, length, blouse, fit, occasion, care, made in, Silk Mark.
+- ✨ AI fills these from the name and description. Check them before saving.
+- Fabric also becomes a filter on the listing page, and the website AI uses these details when answering.
+
+**Video call shopping & store visits**
+- Customers book at `#/book` (or `#/book/<product>`): pick video call or store visit, a day, a time slot and say what they are looking for.
+- Set up in ERP → Offers, reviews & more → Festival hero, lookbook & sets: time slots, days off and a note.
+- New bookings appear in the **Video call & visit bookings** tab. **Confirm on WhatsApp** sends the customer a message in their language.
+
+**Finishing & stitching services**
+- Examples: fall & pico, blouse stitching (with measurements), pallu tassels. Each has a price per category; ₹0 means free.
+- The customer ticks them on the product page. They go into the order note with the price; the shop adds the charge when confirming the order.
+
+**Gift wrap and gift message** at checkout.
+
+**Prices for customers abroad**
+- The owner sets currency rates. Customers who pick a currency see "≈ $125"; they are still charged in rupees.
+
+**AI features (shop-ai function)**
+- **Ask about this**: quick questions on each product. The chat knows which product the customer is looking at.
+- **Find my size**: from height, weight, bust, usual size and fit, using the size chart.
+- **What buyers say**: a summary of reviews, shown when a product has 3 or more written reviews, cached for 7 days.
+
+**Other**
+- 🎤 voice search (Tamil or English).
+- **Picked for you**: based on what the customer viewed and saved; no AI call.
+- Share your wishlist on WhatsApp (`#/wish/<items>`).

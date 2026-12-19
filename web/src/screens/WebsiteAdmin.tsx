@@ -7,7 +7,7 @@ import { fetchAll } from '../lib/fetchAll';
 import { toPaise } from '../lib/gst';
 import { photoPath, shopImageUrl, shrinkImage } from '../lib/image';
 import type { Site } from '../shop/cart';
-import { writeDescription } from '../lib/ai';
+import { askJson, writeDescription } from '../lib/ai';
 import { useAiCfg } from './Smart';
 
 type Tab = 'settings' | 'products';
@@ -167,7 +167,7 @@ function Settings() {
 const toLocal = (iso: string) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 // ---------------- Products: show/hide, description, photos per colour ----------------
-interface P { id: string; name: string; web_visible: boolean; web_featured: boolean; web_description: string | null; is_active: boolean; brand: { name: string } | null; category: { name: string } | null;
+interface P { id: string; name: string; web_visible: boolean; web_featured: boolean; web_description: string | null; web_attrs?: Record<string, string>; is_active: boolean; brand: { name: string } | null; category: { name: string } | null;
   product_variant: { id: string; size: string; colour: { id: string; name: string } | null }[] }
 interface Ph { id: string; product_id: string; colour_id: string | null; path: string; sort_order: number; kind?: string }
 
@@ -184,7 +184,7 @@ function Products() {
 
   async function load() {
     const [p, ph] = await Promise.all([
-      fetchAll<P>((a, b) => supabase.from('product').select('id,name,web_visible,web_featured,web_description,is_active,brand(name),category(name),product_variant(id,size,colour(id,name))').eq('is_active', true).order('name').range(a, b) as never),
+      fetchAll<P>((a, b) => supabase.from('product').select('id,name,web_visible,web_featured,web_description,web_attrs,is_active,brand(name),category(name),product_variant(id,size,colour(id,name))').eq('is_active', true).order('name').range(a, b) as never),
       fetchAll<Ph>((a, b) => supabase.from('product_photo').select('*').order('sort_order').range(a, b) as never),
     ]);
     setList(p.data ?? []); setPhotos(ph.data ?? []);
@@ -290,6 +290,7 @@ function Products() {
                       )}
                       <label>{t('webDescription')}<textarea key={p.web_description ?? ''} rows={4} defaultValue={p.web_description ?? ''} placeholder={t('webDescriptionHint')}
                         onBlur={(e) => e.target.value !== (p.web_description ?? '') && patch(p.id, { web_description: e.target.value || null })} /></label>
+                      <AttrsEditor p={p} onSave={(a) => patch(p.id, { web_attrs: a })} />
                       {[...(colours.length ? colours.map((c) => ({ id: c.id as string | null, name: c.name })) : []), { id: null, name: t('allColours') }].map((c) => (
                         <div key={c.id ?? 'all'} className="photo-row">
                           <b>{c.name}</b>
@@ -327,5 +328,45 @@ function Products() {
         </table>
       </div>
     </div>
+  );
+}
+
+// ---------------- product details (fabric, weave, length …) for the website ----------------
+const ATTRS = ['fabric', 'weave', 'work', 'length', 'blouse', 'fit', 'occasion', 'care', 'origin', 'silk_mark'] as const;
+const ATTR_HINT: Record<(typeof ATTRS)[number], string> = { fabric: 'Pure silk / Soft silk / Cotton', weave: 'Kanchipuram handloom', work: 'Pure zari border & pallu', length: '5.5 m saree + 0.8 m blouse',
+  blouse: 'Unstitched blouse piece included', fit: 'Regular fit', occasion: 'Wedding, festival', care: 'Dry clean only', origin: 'Kanchipuram, Tamil Nadu', silk_mark: 'Certified' };
+function AttrsEditor({ p, onSave }: { p: P; onSave: (a: Record<string, string>) => Promise<void> | void }) {
+  const { t } = useSession();
+  const { cfg } = useAiCfg();
+  const [a, setA] = useState<Record<string, string>>(p.web_attrs ?? {});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const dirty = JSON.stringify(a) !== JSON.stringify(p.web_attrs ?? {});
+  async function aiFill() {
+    if (!cfg?.gemini_key) return;
+    setBusy(true); setErr('');
+    try {
+      const r = await askJson<Record<string, string>>(cfg, [{ text: [
+        `Product in an Indian textile shop: ${p.name}${p.brand?.name ? ` by ${p.brand.name}` : ''}, category ${p.category?.name ?? ''}.`,
+        p.web_description ? `Shop's description: ${p.web_description}` : '',
+        'Fill the product detail fields a shopper expects (like big saree/textile websites). Only state what the name/description says or what is standard for this kind of item;',
+        'leave a field empty if unsure. Never claim Silk Mark or pure zari unless the text says so. Short values in English.'].filter(Boolean).join('\n') }],
+        { type: 'OBJECT', properties: Object.fromEntries(ATTRS.map((k) => [k, { type: 'STRING' }])) });
+      setA(Object.fromEntries(Object.entries({ ...r, ...Object.fromEntries(Object.entries(a).filter(([, v]) => v)) }).filter(([, v]) => v)));
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  }
+  return (
+    <details className="attrs-ed">
+      <summary><b>📋 {t('webAttrs')}</b> <span className="small muted">{Object.values(p.web_attrs ?? {}).filter(Boolean).length} / {ATTRS.length}</span></summary>
+      <div className="grid2">{ATTRS.map((k) => (
+        <label key={k} className="small">{t(`wa_${k}` as never)}<input value={a[k] ?? ''} placeholder={ATTR_HINT[k]} onChange={(e) => setA({ ...a, [k]: e.target.value })} /></label>))}</div>
+      <div className="row gap">
+        {cfg?.gemini_key && <button className="btn ghost mini" disabled={busy} onClick={() => void aiFill()}>✨ {busy ? t('thinking') : t('aiFillAttrs')}</button>}
+        <button className="btn mini" disabled={!dirty} onClick={() => void onSave(Object.fromEntries(Object.entries(a).filter(([, v]) => v.trim())))}>{t('save')}</button>
+        {err && <span className="small bad-text">{err}</span>}
+      </div>
+      <p className="small muted">{t('webAttrsHelp')}</p>
+    </details>
   );
 }
