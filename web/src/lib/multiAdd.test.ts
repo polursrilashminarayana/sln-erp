@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRules, arrange, fillSkus, guessCategory, parseRule, multiRows, nextSkuNumber, parseMulti } from './multiAdd';
+import { applyRules, arrange, fillSkus, guessCategory, parseRule, ruleText, ruleValue, multiRows, nextSkuNumber, parseMulti } from './multiAdd';
 
 describe('many products at once', () => {
   it('reads the owner\'s example, both products on one line', () => {
@@ -93,5 +93,23 @@ describe('price rules', () => {
     const rows = multiRows(r.map((p) => ({ ...p, sizes: p.sizes.map((s) => ({ ...s, sku: '1' })) })));
     expect(rows.filter((x) => x.name === 'Open Top').map((x) => [x.size, x.mrp, x.price, x.cost])).toEqual([
       ['M', '265', '215', '125'], ['L', '265', '215', '125'], ['XXL', '285', '215', '140']]);
+  });
+});
+
+describe('percentage rules', () => {
+  it('reads 215*15% and 215/55% as markup and back-calculated cost', () => {
+    const r = parseRule('215 mrp is 215*15% , cost is 215/55%')!;
+    expect(r).toEqual({ price: '215', mrp: '*15%', cost: '/55%', sizes: [], product: '' });
+    expect([ruleValue(r.mrp, 215), ruleValue(r.cost, 215)]).toEqual(['247', '139']);
+    expect(ruleText(r)).toBe('₹215 → MRP +15% = 247, cost ÷1.55 = 139 · all sizes');
+  });
+  it('55% of, less 40%, and any-price rules; an exact price rule wins', () => {
+    expect(ruleValue('55%', 200)).toBe('110');
+    expect(ruleValue('-40%', 200)).toBe('120');
+    const any = parseRule('all prices mrp +15% cost /55%')!;
+    expect(any.price).toBe('');
+    const list = parseMulti('top price 215 m 1\nkurti price 400 m 1');
+    const out = applyRules(list, [any, parseRule('215 mrp 265 cost 125')!]);
+    expect(out.map((p) => [p.name, p.mrp, p.cost])).toEqual([['Top', '265', '125'], ['Kurti', '460', '258']]);
   });
 });

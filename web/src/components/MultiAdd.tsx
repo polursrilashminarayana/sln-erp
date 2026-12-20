@@ -12,8 +12,9 @@ const KEEP = 'sln.multiText';
 const RULES = 'sln.priceRules';
 const loadRules = (): PriceRule[] => { try { return JSON.parse(localStorage.getItem(RULES) ?? '[]') as PriceRule[]; } catch { return []; } };
 const RULE = { type: 'OBJECT', properties: {
-  price: { type: 'NUMBER', description: 'the selling price this rule is for' }, mrp: { type: 'NUMBER', description: 'MRP to set, 0 if not said' },
-  cost: { type: 'NUMBER', description: 'cost to set, 0 if not said' }, sizes: { type: 'ARRAY', items: { type: 'STRING' }, description: 'only these sizes; empty = all sizes' },
+  price: { type: 'NUMBER', description: 'the selling price this rule is for; 0 = every price (only for percentage rules)' },
+  mrp: { type: 'STRING', description: 'MRP: rupees ("265") or a percentage of the selling price: "+15%" = price plus 15% (also written "215*15%"), "55%" = 55% of price, "-10%" = price less 10%. Empty if not said' },
+  cost: { type: 'STRING', description: 'cost: rupees ("125") or a percentage: "/55%" = price ÷ 1.55 (cost plus 55% gives the price; written "215/55%"), "55%" = 55% of price, "-40%" = price less 40%. Empty if not said' }, sizes: { type: 'ARRAY', items: { type: 'STRING' }, description: 'only these sizes; empty = all sizes' },
   product: { type: 'STRING', description: 'only products whose name has these words; empty = every product at that price' } }, required: ['price'] };
 const SCHEMA = { type: 'OBJECT', properties: {
   products: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
@@ -65,8 +66,10 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
   };
   const fromAi = (x: Record<string, unknown>): PriceRule | null => {
     const n = (v: unknown) => (Number(v) > 0 ? String(Number(v)) : '');
-    const r: PriceRule = { price: n(x.price), mrp: n(x.mrp), cost: n(x.cost), sizes: ((x.sizes as string[]) ?? []).map((z) => String(z).toUpperCase()).filter(Boolean), product: String(x.product ?? '').toLowerCase().trim() };
-    return r.price && (r.mrp || r.cost) ? r : null;
+    const f = (v: unknown) => { const t = String(v ?? '').replace(/\s+/g, '').replace(/[x×]/g, '*').replace(/÷/g, '/').replace(/^₹/, '');
+      return /^\d+(\.\d+)?$/.test(t) ? n(t) : /^[*+\/-]?\d+(\.\d+)?%$/.test(t) ? t : ''; };
+    const r: PriceRule = { price: n(x.price), mrp: f(x.mrp), cost: f(x.cost), sizes: ((x.sizes as string[]) ?? []).map((z) => String(z).toUpperCase()).filter(Boolean), product: String(x.product ?? '').toLowerCase().trim() };
+    return (r.mrp || r.cost) && (r.price || r.mrp.includes('%') || r.cost.includes('%')) ? r : null;
   };
   const setTable = (next: MaProduct[], rs = rules) => setList(applyRules(next, rs));
 
@@ -193,7 +196,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
         <p className="muted">{t('multiRulesHelp')}</p>
         <div className="row gap wrap">
           <input style={{ flex: 1, minWidth: 220 }} value={ruleDraft} onChange={(e) => setRuleDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void addRule(); }}
-            placeholder="215 price is mrp 265, cost 125 for all sizes  /  215 mrp 285 cost 140 for xxl" />
+            placeholder="215 price mrp 265 cost 125  /  215 mrp 215*15% cost 215/55%  /  all prices mrp +15% cost /55%" />
           <button className="btn mini" disabled={!ruleDraft.trim() || !!busy} onClick={() => void addRule()}>+ {t('multiAddRule')}</button>
         </div>
         {rules.map((r, i) => <div key={i} className="row gap"><span>• {isOwner ? ruleText(r) : ruleText({ ...r, cost: '' })}</span>

@@ -173,8 +173,24 @@ export function arrange(list: MaProduct[], ai: AiProduct[], categories: string[]
 }
 
 // ── Price rules: "215 price is mrp 265, cost 125" (all sizes) or "… for xl xxl" (only those sizes) ──
-/** price = selling price the rule is for; sizes empty = all sizes; product empty = every product at that price */
+/** price = selling price the rule is for ('' = any price); sizes empty = all sizes; product empty = every product at that price.
+ *  mrp / cost: a rupee amount ("265") or a percentage of the selling price:
+ *  "+15%" (or "*15%") = price + 15% · "/55%" = price ÷ 1.55 (cost + 55% = price) · "55%" = 55% of price · "-40%" = price − 40% */
 export interface PriceRule { price: string; mrp: string; cost: string; sizes: string[]; product: string }
+
+/** The rupees a rule gives for a selling price, rounded to the whole rupee. '' if it can't be worked out. */
+export function ruleValue(v: string, price: number): string {
+  const t = v.replace(/\s+/g, '').replace(/[x×]/g, '*').replace(/÷/g, '/');
+  if (/^\d+(\.\d+)?$/.test(t)) return String(Number(t));
+  const m = t.match(/^([*+\/-]?)(\d+(?:\.\d+)?)%$/);
+  if (!m || !(price > 0)) return '';
+  const pc = Number(m[2]) / 100;
+  const r = m[1] === '*' || m[1] === '+' ? price * (1 + pc) : m[1] === '/' ? price / (1 + pc) : m[1] === '-' ? price * (1 - pc) : price * pc;
+  return r > 0 ? String(Math.round(r)) : '';
+}
+const isPct = (v: string) => v.includes('%');
+const pctText = (v: string) => { const m = v.replace(/\s+/g, '').match(/^([*+\/-]?)(\d+(?:\.\d+)?)%$/); if (!m) return v;
+  return m[1] === '*' || m[1] === '+' ? `+${m[2]}%` : m[1] === '/' ? `÷${(1 + Number(m[2]) / 100).toFixed(2).replace(/0$/, '')}` : m[1] === '-' ? `−${m[2]}%` : `${m[2]}% of price`; };
 
 const FILLER = new Set(['is', 'are', 'the', 'for', 'all', 'size', 'sizes', 'and', 'to', 'fix', 'set', 'make', 'at', 'of', 'then', 'with', 'items', 'item', 'products', 'product',
   'only', 'every', 'each', 'when', 'if', 'selling', 'sale', 'means', 'put', 'rs', 'pcs', 'piece', 'pieces', 'in', 'on', 'it', 'its', 'tag', 'other', 'others', 'except']);
@@ -182,7 +198,14 @@ const FILLER = new Set(['is', 'are', 'the', 'for', 'all', 'size', 'sizes', 'and'
 /** Reads a rule typed in plain words. Returns null when it has no selling price, or neither MRP nor cost. */
 export function parseRule(text: string, knownSizes: string[] = []): PriceRule | null {
   const known = new Set(knownSizes.map((s) => normSize(s)));
-  const w = text.toLowerCase().replace(/₹/g, ' ').replace(/[,;:=()|→>\-/]+/g, ' ').split(/\s+/).filter(Boolean);
+  let src = text.toLowerCase().replace(/÷/g, '/').replace(/×/g, '*');
+  let fMrp = '', fCost = '';
+  // "mrp is 215*15%", "mrp +15%", "cost 215/55%", "cost is 55% of", "cost -40%"
+  src = src.replace(/\b(mrp|cost|cp)\s*(?:is|=|:)?\s*(?:\d+(?:\.\d+)?\s*)?([*x+\/-]?)\s*(\d+(?:\.\d+)?)\s*%(?:\s*of)?/g, (_all, k: string, op: string, n: string) => {
+    const f = `${op === 'x' ? '*' : op}${n}%`; if (k === 'mrp') fMrp = f; else fCost = f; return ' ';
+  });
+  const anyPrice = /\b(all|any|every)\s+(prices?|rates?)\b/.test(src);
+  const w = src.replace(/₹/g, ' ').replace(/[,;:=()|→>\-/]+/g, ' ').split(/\s+/).filter(Boolean);
   let price = '', mrp = '', cost = ''; const sizes: string[] = []; const words: string[] = []; const bare: string[] = [];
   let afterFor = false;
   for (let i = 0; i < w.length; i++) {
@@ -199,27 +222,33 @@ export function parseRule(text: string, knownSizes: string[] = []): PriceRule | 
     if (isNum(a)) { bare.push(String(Number(a))); continue; }
     if (!FILLER.has(a)) words.push(a);
   }
-  if (!price && bare.length) price = bare.shift()!;
-  if (!price || (!mrp && !cost)) return null;
-  return { price, mrp, cost, sizes: [...new Set(sizes)], product: words.join(' ') };
+  if (fMrp) mrp = fMrp; if (fCost) cost = fCost;
+  if (!price && bare.length && !anyPrice) price = bare.shift()!;
+  if (!mrp && !cost) return null;
+  if (!price && !(isPct(mrp) || isPct(cost))) return null;   // a rupee rule needs its selling price; a % rule may be for any price
+  return { price, mrp, cost, sizes: [...new Set(sizes)], product: words.filter((x) => !['price', 'prices', 'rate', 'rates', 'any'].includes(x)).join(' ') };
 }
 
 export function ruleText(r: PriceRule): string {
-  return `${r.product ? `${titleCase(r.product)} ` : ''}₹${r.price} → ${[r.mrp && `MRP ${r.mrp}`, r.cost && `cost ${r.cost}`].filter(Boolean).join(', ')} · ${r.sizes.length ? r.sizes.join(', ') : 'all sizes'}`;
+  const p = Number(r.price);
+  const part = (label: string, v: string) => (!v ? '' : !isPct(v) ? `${label} ${v}` : `${label} ${pctText(v)}${p ? ` = ${ruleValue(v, p)}` : ''}`);
+  return `${r.product ? `${titleCase(r.product)} ` : ''}${r.price ? `₹${r.price}` : 'any price'} → ${[part('MRP', r.mrp), part('cost', r.cost)].filter(Boolean).join(', ')} · ${r.sizes.length ? r.sizes.join(', ') : 'all sizes'}`;
 }
 
 /** Puts MRP / cost on every product (or only the named sizes) whose selling price matches a rule. Rules for sizes win over all-size rules. */
 export function applyRules(list: MaProduct[], rules: PriceRule[]): MaProduct[] {
-  const order = [...rules].sort((a, b) => a.sizes.length - b.sizes.length);
+  // any-price rules first, then rules for one price; all-sizes before some sizes — the more exact rule wins
+  const order = [...rules].sort((a, b) => (a.price ? 1 : 0) - (b.price ? 1 : 0) || a.sizes.length - b.sizes.length);
   return list.map((p0) => {
     const p = { ...p0, sizes: p0.sizes.map((s) => ({ ...s })) };
     const sp = Number(p.price || p.mrp);
     for (const r of order) {
-      if (Number(r.price) !== sp) continue;
+      if (!sp || (r.price && Number(r.price) !== sp)) continue;
       if (r.product && !r.product.split(' ').every((x) => `${p.brand} ${p.name}`.toLowerCase().includes(x))) continue;
+      const m = r.mrp ? ruleValue(r.mrp, sp) : ''; const c = r.cost ? ruleValue(r.cost, sp) : '';
       if (!r.sizes.length) {
-        if (r.mrp) p.mrp = r.mrp; if (r.cost) p.cost = r.cost;
-      } else for (const s of p.sizes) if (r.sizes.includes(s.size)) { if (r.mrp) s.mrp = r.mrp; if (r.cost) s.cost = r.cost; }
+        if (m) p.mrp = m; if (c) p.cost = c;
+      } else for (const s of p.sizes) if (r.sizes.includes(s.size)) { if (m) s.mrp = m; if (c) s.cost = c; }
     }
     for (const s of p.sizes) { if (s.mrp && s.mrp === (p.mrp || p.price)) delete s.mrp; if (s.cost && s.cost === p.cost) delete s.cost; }
     return p;
