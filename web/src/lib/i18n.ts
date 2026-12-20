@@ -1191,7 +1191,7 @@ export const en = {
   cardNo: 'Card no.',
   cardsAndSku: 'Colour cards & SKU rule',
   multiAdd: 'Bulk add many products — each with its own price and sizes',
-  multiAddHelp: 'Type each product with its price and sizes (one after another or one per line), then press Read — or take a 📸 photo of your notes or supplier bill and the AI reads and arranges it. E.g. "open top price 215 size m-10, l-20, xl-5, xxl-2  jeen pant price 325 size 28-1, 30-2, 36-7, 40-1". You can also write brand, mrp, cost and each size's SKU: "brand fly feel product open top price 215 size m-10-101, l-20-102" (size-pieces-SKU) or "m 10 sku 101". A brand you already have is found by itself. A blank MRP = the selling price.',
+  multiAddHelp: 'Type each product with its price and sizes (one after another or one per line), then press Read — or take a 📸 photo of your notes or supplier bill and the AI reads and arranges it. E.g. "open top price 215 size m-10, l-20, xl-5, xxl-2  jeen pant price 325 size 28-1, 30-2, 36-7, 40-1". You can also write brand, mrp, cost and each size’s SKU: "brand fly feel product open top price 215 size m-10-101, l-20-102" (size-pieces-SKU) or "m 10 sku 101". A brand you already have is found by itself. A blank MRP = the selling price.',
   multiRead: 'Read into the table',
   multiAiRead: 'AI read & arrange',
   multiAiReading: 'AI arranging',
