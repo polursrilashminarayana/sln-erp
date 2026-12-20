@@ -5,8 +5,8 @@ import { askJson, fileToPart, type Part } from '../lib/ai';
 import CameraSnap from './CameraSnap';
 import { supabase } from '../lib/supabase';
 import { fetchAll } from '../lib/fetchAll';
-import { applyRules, arrange, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, parseRule, ruleText, type AiProduct, type MaProduct, type PriceRule, type RoundOff } from '../lib/multiAdd';
-import type { QRow } from '../lib/quickEntry';
+import { applyRules, arrange, ruleValue, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, parseRule, ruleText, type AiProduct, type MaProduct, type PriceRule, type RoundOff } from '../lib/multiAdd';
+import { normSize, type QRow } from '../lib/quickEntry';
 
 const KEEP = 'sln.multiText';
 const RULES = 'sln.priceRules';
@@ -53,6 +53,16 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
   const file = useRef<HTMLInputElement>(null);
   const [rules, setRules] = useState<PriceRule[]>(loadRules);
   const [ruleDraft, setRuleDraft] = useState('');
+  // slider rule builder: selling price ('' = all prices), MRP +%, cost by %
+  const [bPrice, setBPrice] = useState('');
+  const [bMrp, setBMrp] = useState(15);
+  const [bCost, setBCost] = useState(55);
+  const [bCostMode, setBCostMode] = useState<'/' | 'of' | '-'>('/');
+  const [bSizes, setBSizes] = useState('');
+  const [bUse, setBUse] = useState({ mrp: true, cost: true });
+  const bRule = (): PriceRule => ({ price: bPrice.replace(/\D/g, ''), mrp: bUse.mrp ? `+${bMrp}%` : '', cost: bUse.cost && isOwner ? (bCostMode === 'of' ? `${bCost}%` : `${bCostMode}${bCost}%`) : '',
+    sizes: bSizes.split(/[\s,]+/).filter(Boolean).map((z) => normSize(z)), product: '' });
+  const addBuilt = () => { const r = bRule(); if (!r.mrp && !r.cost) return; const rs = mergeRules(rules, [r]); keepRules(rs); setTable(list, rs); setMsg(`✓ ${ruleText(r, round)}`); };
   const [round, setRound] = useState<{ mrp: RoundOff; cost: RoundOff }>(() => { try { return { mrp: '1', cost: '1', ...JSON.parse(localStorage.getItem('sln.roundOff') ?? '{}') }; } catch { return { mrp: '1', cost: '1' }; } });
   const keepRound = (o: Partial<{ mrp: RoundOff; cost: RoundOff }>) => { const n = { ...round, ...o }; setRound(n); try { localStorage.setItem('sln.roundOff', JSON.stringify(n)); } catch { /* */ } setList(applyRules(list, rules, n)); };
   const [pics, setPics] = useState<File[]>([]);        // the notes photos, kept for the double-check
@@ -230,6 +240,30 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
           <input style={{ flex: 1, minWidth: 220 }} value={ruleDraft} onChange={(e) => setRuleDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void addRule(); }}
             placeholder="215 price mrp 265 cost 125  /  215 mrp 215*15% cost 215/55%  /  all prices mrp +15% cost /55%" />
           <button className="btn mini" disabled={!ruleDraft.trim() || !!busy} onClick={() => void addRule()}>+ {t('multiAddRule')}</button>
+        </div>
+        <div className="card soft">
+          <b>🎚 {t('multiSlider')}</b>
+          <div className="row gap wrap">
+            <label className="inline">{t('sellingPrice')} ₹<input className="tiny" inputMode="numeric" style={{ width: 70 }} value={bPrice} placeholder={t('multiAllPrices')} onChange={(e) => setBPrice(e.target.value.replace(/\D/g, ''))} /></label>
+            <label className="inline">{t('size')} <input style={{ width: 110 }} value={bSizes} placeholder={t('multiAllSizes')} onChange={(e) => setBSizes(e.target.value)} /></label>
+          </div>
+          <div className="row gap wrap" style={{ alignItems: 'center' }}>
+            <label className="inline"><input type="checkbox" checked={bUse.mrp} onChange={(e) => setBUse({ ...bUse, mrp: e.target.checked })} /> MRP = {t('sellingPrice')} +</label>
+            <input type="range" min={0} max={100} step={1} value={bMrp} disabled={!bUse.mrp} onChange={(e) => setBMrp(Number(e.target.value))} style={{ flex: 1, minWidth: 140 }} />
+            <b className="mono" style={{ minWidth: 48 }}>{bMrp}%</b>
+            <button className="btn ghost mini" onClick={() => setBMrp(Math.max(0, bMrp - 1))}>−</button><button className="btn ghost mini" onClick={() => setBMrp(Math.min(100, bMrp + 1))}>+</button>
+          </div>
+          {isOwner && <div className="row gap wrap" style={{ alignItems: 'center' }}>
+            <label className="inline"><input type="checkbox" checked={bUse.cost} onChange={(e) => setBUse({ ...bUse, cost: e.target.checked })} /> {t('cost')}</label>
+            <select value={bCostMode} onChange={(e) => setBCostMode(e.target.value as typeof bCostMode)} style={{ width: 'auto' }} disabled={!bUse.cost}>
+              <option value="/">{t('multiCostMarkup')}</option><option value="of">{t('multiCostOf')}</option><option value="-">{t('multiCostLess')}</option></select>
+            <input type="range" min={0} max={100} step={1} value={bCost} disabled={!bUse.cost} onChange={(e) => setBCost(Number(e.target.value))} style={{ flex: 1, minWidth: 140 }} />
+            <b className="mono" style={{ minWidth: 48 }}>{bCost}%</b>
+            <button className="btn ghost mini" onClick={() => setBCost(Math.max(0, bCost - 1))}>−</button><button className="btn ghost mini" onClick={() => setBCost(Math.min(100, bCost + 1))}>+</button>
+          </div>}
+          {(() => { const r = bRule(); const ex = Number(r.price) || 215;
+            return <p className="muted">{r.price ? '' : `${t('multiExample')} `}₹{ex} → {[r.mrp && `MRP ${ruleValue(r.mrp, ex, round.mrp)}`, isOwner && r.cost && `${t('cost')} ${ruleValue(r.cost, ex, round.cost)}`].filter(Boolean).join(' · ')}
+              {' '}<button className="btn primary mini" disabled={!r.mrp && !r.cost} onClick={addBuilt}>+ {t('multiAddRule')}</button></p>; })()}
         </div>
         <div className="row gap wrap">
           <label className="inline">{t('multiRoundMrp')} <select value={round.mrp} onChange={(e) => keepRound({ mrp: e.target.value as RoundOff })} style={{ width: 'auto' }}>
