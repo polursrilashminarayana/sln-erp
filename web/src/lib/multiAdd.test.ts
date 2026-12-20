@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti } from './multiAdd';
+import { applyRules, arrange, fillSkus, guessCategory, parseRule, multiRows, nextSkuNumber, parseMulti } from './multiAdd';
 
 describe('many products at once', () => {
   it('reads the owner\'s example, both products on one line', () => {
@@ -74,5 +74,24 @@ describe('one size, several SKUs', () => {
   it('AI result keeps two SKUs of the same size apart', () => {
     const r = arrange([], [{ name: 'top', price: 215, sizes: [{ size: 'L', qty: 1, sku: '335' }, { size: 'L', qty: 2, sku: '445' }, { size: 'L', qty: 1, sku: '335' }] }], []);
     expect(r[0].sizes).toEqual([{ size: 'L', qty: '2', sku: '335' }, { size: 'L', qty: '2', sku: '445' }]);
+  });
+});
+
+describe('price rules', () => {
+  const sizes = ['S', 'M', 'L', 'XL', 'XXL', '28', '30', '36'];
+  it('reads rules typed in plain words', () => {
+    expect(parseRule('fix 215 price is mrp 265, cost is 125 for all size', sizes)).toEqual({ price: '215', mrp: '265', cost: '125', sizes: [], product: '' });
+    expect(parseRule('215 → mrp 285 cost 140 for xl, xxl', sizes)).toEqual({ price: '215', mrp: '285', cost: '140', sizes: ['XL', 'XXL'], product: '' });
+    expect(parseRule('jeen pant price 325 mrp 399 cost 240 size 36', sizes)).toEqual({ price: '325', mrp: '399', cost: '240', sizes: ['36'], product: 'jeen pant' });
+    expect(parseRule('price 215', sizes)).toBeNull();
+  });
+  it('applies by selling price; size rules win; other prices untouched', () => {
+    const list = parseMulti('open top price 215 m-10 l-20 xxl-2\nkurti price 215 m 1\njeen pant price 325 size 28-1 36-7', sizes);
+    const r = applyRules(list, [parseRule('215 price mrp 265 cost 125', sizes)!, parseRule('215 mrp 285 cost 140 for xxl', sizes)!, parseRule('jeen pant 325 mrp 399 cost 240', sizes)!]);
+    expect(r.map((p) => [p.name, p.mrp, p.cost, p.sizes.map((s) => `${s.size}${s.mrp ? `/${s.mrp}/${s.cost}` : ''}`).join(' ')])).toEqual([
+      ['Open Top', '265', '125', 'M L XXL/285/140'], ['Kurti', '265', '125', 'M'], ['Jeen Pant', '399', '240', '28 36']]);
+    const rows = multiRows(r.map((p) => ({ ...p, sizes: p.sizes.map((s) => ({ ...s, sku: '1' })) })));
+    expect(rows.filter((x) => x.name === 'Open Top').map((x) => [x.size, x.mrp, x.price, x.cost])).toEqual([
+      ['M', '265', '215', '125'], ['L', '265', '215', '125'], ['XXL', '285', '215', '140']]);
   });
 });

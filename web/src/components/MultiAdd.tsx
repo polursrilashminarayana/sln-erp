@@ -5,10 +5,16 @@ import { askJson, fileToPart, type Part } from '../lib/ai';
 import CameraSnap from './CameraSnap';
 import { supabase } from '../lib/supabase';
 import { fetchAll } from '../lib/fetchAll';
-import { arrange, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, type AiProduct, type MaProduct } from '../lib/multiAdd';
+import { applyRules, arrange, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, parseRule, ruleText, type AiProduct, type MaProduct, type PriceRule } from '../lib/multiAdd';
 import type { QRow } from '../lib/quickEntry';
 
 const KEEP = 'sln.multiText';
+const RULES = 'sln.priceRules';
+const loadRules = (): PriceRule[] => { try { return JSON.parse(localStorage.getItem(RULES) ?? '[]') as PriceRule[]; } catch { return []; } };
+const RULE = { type: 'OBJECT', properties: {
+  price: { type: 'NUMBER', description: 'the selling price this rule is for' }, mrp: { type: 'NUMBER', description: 'MRP to set, 0 if not said' },
+  cost: { type: 'NUMBER', description: 'cost to set, 0 if not said' }, sizes: { type: 'ARRAY', items: { type: 'STRING' }, description: 'only these sizes; empty = all sizes' },
+  product: { type: 'STRING', description: 'only products whose name has these words; empty = every product at that price' } }, required: ['price'] };
 const SCHEMA = { type: 'OBJECT', properties: {
   products: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
     brand: { type: 'STRING', description: 'brand only if written, else empty' },
@@ -18,9 +24,19 @@ const SCHEMA = { type: 'OBJECT', properties: {
     price: { type: 'NUMBER', description: 'selling price if written (a single price = selling price), else 0' },
     cost: { type: 'NUMBER', description: 'cost / purchase price if written, else 0' },
     sizes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { size: { type: 'STRING' },
+      mrp: { type: 'NUMBER', description: 'only if this size has its own MRP different from the product, else 0' },
+      cost: { type: 'NUMBER', description: 'only if this size has its own cost different from the product, else 0' },
       sku: { type: 'STRING', description: 'SKU / item code / barcode number written for this size, exactly as written (keep leading zeros); empty if none — never make one up' }, qty: { type: 'NUMBER', description: 'pieces; dozens × 12; "9+5" → 14' } }, required: ['size', 'qty'] } } },
     required: ['name', 'sizes'] } },
   doubts: { type: 'STRING', description: 'short note of anything unclear or blotted, in the owner\'s language; empty if all clear' } }, required: ['products'] };
+const CHECK = { type: 'OBJECT', properties: {
+  reply: { type: 'STRING', description: 'short answer to the owner in their language: what you checked / changed' },
+  questions: { type: 'ARRAY', items: { type: 'STRING' }, description: 'each thing you are NOT sure about, as a short clear question to the owner (quote the line from the notes). Empty if everything matches.' },
+  changed: { type: 'BOOLEAN', description: 'true only if the table must change' },
+  products: { type: 'ARRAY', items: (SCHEMA.properties.products as { items: unknown }).items, description: 'when changed: the FULL corrected table (every product, every size, keep SKUs); else empty' },
+  rules: { type: 'ARRAY', items: RULE, description: 'price rules the owner stated in this message (e.g. "215 price is MRP 265 cost 125"); else empty' } },
+  required: ['reply', 'questions', 'changed'] };
+interface Msg { who: 'you' | 'ai'; text: string }
 
 /** Many products at once, each with its own price and sizes + pieces: "open top price 215 size m-10 l-20 …". */
 export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAddCategory }: { categories: string[]; sizes: string[]; brands?: string[]; onCheck: (rows: QRow[]) => void; onAddCategory?: () => void }) {
@@ -34,6 +50,80 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
   const [msg, setMsg] = useState('');
   const [cam, setCam] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const [rules, setRules] = useState<PriceRule[]>(loadRules);
+  const [ruleDraft, setRuleDraft] = useState('');
+  const [pics, setPics] = useState<File[]>([]);        // the notes photos, kept for the double-check
+  const [chat, setChat] = useState<Msg[]>([]);
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [answer, setAnswer] = useState('');
+
+  const keepRules = (rs: PriceRule[]) => { setRules(rs); try { localStorage.setItem(RULES, JSON.stringify(rs)); } catch { /* */ } };
+  /** new or changed rules replace an older rule for the same price + product + sizes */
+  const mergeRules = (old: PriceRule[], add: PriceRule[]) => {
+    const k = (r: PriceRule) => `${r.price}|${r.product}|${[...r.sizes].sort().join(',')}`;
+    const m = new Map(old.map((r) => [k(r), r])); for (const r of add) m.set(k(r), r); return [...m.values()];
+  };
+  const fromAi = (x: Record<string, unknown>): PriceRule | null => {
+    const n = (v: unknown) => (Number(v) > 0 ? String(Number(v)) : '');
+    const r: PriceRule = { price: n(x.price), mrp: n(x.mrp), cost: n(x.cost), sizes: ((x.sizes as string[]) ?? []).map((z) => String(z).toUpperCase()).filter(Boolean), product: String(x.product ?? '').toLowerCase().trim() };
+    return r.price && (r.mrp || r.cost) ? r : null;
+  };
+  const setTable = (next: MaProduct[], rs = rules) => setList(applyRules(next, rs));
+
+  async function addRule() {
+    const txt = ruleDraft.trim(); if (!txt) return;
+    let found: PriceRule[] = [];
+    const one = parseRule(txt, sizes);
+    if (one) found = [one];
+    else if (cfg?.gemini_key) {
+      setBusy(t('multiAiReading'));
+      try {
+        const r = await askJson<{ rules: Record<string, unknown>[] }>(cfg, [{ text: `Turn the clothing shop owner's price instruction into rules (Tamil, English or Tanglish). Sizes used: ${sizes.join(', ')}.\nInstruction: ${txt}` }],
+          { type: 'OBJECT', properties: { rules: { type: 'ARRAY', items: RULE } }, required: ['rules'] });
+        found = (r.rules ?? []).map(fromAi).filter((x): x is PriceRule => !!x);
+      } catch (e) { setMsg((e as Error).message); }
+      setBusy('');
+    }
+    if (!found.length) { setMsg(`⚠ ${t('multiRuleNotRead')}`); return; }
+    const rs = mergeRules(rules, found); keepRules(rs); setTable(list, rs); setRuleDraft('');
+    setMsg(`✓ ${found.map(ruleText).join(' · ')}`);
+  }
+
+  /** AI compares the table with the notes (photos / text) and the rules, fixes what is clearly wrong, and asks about anything unclear. */
+  async function askAi(say: string) {
+    if (!cfg?.gemini_key) { setMsg(t('aiNeedsKey')); return; }
+    const history = [...chat, { who: 'you' as const, text: say }];
+    setChat(history); setBusy(t('multiAiChecking')); setMsg('');
+    try {
+      const parts: Part[] = [];
+      for (const f of pics) parts.push(await fileToPart(f, 2200));
+      parts.push({ text: [
+        'You double-check a clothing shop\'s bulk stock entry. Compare the TABLE with the owner\'s NOTES (photos above and/or text) line by line: every product, price, size, SKU and pieces.',
+        'Fix only what is clearly a reading mistake. For anything unclear (blotted number, size or pieces you cannot tell apart, a price that does not match a rule, a product in the notes missing from the table), do NOT guess: ask a short question.',
+        'When the owner answers or gives an instruction, apply it exactly. Price rules like "215 price is MRP 265, cost 125" (all sizes) or "… for XL, XXL" go in "rules"; the app applies them.',
+        `Categories: ${categories.join(' | ')}`, `Sizes: ${sizes.join(', ')}`,
+        rules.length ? `Saved price rules (already applied): ${rules.map(ruleText).join(' ; ')}` : '',
+        text.trim() ? `NOTES (typed):\n${text.trim()}` : '',
+        `TABLE now:\n${JSON.stringify(list.map((p) => ({ brand: p.brand, name: p.name, category: p.category, mrp: Number(p.mrp) || 0, price: Number(p.price) || 0, cost: Number(p.cost) || 0,
+          sizes: p.sizes.map((z) => ({ size: z.size, sku: z.sku, qty: Number(z.qty) || 0, ...(z.mrp ? { mrp: Number(z.mrp) } : {}), ...(z.cost ? { cost: Number(z.cost) } : {}) })) })))}`,
+        `CONVERSATION:\n${history.map((m) => `${m.who === 'you' ? 'Owner' : 'You'}: ${m.text}`).join('\n')}`,
+      ].filter(Boolean).join('\n') });
+      const r = await askJson<{ reply: string; questions: string[]; changed: boolean; products?: AiProduct[]; rules?: Record<string, unknown>[] }>(cfg, parts, CHECK);
+      const newRules = (r.rules ?? []).map(fromAi).filter((x): x is PriceRule => !!x);
+      const rs = newRules.length ? mergeRules(rules, newRules) : rules;
+      if (newRules.length) keepRules(rs);
+      const next = r.changed && r.products?.length ? arrange([], r.products, categories, brands) : list;
+      // keep typed SKUs the AI left empty
+      for (const p of next) for (const z of p.sizes) if (!z.sku) {
+        const old = list.find((o) => o.name.toLowerCase() === p.name.toLowerCase())?.sizes.find((o) => o.size === z.size && o.sku);
+        if (old && !p.sizes.some((y) => y.sku === old.sku)) z.sku = old.sku;
+      }
+      setTable(next, rs);
+      setQuestions(r.questions ?? []);
+      setChat([...history, { who: 'ai', text: [r.reply, newRules.length ? `✓ ${newRules.map(ruleText).join(' · ')}` : ''].filter(Boolean).join(' ') }]);
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy('');
+  }
 
   /** AI reads photos (notes, bills, tags) and/or the typed text; the result is tidied by fixed rules and added to the table. */
   async function aiRead(files: File[]) {
@@ -54,8 +144,9 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
       ].filter(Boolean).join('\n') });
       const r = await askJson<{ products: AiProduct[]; doubts?: string }>(cfg, parts, SCHEMA);
       const before = list.length;
-      const next = arrange(files.length ? list : [], r.products ?? [], categories, brands);
+      const next = applyRules(arrange(files.length ? list : [], r.products ?? [], categories, brands), rules);
       setList(next);
+      setPics(files.length ? [...pics, ...files] : pics);
       const pcs = next.reduce((a, p) => a + p.sizes.reduce((b, s) => b + (Number(s.qty) || 0), 0), 0);
       setMsg(`✓ ${next.length} ${t('products').toLowerCase()} · ${pcs} ${t('pieces')}${files.length && before ? ` (+${next.length - before})` : ''}${r.doubts?.trim() ? ` · ⚠ ${r.doubts.trim()}` : ''} — ${t('checkThenSave')}`);
     } catch (e) { setMsg((e as Error).message); }
@@ -68,7 +159,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
   }, []);
 
   const keepText = (v: string) => { setText(v); try { localStorage.setItem(KEEP, v); } catch { /* */ } };
-  const read = () => setList(parseMulti(text, sizes, brands).map((p) => ({ ...p, category: guessCategory(p.name, categories) })));
+  const read = () => { setTable(parseMulti(text, sizes, brands).map((p) => ({ ...p, category: guessCategory(p.name, categories) }))); setPics([]); setChat([]); setQuestions([]); };
   const edit = (i: number, o: Partial<MaProduct>) => setList(list.map((p, k) => (k === i ? { ...p, ...o } : p)));
   const editSize = (i: number, j: number, o: Partial<MaProduct['sizes'][number]>) =>
     edit(i, { sizes: list[i].sizes.map((s, k) => (k === j ? { ...s, ...o } : s)) });
@@ -92,10 +183,22 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
         <button className="btn" disabled={!!busy} onClick={() => setCam(true)}>📸 {t('camera')}</button>
         <button className="btn" disabled={!!busy} onClick={() => file.current?.click()}>🖼 {t('multiPhoto')}</button>
         <input ref={file} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void aiRead(fs); e.target.value = ''; }} />
-        {list.length > 0 && <button className="btn ghost mini" onClick={() => { setList([]); setMsg(''); }}>{t('clearAll')}</button>}
+        {list.length > 0 && <button className="btn ghost mini" onClick={() => { setList([]); setMsg(''); setPics([]); setChat([]); setQuestions([]); }}>{t('clearAll')}</button>}
       </div>
       {(busy || msg) && <p className="small muted">{busy ? `${busy}…` : msg}</p>}
       {cam && <CameraSnap onDone={(fs) => { setCam(false); if (fs.length) void aiRead(fs); }} onClose={() => setCam(false)} />}
+
+      <details className="small" open={rules.length > 0}>
+        <summary><b>💰 {t('multiRules')}</b> ({rules.length})</summary>
+        <p className="muted">{t('multiRulesHelp')}</p>
+        <div className="row gap wrap">
+          <input style={{ flex: 1, minWidth: 220 }} value={ruleDraft} onChange={(e) => setRuleDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void addRule(); }}
+            placeholder="215 price is mrp 265, cost 125 for all sizes  /  215 mrp 285 cost 140 for xxl" />
+          <button className="btn mini" disabled={!ruleDraft.trim() || !!busy} onClick={() => void addRule()}>+ {t('multiAddRule')}</button>
+        </div>
+        {rules.map((r, i) => <div key={i} className="row gap"><span>• {isOwner ? ruleText(r) : ruleText({ ...r, cost: '' })}</span>
+          {isOwner && <button className="btn ghost mini" onClick={() => { const rs = rules.filter((_, k) => k !== i); keepRules(rs); }}>✕</button>}</div>)}
+      </details>
 
       {list.length > 0 && <>
         <div className="row gap wrap small">
@@ -123,16 +226,31 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
                   <span key={j} className="nowrap">
                     <input className={`tiny mono ${s.sku ? '' : 'bad'}`} style={{ width: 64 }} value={s.sku} placeholder={t('sku')} onChange={(e) => editSize(i, j, { sku: e.target.value.trim() })} />
                     {' '}<b>{s.size}</b> <input className="tiny" style={{ width: 44 }} inputMode="numeric" value={s.qty} onChange={(e) => editSize(i, j, { qty: e.target.value.replace(/\D/g, '') })} />
+                    {(s.mrp || (isOwner && s.cost)) && <span className="small warn-text"> ({[s.mrp && `MRP ${s.mrp}`, isOwner && s.cost && `${t('cost')} ${s.cost}`].filter(Boolean).join(' · ')})</span>}
                     <button className="btn ghost mini" title="✕" onClick={() => edit(i, { sizes: p.sizes.filter((_, k) => k !== j) })}>✕</button>
                   </span>))}</div></td>
                 <td><button className="btn ghost mini" onClick={() => setList(list.filter((_, k) => k !== i))}>🗑</button></td>
               </tr>))}</tbody>
           </table>
         </div>
+        <div className="card soft small">
+          <div className="row gap wrap">
+            <button className="btn" disabled={!!busy} onClick={() => void askAi('Please double-check the table against my notes and the price rules. Ask me about anything unclear.')}>🔍 {t('multiAiCheck')}</button>
+            <span className="muted">{t('multiAiCheckHelp')}</span>
+          </div>
+          {chat.map((m, k) => <p key={k} className={m.who === 'ai' ? '' : 'muted'}>{m.who === 'ai' ? '🤖 ' : '🧑 '}{m.text}</p>)}
+          {questions.length > 0 && <div className="warn-text">{questions.map((q, k) => <p key={k}>❓ {q}</p>)}</div>}
+          {(chat.length > 0 || questions.length > 0) && <div className="row gap wrap">
+            <input style={{ flex: 1, minWidth: 220 }} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={t('multiAnswer')}
+              onKeyDown={(e) => { if (e.key === 'Enter' && answer.trim()) { void askAi(answer.trim()); setAnswer(''); } }} />
+            <button className="btn mini" disabled={!answer.trim() || !!busy} onClick={() => { void askAi(answer.trim()); setAnswer(''); }}>➤</button>
+          </div>}
+        </div>
         <div className="row gap wrap">
           <button className="btn primary" disabled={missing.length > 0 || !rows.length} onClick={() => onCheck(rows)}>
             ✓ {t('checkRows')} ({list.length} {t('products').toLowerCase()} · {rows.length} {t('rows')} · {pcs} {t('pieces')})</button>
           {missing.length > 0 && <span className="small warn-text">⚠ {missing.join(', ')}</span>}
+          {questions.length > 0 && <span className="small warn-text">❓ {questions.length} {t('multiOpenQs')}</span>}
         </div>
       </>}
     </div>

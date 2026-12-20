@@ -7,7 +7,8 @@
 // Products may be on separate lines or one after another on the same line.
 import { emptyRow, normSize, sizeRank, type QRow } from './quickEntry';
 
-export interface MaSize { size: string; qty: string; sku: string }
+/** mrp / cost on a size: that size's own (e.g. XXL dearer); empty = the product's */
+export interface MaSize { size: string; qty: string; sku: string; mrp?: string; cost?: string }
 export interface MaProduct { name: string; brand: string; category: string; mrp: string; price: string; cost: string; sizes: MaSize[] }
 
 const LETTER = /^(nb|xxs|xs|s|m|l|xl|xxl|xxxl|[2-6]xl|free|fs|freesize)$/;
@@ -133,11 +134,11 @@ export function nextSkuNumber(used: Iterable<string>): number {
 /** One row per size, for the usual check-and-save step. A blank MRP = the selling price. */
 export function multiRows(list: MaProduct[]): QRow[] {
   return list.flatMap((p) => p.sizes.map((s) => ({ ...emptyRow(), brand: p.brand.trim(), name: p.name.trim(), category: p.category,
-    size: s.size, sku: s.sku.trim().toUpperCase(), mrp: p.mrp || p.price, price: p.price || p.mrp, cost: p.cost, qty: s.qty })));
+    size: s.size, sku: s.sku.trim().toUpperCase(), mrp: s.mrp || p.mrp || p.price, price: p.price || p.mrp, cost: s.cost || p.cost, qty: s.qty })));
 }
 
 // ── AI reading (photo of notes / bill, or messy text) → tidied by fixed rules ──
-export interface AiProduct { brand?: string; name?: string; category?: string; mrp?: number | string; price?: number | string; cost?: number | string; sizes?: { size?: string; qty?: number | string; sku?: string }[] }
+export interface AiProduct { brand?: string; name?: string; category?: string; mrp?: number | string; price?: number | string; cost?: number | string; sizes?: { size?: string; qty?: number | string; sku?: string; mrp?: number | string; cost?: number | string }[] }
 
 const money = (v: unknown) => { const n = Number(String(v ?? '').replace(/[^\d.]/g, '')); return n > 0 ? String(Math.round(n * 100) / 100) : ''; };
 const titleCase = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])\S/g, (c) => c.toUpperCase());
@@ -161,10 +162,66 @@ export function arrange(list: MaProduct[], ai: AiProduct[], categories: string[]
     for (const s of a.sizes ?? []) {
       const size = normSize(String(s.size ?? '')); const qty = Math.max(0, Math.round(Number(String(s.qty ?? '').replace(/[^\d.]/g, '')) || 0));
       const sku = String(s.sku ?? '').trim().toUpperCase().replace(/[^0-9A-Z/_-]/g, '');
+      const sMrp = money(s.mrp), sCost = money(s.cost);
       if (!size) continue;
+      const own = { ...(sMrp && sMrp !== (p.mrp || p.price) ? { mrp: sMrp } : {}), ...(sCost && sCost !== p.cost ? { cost: sCost } : {}) };
       const have = p.sizes.find((x) => x.size === size && (!sku || !x.sku || x.sku === sku));
-      if (have) { have.qty = String((Number(have.qty) || 0) + qty); if (!have.sku) have.sku = sku; } else p.sizes.push({ size, qty: String(qty), sku });
+      if (have) { have.qty = String((Number(have.qty) || 0) + qty); if (!have.sku) have.sku = sku; Object.assign(have, own); } else p.sizes.push({ size, qty: String(qty), sku, ...own });
     }
   }
   return out.map((p) => ({ ...p, sizes: [...p.sizes].sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.size.localeCompare(b.size)) }));
+}
+
+// ── Price rules: "215 price is mrp 265, cost 125" (all sizes) or "… for xl xxl" (only those sizes) ──
+/** price = selling price the rule is for; sizes empty = all sizes; product empty = every product at that price */
+export interface PriceRule { price: string; mrp: string; cost: string; sizes: string[]; product: string }
+
+const FILLER = new Set(['is', 'are', 'the', 'for', 'all', 'size', 'sizes', 'and', 'to', 'fix', 'set', 'make', 'at', 'of', 'then', 'with', 'items', 'item', 'products', 'product',
+  'only', 'every', 'each', 'when', 'if', 'selling', 'sale', 'means', 'put', 'rs', 'pcs', 'piece', 'pieces', 'in', 'on', 'it', 'its', 'tag', 'other', 'others', 'except']);
+
+/** Reads a rule typed in plain words. Returns null when it has no selling price, or neither MRP nor cost. */
+export function parseRule(text: string, knownSizes: string[] = []): PriceRule | null {
+  const known = new Set(knownSizes.map((s) => normSize(s)));
+  const w = text.toLowerCase().replace(/₹/g, ' ').replace(/[,;:=()|→>\-/]+/g, ' ').split(/\s+/).filter(Boolean);
+  let price = '', mrp = '', cost = ''; const sizes: string[] = []; const words: string[] = []; const bare: string[] = [];
+  let afterFor = false;
+  for (let i = 0; i < w.length; i++) {
+    const a = w[i]; const k = KEY[a]; const num = (x?: string) => (x && isNum(x) ? String(Number(x)) : '');
+    if (k === 'price' || k === 'mrp' || k === 'cost') {
+      let v = num(w[i + 1]); if (v) i++;
+      else if (w[i + 1] === 'is' && num(w[i + 2])) { v = num(w[i + 2]); i += 2; }
+      else if (k === 'price' && bare.length) v = bare.pop()!;   // "215 price"
+      if (v) { if (k === 'price') price = v; else if (k === 'mrp') mrp = v; else cost = v; }
+      continue;
+    }
+    if (a === 'for' || a === 'size' || a === 'sizes') { afterFor = true; continue; }
+    if (LETTER.test(a) || (afterFor && isNum(a) && (known.has(normSize(a)) || Number(a) < 200))) { sizes.push(normSize(a)); continue; }
+    if (isNum(a)) { bare.push(String(Number(a))); continue; }
+    if (!FILLER.has(a)) words.push(a);
+  }
+  if (!price && bare.length) price = bare.shift()!;
+  if (!price || (!mrp && !cost)) return null;
+  return { price, mrp, cost, sizes: [...new Set(sizes)], product: words.join(' ') };
+}
+
+export function ruleText(r: PriceRule): string {
+  return `${r.product ? `${titleCase(r.product)} ` : ''}₹${r.price} → ${[r.mrp && `MRP ${r.mrp}`, r.cost && `cost ${r.cost}`].filter(Boolean).join(', ')} · ${r.sizes.length ? r.sizes.join(', ') : 'all sizes'}`;
+}
+
+/** Puts MRP / cost on every product (or only the named sizes) whose selling price matches a rule. Rules for sizes win over all-size rules. */
+export function applyRules(list: MaProduct[], rules: PriceRule[]): MaProduct[] {
+  const order = [...rules].sort((a, b) => a.sizes.length - b.sizes.length);
+  return list.map((p0) => {
+    const p = { ...p0, sizes: p0.sizes.map((s) => ({ ...s })) };
+    const sp = Number(p.price || p.mrp);
+    for (const r of order) {
+      if (Number(r.price) !== sp) continue;
+      if (r.product && !r.product.split(' ').every((x) => `${p.brand} ${p.name}`.toLowerCase().includes(x))) continue;
+      if (!r.sizes.length) {
+        if (r.mrp) p.mrp = r.mrp; if (r.cost) p.cost = r.cost;
+      } else for (const s of p.sizes) if (r.sizes.includes(s.size)) { if (r.mrp) s.mrp = r.mrp; if (r.cost) s.cost = r.cost; }
+    }
+    for (const s of p.sizes) { if (s.mrp && s.mrp === (p.mrp || p.price)) delete s.mrp; if (s.cost && s.cost === p.cost) delete s.cost; }
+    return p;
+  });
 }
