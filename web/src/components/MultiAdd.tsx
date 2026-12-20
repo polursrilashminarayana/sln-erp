@@ -17,12 +17,13 @@ const SCHEMA = { type: 'OBJECT', properties: {
     mrp: { type: 'NUMBER', description: 'MRP / tag price if written, else 0' },
     price: { type: 'NUMBER', description: 'selling price if written (a single price = selling price), else 0' },
     cost: { type: 'NUMBER', description: 'cost / purchase price if written, else 0' },
-    sizes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { size: { type: 'STRING' }, qty: { type: 'NUMBER', description: 'pieces; dozens × 12; "9+5" → 14' } }, required: ['size', 'qty'] } } },
+    sizes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { size: { type: 'STRING' },
+      sku: { type: 'STRING', description: 'SKU / item code / barcode number written for this size, exactly as written (keep leading zeros); empty if none — never make one up' }, qty: { type: 'NUMBER', description: 'pieces; dozens × 12; "9+5" → 14' } }, required: ['size', 'qty'] } } },
     required: ['name', 'sizes'] } },
   doubts: { type: 'STRING', description: 'short note of anything unclear or blotted, in the owner\'s language; empty if all clear' } }, required: ['products'] };
 
 /** Many products at once, each with its own price and sizes + pieces: "open top price 215 size m-10 l-20 …". */
-export default function MultiAdd({ categories, sizes, onCheck, onAddCategory }: { categories: string[]; sizes: string[]; onCheck: (rows: QRow[]) => void; onAddCategory?: () => void }) {
+export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAddCategory }: { categories: string[]; sizes: string[]; brands?: string[]; onCheck: (rows: QRow[]) => void; onAddCategory?: () => void }) {
   const { t, isOwner } = useSession();
   const [text, setText] = useState(() => localStorage.getItem(KEEP) ?? '');
   const [list, setList] = useState<MaProduct[]>([]);
@@ -44,15 +45,16 @@ export default function MultiAdd({ categories, sizes, onCheck, onAddCategory }: 
       for (const f of files) parts.push(await fileToPart(f, 2200));
       parts.push({ text: [
         'Read the clothing shop stock list below / in the photos (handwritten notes, supplier bill, or typed text; Tamil, English or Tanglish; the photo may be rotated).',
-        'Make ONE entry per product + price, with every size and its pieces. A line like "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes.',
+        'Make ONE entry per brand + product + price, with every size, its pieces and its SKU if written. Columns may be Brand, Product, SKU, Size, Qty, Price in any order. A line like "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes.',
         'Copy numbers exactly as written. Never invent products, sizes, pieces or prices; if something cannot be read, leave it out and say so in "doubts".',
         `Categories (copy the closest exactly): ${categories.join(' | ')}`,
         `Sizes used in the shop: ${sizes.join(', ')}`,
+        brands.length ? `Brands the shop has (use the same spelling): ${brands.join(', ')}` : '',
         text.trim() && !files.length ? `Text:\n${text.trim()}` : text.trim() ? `Also typed by the owner (use it too):\n${text.trim()}` : '',
       ].filter(Boolean).join('\n') });
       const r = await askJson<{ products: AiProduct[]; doubts?: string }>(cfg, parts, SCHEMA);
       const before = list.length;
-      const next = arrange(files.length ? list : [], r.products ?? [], categories);
+      const next = arrange(files.length ? list : [], r.products ?? [], categories, brands);
       setList(next);
       const pcs = next.reduce((a, p) => a + p.sizes.reduce((b, s) => b + (Number(s.qty) || 0), 0), 0);
       setMsg(`✓ ${next.length} ${t('products').toLowerCase()} · ${pcs} ${t('pieces')}${files.length && before ? ` (+${next.length - before})` : ''}${r.doubts?.trim() ? ` · ⚠ ${r.doubts.trim()}` : ''} — ${t('checkThenSave')}`);
@@ -66,7 +68,7 @@ export default function MultiAdd({ categories, sizes, onCheck, onAddCategory }: 
   }, []);
 
   const keepText = (v: string) => { setText(v); try { localStorage.setItem(KEEP, v); } catch { /* */ } };
-  const read = () => setList(parseMulti(text, sizes).map((p) => ({ ...p, category: guessCategory(p.name, categories) })));
+  const read = () => setList(parseMulti(text, sizes, brands).map((p) => ({ ...p, category: guessCategory(p.name, categories) })));
   const edit = (i: number, o: Partial<MaProduct>) => setList(list.map((p, k) => (k === i ? { ...p, ...o } : p)));
   const editSize = (i: number, j: number, o: Partial<MaProduct['sizes'][number]>) =>
     edit(i, { sizes: list[i].sizes.map((s, k) => (k === j ? { ...s, ...o } : s)) });
@@ -102,13 +104,14 @@ export default function MultiAdd({ categories, sizes, onCheck, onAddCategory }: 
           <button className="btn mini" onClick={() => setList(fillSkus(list, Number(from), used))}>🔢 {t('multiFillSku')}</button>
           <span className="muted">{t('multiSkuHelp')}</span>
         </div>
+        <datalist id="ma-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
         <div className="scroll-x">
           <table className="list compact cg-table">
             <thead><tr><th>{t('brand')}</th><th>{t('productName')}</th><th>{t('category')}</th><th className="num">{t('mrp')}</th><th className="num">{t('sellingPrice')}</th>
-              {isOwner && <th className="num">{t('cost')}</th>}<th>{t('size')} · {t('pieces')} · {t('sku')}</th><th /></tr></thead>
+              {isOwner && <th className="num">{t('cost')}</th>}<th>{t('sku')} · {t('size')} · {t('pieces')}</th><th /></tr></thead>
             <tbody>{list.map((p, i) => (
               <tr key={i}>
-                <td><input style={{ width: 90 }} value={p.brand} onChange={(e) => edit(i, { brand: e.target.value })} /></td>
+                <td><input style={{ width: 90 }} list="ma-brands" value={p.brand} onChange={(e) => edit(i, { brand: e.target.value })} /></td>
                 <td><input style={{ width: 130 }} value={p.name} onChange={(e) => edit(i, { name: e.target.value })} /></td>
                 <td><select className={p.category ? '' : 'bad'} value={p.category} onChange={(e) => (e.target.value === '+' ? onAddCategory?.() : edit(i, { category: e.target.value }))} style={{ width: 'auto' }}>
                   <option value="">—</option>{categories.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -118,8 +121,8 @@ export default function MultiAdd({ categories, sizes, onCheck, onAddCategory }: 
                 {isOwner && <td className="num"><input className="tiny" inputMode="decimal" value={p.cost} onChange={(e) => edit(i, { cost: e.target.value })} /></td>}
                 <td><div className="row gap wrap">{p.sizes.map((s, j) => (
                   <span key={j} className="nowrap">
-                    <b>{s.size}</b> <input className="tiny" style={{ width: 44 }} inputMode="numeric" value={s.qty} onChange={(e) => editSize(i, j, { qty: e.target.value.replace(/\D/g, '') })} />
                     <input className={`tiny mono ${s.sku ? '' : 'bad'}`} style={{ width: 64 }} value={s.sku} placeholder={t('sku')} onChange={(e) => editSize(i, j, { sku: e.target.value.trim() })} />
+                    {' '}<b>{s.size}</b> <input className="tiny" style={{ width: 44 }} inputMode="numeric" value={s.qty} onChange={(e) => editSize(i, j, { qty: e.target.value.replace(/\D/g, '') })} />
                     <button className="btn ghost mini" title="✕" onClick={() => edit(i, { sizes: p.sizes.filter((_, k) => k !== j) })}>✕</button>
                   </span>))}</div></td>
                 <td><button className="btn ghost mini" onClick={() => setList(list.filter((_, k) => k !== i))}>🗑</button></td>

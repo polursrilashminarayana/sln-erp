@@ -276,7 +276,7 @@ function QuickEntryLoader({ onCheck }: { onCheck: (rows: QRow[], opts?: CheckOpt
   const catSizes = Object.fromEntries(opts.map((o) => [o.label, setOf(o.cat.size_set_id ?? m.categories.find((c) => c.id === o.cat.parent_id)?.size_set_id ?? null)]));
   return <>
     {adding && <AddCategory m={m} onClose={() => setAdding(false)} onSaved={(label) => { setAdding(false); void loadMasters().then((x) => { setM(x); setFresh(label); }); }} />}
-    <MultiAdd categories={cats} sizes={[...new Set(m.sizeSets.flatMap((z) => z.sizes))]} onCheck={onCheck} onAddCategory={addCat} />
+    <MultiAdd categories={cats} brands={m.brands.map((b) => b.name)} sizes={[...new Set(m.sizeSets.flatMap((z) => z.sizes))]} onCheck={onCheck} onAddCategory={addCat} />
     <ChartGrid categories={cats} sizeSets={m.sizeSets} catSizes={catSizes} onCheck={onCheck} onAddCategory={addCat} newCategory={fresh} />
     <QuickEntry onAddCategory={addCat} categories={categoryOptions(m.categories).map((c) => c.label)} colours={[...new Set([...m.colours.filter((c) => c.is_active).map((c) => c.name), ...COLOUR_NAMES])]} onCheck={onCheck} />
   </>;

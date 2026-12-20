@@ -45,3 +45,19 @@ describe('AI read → arranged', () => {
     ]);
   });
 });
+
+describe('brand, product, SKU, size', () => {
+  it('reads brand, product, size-pieces-SKU', () => {
+    const p = parseMulti('brand fly feel product open top price 215 size m-10-101, l-20-0102 xl 5 sku 103', [], ['Fly Feel']);
+    expect(p.map((x) => [x.brand, x.name, x.sizes.map((s) => `${s.sku}:${s.size}-${s.qty}`).join(' ')])).toEqual([['Fly Feel', 'Open Top', '101:M-10 0102:L-20 103:XL-5']]);
+  });
+  it('finds a brand you already have at the start of the name; no brand stays empty', () => {
+    const p = parseMulti('fly feel leggings price 220 l-5\njeen pant price 325 size 28-1\nbrand zara kurti price 400 m 2', [], ['Fly Feel']);
+    expect(p.map((x) => [x.brand, x.name])).toEqual([['Fly Feel', 'Leggings'], ['', 'Jeen Pant'], ['Zara', 'Kurti']]);
+  });
+  it('AI result keeps the SKU per size and the shop\'s brand spelling', () => {
+    const r = arrange([], [{ brand: 'FLY FEEL', name: 'open top', price: 215, sizes: [{ size: 'm', qty: 10, sku: '0101' }, { size: 'l', qty: 2, sku: '' }] }], [], ['Fly Feel']);
+    expect(r[0].brand).toBe('Fly Feel');
+    expect(r[0].sizes).toEqual([{ size: 'M', qty: '10', sku: '0101' }, { size: 'L', qty: '2', sku: '' }]);
+  });
+});
