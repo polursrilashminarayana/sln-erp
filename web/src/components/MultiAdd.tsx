@@ -5,7 +5,7 @@ import { askJson, fileToPart, type Part } from '../lib/ai';
 import CameraSnap from './CameraSnap';
 import { supabase } from '../lib/supabase';
 import { fetchAll } from '../lib/fetchAll';
-import { applyRules, arrange, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, parseRule, ruleText, type AiProduct, type MaProduct, type PriceRule } from '../lib/multiAdd';
+import { applyRules, arrange, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, parseRule, ruleText, type AiProduct, type MaProduct, type PriceRule, type RoundOff } from '../lib/multiAdd';
 import type { QRow } from '../lib/quickEntry';
 
 const KEEP = 'sln.multiText';
@@ -53,6 +53,8 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
   const file = useRef<HTMLInputElement>(null);
   const [rules, setRules] = useState<PriceRule[]>(loadRules);
   const [ruleDraft, setRuleDraft] = useState('');
+  const [round, setRound] = useState<{ mrp: RoundOff; cost: RoundOff }>(() => { try { return { mrp: '1', cost: '1', ...JSON.parse(localStorage.getItem('sln.roundOff') ?? '{}') }; } catch { return { mrp: '1', cost: '1' }; } });
+  const keepRound = (o: Partial<{ mrp: RoundOff; cost: RoundOff }>) => { const n = { ...round, ...o }; setRound(n); try { localStorage.setItem('sln.roundOff', JSON.stringify(n)); } catch { /* */ } setList(applyRules(list, rules, n)); };
   const [pics, setPics] = useState<File[]>([]);        // the notes photos, kept for the double-check
   const [chat, setChat] = useState<Msg[]>([]);
   const [questions, setQuestions] = useState<string[]>([]);
@@ -71,7 +73,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
     const r: PriceRule = { price: n(x.price), mrp: f(x.mrp), cost: f(x.cost), sizes: ((x.sizes as string[]) ?? []).map((z) => String(z).toUpperCase()).filter(Boolean), product: String(x.product ?? '').toLowerCase().trim() };
     return (r.mrp || r.cost) && (r.price || r.mrp.includes('%') || r.cost.includes('%')) ? r : null;
   };
-  const setTable = (next: MaProduct[], rs = rules) => setList(applyRules(next, rs));
+  const setTable = (next: MaProduct[], rs = rules) => setList(applyRules(next, rs, round));
 
   async function addRule() {
     const txt = ruleDraft.trim(); if (!txt) return;
@@ -89,7 +91,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
     }
     if (!found.length) { setMsg(`⚠ ${t('multiRuleNotRead')}`); return; }
     const rs = mergeRules(rules, found); keepRules(rs); setTable(list, rs); setRuleDraft('');
-    setMsg(`✓ ${found.map(ruleText).join(' · ')}`);
+    setMsg(`✓ ${found.map((x) => ruleText(x, round)).join(' · ')}`);
   }
 
   /** AI compares the table with the notes (photos / text) and the rules, fixes what is clearly wrong, and asks about anything unclear. */
@@ -105,7 +107,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
         'Fix only what is clearly a reading mistake. For anything unclear (blotted number, size or pieces you cannot tell apart, a price that does not match a rule, a product in the notes missing from the table), do NOT guess: ask a short question.',
         'When the owner answers or gives an instruction, apply it exactly. Price rules like "215 price is MRP 265, cost 125" (all sizes) or "… for XL, XXL" go in "rules"; the app applies them.',
         `Categories: ${categories.join(' | ')}`, `Sizes: ${sizes.join(', ')}`,
-        rules.length ? `Saved price rules (already applied): ${rules.map(ruleText).join(' ; ')}` : '',
+        rules.length ? `Saved price rules (already applied): ${rules.map((x) => ruleText(x, round)).join(' ; ')}` : '',
         text.trim() ? `NOTES (typed):\n${text.trim()}` : '',
         `TABLE now:\n${JSON.stringify(list.map((p) => ({ brand: p.brand, name: p.name, category: p.category, mrp: Number(p.mrp) || 0, price: Number(p.price) || 0, cost: Number(p.cost) || 0,
           sizes: p.sizes.map((z) => ({ size: z.size, sku: z.sku, qty: Number(z.qty) || 0, ...(z.mrp ? { mrp: Number(z.mrp) } : {}), ...(z.cost ? { cost: Number(z.cost) } : {}) })) })))}`,
@@ -123,7 +125,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
       }
       setTable(next, rs);
       setQuestions(r.questions ?? []);
-      setChat([...history, { who: 'ai', text: [r.reply, newRules.length ? `✓ ${newRules.map(ruleText).join(' · ')}` : ''].filter(Boolean).join(' ') }]);
+      setChat([...history, { who: 'ai', text: [r.reply, newRules.length ? `✓ ${newRules.map((x) => ruleText(x, round)).join(' · ')}` : ''].filter(Boolean).join(' ') }]);
     } catch (e) { setMsg((e as Error).message); }
     setBusy('');
   }
@@ -147,7 +149,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
       ].filter(Boolean).join('\n') });
       const r = await askJson<{ products: AiProduct[]; doubts?: string }>(cfg, parts, SCHEMA);
       const before = list.length;
-      const next = applyRules(arrange(files.length ? list : [], r.products ?? [], categories, brands), rules);
+      const next = applyRules(arrange(files.length ? list : [], r.products ?? [], categories, brands), rules, round);
       setList(next);
       setPics(files.length ? [...pics, ...files] : pics);
       const pcs = next.reduce((a, p) => a + p.sizes.reduce((b, s) => b + (Number(s.qty) || 0), 0), 0);
@@ -199,7 +201,13 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
             placeholder="215 price mrp 265 cost 125  /  215 mrp 215*15% cost 215/55%  /  all prices mrp +15% cost /55%" />
           <button className="btn mini" disabled={!ruleDraft.trim() || !!busy} onClick={() => void addRule()}>+ {t('multiAddRule')}</button>
         </div>
-        {rules.map((r, i) => <div key={i} className="row gap"><span>• {isOwner ? ruleText(r) : ruleText({ ...r, cost: '' })}</span>
+        <div className="row gap wrap">
+          <label className="inline">{t('multiRoundMrp')} <select value={round.mrp} onChange={(e) => keepRound({ mrp: e.target.value as RoundOff })} style={{ width: 'auto' }}>
+            <option value="1">₹1</option><option value="5">₹5</option><option value="10">₹10</option><option value="9">{t('multiEnds9')}</option></select></label>
+          {isOwner && <label className="inline">{t('multiRoundCost')} <select value={round.cost} onChange={(e) => keepRound({ cost: e.target.value as RoundOff })} style={{ width: 'auto' }}>
+            <option value="1">₹1</option><option value="5">₹5</option><option value="10">₹10</option></select></label>}
+        </div>
+        {rules.map((r, i) => <div key={i} className="row gap"><span>• {isOwner ? ruleText(r, round) : ruleText({ ...r, cost: '' }, round)}</span>
           {isOwner && <button className="btn ghost mini" onClick={() => { const rs = rules.filter((_, k) => k !== i); keepRules(rs); }}>✕</button>}</div>)}
       </details>
 

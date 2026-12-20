@@ -113,3 +113,12 @@ describe('percentage rules', () => {
     expect(out.map((p) => [p.name, p.mrp, p.cost])).toEqual([['Top', '265', '125'], ['Kurti', '460', '258']]);
   });
 });
+
+describe('round off', () => {
+  it('rounds % amounts to ₹1, ₹5, ₹10 or up to …9', () => {
+    expect(['1', '5', '10', '9'].map((m) => ruleValue('+15%', 215, m as never))).toEqual(['247', '245', '250', '249']);
+    expect(ruleValue('/55%', 215, '5')).toBe('140');
+    expect(ruleValue('265', 215, '10')).toBe('265');   // typed rupees stay as typed
+    expect(ruleValue('+10%', 200, '9')).toBe('229');  // 220 → 229
+  });
+});
