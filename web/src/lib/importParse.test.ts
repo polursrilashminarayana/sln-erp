@@ -93,4 +93,31 @@ describe('stock limits in bulk import', () => {
     expect(r.products[0].variants.map((v) => [v.reorder_level, v.max_stock])).toEqual([[3, 15], [3, null]]);
     expect(r.problems).toEqual([{ row: 4, message: 'Max stock is below Reorder at' }]);
   });
+
+  it('keeps a different price per size in one product (XXL dearer)', () => {
+    const leg = { Brand: 'Fly Feel', 'Product name': 'Full Length Leggings', Category: 'Leggings', Colour: 'Black' };
+    const r = parseRows([
+      H,
+      row({ ...leg, Size: 'L', SKU: '01', MRP: 280, 'Selling price': 220, Cost: 130, 'Opening stock': 5 }),
+      row({ ...leg, Size: 'XL', SKU: '001', MRP: 280, 'Selling price': 220, Cost: 130, 'Opening stock': 4 }),
+      row({ ...leg, Size: 'XXL', SKU: '0001', MRP: 320, 'Selling price': 260, Cost: 150, 'Opening stock': 2 }),
+    ], masters, new Set(), []);
+    expect(r.problems).toEqual([]);
+    const p = r.products[0];
+    expect([p.mrp_paise, p.price_paise]).toEqual([28000, 22000]);
+    expect(p.variants.map((v) => [v.sku, v.mrp_paise, v.price_paise, v.cost_paise])).toEqual([
+      ['01', null, null, 13000], ['001', null, null, 13000], ['0001', 32000, 26000, 15000]]);
+  });
+
+  it('new size on an existing product keeps the product price; only a different price is stored on the item', () => {
+    const leg = { Brand: 'Fly Feel', 'Product name': 'Full Length Leggings', Category: 'Leggings', Colour: 'White' };
+    const r = parseRows([
+      H,
+      row({ ...leg, Size: 'XXL', SKU: '00002', MRP: 320, 'Selling price': 260 }),
+      row({ ...leg, Size: 'L', SKU: '02', MRP: 280, 'Selling price': 220 }),
+    ], masters, new Set(), [{ product_id: 'p1', brand: 'Fly Feel', product_name: 'Full Length Leggings', category_id: 'leg', base_mrp: 28000, base_price: 22000 }]);
+    const p = r.products[0];
+    expect([p.id, p.mrp_paise, p.price_paise]).toEqual(['p1', 28000, 22000]);
+    expect(p.variants.map((v) => [v.sku, v.mrp_paise, v.price_paise])).toEqual([['00002', 32000, 26000], ['02', null, null]]);
+  });
 });

@@ -24,6 +24,14 @@ export interface CheckOpts { count?: boolean; zeroNew?: boolean }
 
 type Cell = string | number | boolean | Date | null;
 
+/** Add each existing product's own MRP / selling price, so a new size added to it never changes its old items' prices. */
+async function withBase(list: ExistingProduct[]): Promise<ExistingProduct[]> {
+  if (!list.length) return list;
+  const { data } = await fetchAll<{ id: string; mrp_paise: number; price_paise: number }>((a, b) => supabase.from('product').select('id,mrp_paise,price_paise').order('id').range(a, b) as never);
+  const base = new Map(data.map((x) => [x.id, x]));
+  return list.map((e) => ({ ...e, base_mrp: base.get(e.product_id)?.mrp_paise ?? null, base_price: base.get(e.product_id)?.price_paise ?? null }));
+}
+
 function parseCsv(text: string): Cell[][] {
   const rows: Cell[][] = []; let row: string[] = []; let cur = ''; let q = false;
   for (let i = 0; i < text.length; i++) {
@@ -101,7 +109,7 @@ export default function ImportScreen() {
       fresh.push({ ...row, sku: r.sku.trim().toUpperCase() });
     });
     setStockIn(ins);
-    const existing: ExistingProduct[] = Array.from(new Map(live.map((r) => [r.product_id, r as unknown as ExistingProduct])).values());
+    const existing = fresh.length ? await withBase(Array.from(new Map(live.map((r) => [r.product_id, r as unknown as ExistingProduct])).values())) : [];
     setResult(fresh.length ? parseRows(toSheet(fresh), m, new Set(cat.map((r) => r.sku.toUpperCase())), existing) : null);
   }
 
@@ -147,7 +155,7 @@ export default function ImportScreen() {
     } catch (e) { setProgress(`${t('error')}: ${(e as Error).message}`); return; }
     const { data: cat } = await fetchAll<{ sku: string; product_id: string; brand: string | null; product_name: string; category_id: string; is_active: boolean }>((a, b) => supabase.from('catalogue').select('sku,product_id,brand,product_name,category_id,is_active').order('variant_id').range(a, b));
     const skus = new Set((cat ?? []).map((r) => String(r.sku).toUpperCase()));
-    const existing: ExistingProduct[] = Array.from(new Map((cat ?? []).filter((r) => r.is_active).map((r) => [r.product_id, r as ExistingProduct])).values());
+    const existing = await withBase(Array.from(new Map((cat ?? []).filter((r) => r.is_active).map((r) => [r.product_id, r as ExistingProduct])).values()));
     setResult(parseRows(rows, m, skus, existing));
   }
 
@@ -167,7 +175,7 @@ export default function ImportScreen() {
       const { error } = await supabase.rpc('save_product', { p: {
         id: p.id, brand_name: p.brand_name, name: p.name, category_id: p.category_id, size_set_id: p.size_set_id,
         mrp_paise: p.mrp_paise, price_paise: p.price_paise, hsn_code: p.hsn_code,
-        variants: p.variants.map((v) => ({ size: v.size, colour_id: colourId(v.colour), sku: v.sku, opening_qty: v.opening_qty, cost_paise: v.cost_paise, reorder_level: v.reorder_level, max_stock: v.max_stock })),
+        variants: p.variants.map((v) => ({ size: v.size, colour_id: colourId(v.colour), sku: v.sku, opening_qty: v.opening_qty, cost_paise: v.cost_paise, reorder_level: v.reorder_level, max_stock: v.max_stock, mrp_paise: v.mrp_paise, price_paise: v.price_paise })),
       } });
       if (error) log.push(`${t('row')} ${p.rows.join(', ')}: ${error.message}`); else ok++;
     }
@@ -239,7 +247,7 @@ export default function ImportScreen() {
               <tr key={p.key}>
                 <td>{p.brand_name} {p.name}{p.id && <span className="muted small"> (+ existing)</span>}</td>
                 <td className="small">{p.category_label}</td><td>{rs(p.mrp_paise)}</td><td>{rs(p.price_paise)}</td><td>{offLabel(p.mrp_paise, p.price_paise) || '—'}</td>
-                <td className="mono small">{p.variants.map((v) => `${v.sku}${v.opening_qty ? `×${v.opening_qty}` : ''}`).join('  ')}</td>
+                <td className="mono small">{p.variants.map((v) => `${v.sku}${v.opening_qty ? `×${v.opening_qty}` : ''}${v.mrp_paise != null ? ` (${rs(v.mrp_paise)}/${rs(v.price_paise ?? v.mrp_paise)})` : ''}`).join('  ')}</td>
               </tr>))}</tbody>
           </table>
           <button className="btn primary" disabled={busy || result.products.length === 0} onClick={importNow}>{t('importNow')} {totalVariants}</button>

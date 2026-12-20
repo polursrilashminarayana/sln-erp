@@ -6,9 +6,11 @@ export const TEMPLATE_HEADERS = [
   'Brand', 'Product name', 'Category', 'Size', 'Colour', 'SKU', 'MRP', 'Discount %', 'Discount ₹', 'Selling price', 'Cost', 'Opening stock', 'HSN', 'Reorder at', 'Max stock',
 ] as const;
 
-export interface ExistingProduct { product_id: string; brand: string | null; product_name: string; category_id: string }
+/** base_mrp / base_price: the product's own price (what its items use when they have none of their own) */
+export interface ExistingProduct { product_id: string; brand: string | null; product_name: string; category_id: string; base_mrp?: number | null; base_price?: number | null }
 export interface Problem { row: number; message: string }
-export interface ImportVariant { size: string; colour: string; sku: string; opening_qty: number; cost_paise: number | null; reorder_level: number; max_stock: number | null }
+/** mrp_paise / price_paise: null = same as the product's price; a number = this item's own price (e.g. XXL dearer) */
+export interface ImportVariant { size: string; colour: string; sku: string; opening_qty: number; cost_paise: number | null; reorder_level: number; max_stock: number | null; mrp_paise: number | null; price_paise: number | null }
 export interface ImportProduct {
   key: string; id: string | null; brand_name: string; name: string; category_id: string; category_label: string;
   mrp_paise: number; price_paise: number; hsn_code: string | null; size_set_id: string | null;
@@ -134,15 +136,30 @@ export function parseRows(sheet: Cell[][], masters: Masters, existingSkus: Set<s
       const ex = existing.find((e) => (e.brand ?? '').toLowerCase() === brand.toLowerCase()
         && e.product_name.toLowerCase() === name.toLowerCase() && e.category_id === cat!.id);
       p = { key, id: ex?.product_id ?? null, brand_name: brand, name, category_id: cat!.id, category_label: cat!.label,
-            mrp_paise: mrp, price_paise: price, hsn_code: hsn || null, size_set_id: cat!.size_set_id, variants: [], rows: [] };
+            mrp_paise: ex?.base_mrp ?? mrp, price_paise: ex?.base_price ?? price, hsn_code: hsn || null, size_set_id: cat!.size_set_id, variants: [], rows: [] };
       products.set(key, p);
     }
     if (p.variants.some((v) => v.size.toLowerCase() === size.toLowerCase() && v.colour.toLowerCase() === colour.toLowerCase())) {
       problems.push({ row: rowNo, message: `Size ${size || '—'} / colour ${colour || '—'} repeats in this product` });
       continue;
     }
-    p.variants.push({ size, colour, sku, opening_qty: qty, cost_paise: cost, reorder_level: reorder, max_stock: maxStock });
+    p.variants.push({ size, colour, sku, opening_qty: qty, cost_paise: cost, reorder_level: reorder, max_stock: maxStock, mrp_paise: mrp, price_paise: price });
     p.rows.push(rowNo);
+  }
+
+  // Every row keeps its own MRP / selling price. A new product takes the price most of its rows have;
+  // an existing product keeps its own price (so its old items do not change). Rows that differ get their own price.
+  for (const p of products.values()) {
+    if (!p.id) {
+      const tally = new Map<string, number>();
+      for (const v of p.variants) { const k = `${v.mrp_paise}|${v.price_paise}`; tally.set(k, (tally.get(k) ?? 0) + 1); }
+      let best = ''; let n = 0;
+      for (const [k, c] of tally) if (c > n) { best = k; n = c; }
+      if (best) { const [m, pr] = best.split('|').map(Number); p.mrp_paise = m; p.price_paise = pr; }
+    }
+    for (const v of p.variants) {
+      if (v.mrp_paise === p.mrp_paise && v.price_paise === p.price_paise) { v.mrp_paise = null; v.price_paise = null; }
+    }
   }
 
   return { products: [...products.values()], problems, newColours: [...newColours], numericSkus, rowCount };
