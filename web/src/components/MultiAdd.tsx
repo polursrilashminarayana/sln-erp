@@ -45,7 +45,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
       for (const f of files) parts.push(await fileToPart(f, 2200));
       parts.push({ text: [
         'Read the clothing shop stock list below / in the photos (handwritten notes, supplier bill, or typed text; Tamil, English or Tanglish; the photo may be rotated).',
-        'Make ONE entry per brand + product + price, with every size, its pieces and its SKU if written. Columns may be Brand, Product, SKU, Size, Qty, Price in any order. A line like "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes.',
+        'Make ONE entry per brand + product + price, with every size, its pieces and its SKU if written. Columns may be Brand, Product, SKU, Size, Qty, Price in any order. A line like "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes. A size followed by number-number pairs, like "L 335-1, 445-2", means size L: SKU 335 = 1 piece, SKU 445 = 2 pieces (one size entry per SKU).',
         'Copy numbers exactly as written. Never invent products, sizes, pieces or prices; if something cannot be read, leave it out and say so in "doubts".',
         `Categories (copy the closest exactly): ${categories.join(' | ')}`,
         `Sizes used in the shop: ${sizes.join(', ')}`,

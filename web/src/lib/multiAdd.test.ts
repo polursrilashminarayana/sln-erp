@@ -61,3 +61,18 @@ describe('brand, product, SKU, size', () => {
     expect(r[0].sizes).toEqual([{ size: 'M', qty: '10', sku: '0101' }, { size: 'L', qty: '2', sku: '' }]);
   });
 });
+
+describe('one size, several SKUs', () => {
+  it('L 335-1, 445-2 = two items in size L', () => {
+    const p = parseMulti('open top price 215 L 335-1, 445-2 xl 501-3 xxl-2\njeen pant price 325 size 28-1, 30-2 36: 710-4, 711-1\nkurti price 400 m sku 0901-2');
+    expect(p.map((x) => [x.name, x.sizes.map((s) => `${s.size}:${s.sku || '-'}:${s.qty}`).join(' ')])).toEqual([
+      ['Open Top', 'L:335:1 L:445:2 XL:501:3 XXL:-:2'],
+      ['Jeen Pant', '28:-:1 30:-:2 36:710:4 36:711:1'],
+      ['Kurti', 'M:0901:2'],
+    ]);
+  });
+  it('AI result keeps two SKUs of the same size apart', () => {
+    const r = arrange([], [{ name: 'top', price: 215, sizes: [{ size: 'L', qty: 1, sku: '335' }, { size: 'L', qty: 2, sku: '445' }, { size: 'L', qty: 1, sku: '335' }] }], []);
+    expect(r[0].sizes).toEqual([{ size: 'L', qty: '2', sku: '335' }, { size: 'L', qty: '2', sku: '445' }]);
+  });
+});

@@ -2,6 +2,7 @@
 //   open top price 215 size m-10, l-20, xl-5, xxl-2
 //   jeen pant mrp 350 price 325 cost 240 size 28-1, 30-2, 36-7, 40-1
 //   brand fly feel product open top price 215 size m-10-101, l-20-102   (size-pieces-SKU)
+//   open top price 215 L 335-1, 445-2  XL 501-3                         (a size, then SKU-pieces: two items in size L)
 //   fly feel open top price 215 m 10 sku 101 l 20 sku 102              (a brand you already have is found by itself)
 // Products may be on separate lines or one after another on the same line.
 import { emptyRow, normSize, sizeRank, type QRow } from './quickEntry';
@@ -25,17 +26,32 @@ export function parseMulti(text: string, knownSizes: string[] = [], brands: stri
     .replace(/(?<!(?:mrp|price|rate|sp|selling|cost|cp|purchase)\s*)(?:₹|\brs\.?)\s*(\d)/g, ' price $1') // "₹250" alone = selling price
     .replace(/₹|\brs\.?(?=\s|\d|$)/g, ' ').replace(/[,;:=()|\n\r]/g, ' ')
     .replace(/(^|\s)([a-z0-9.]+)\s*-\s*(\d+)\s*-\s*([0-9a-z/_]+)(?=\s|$)/g, '$1$2 $3 sku $4') // m-10-101 → size, pieces, SKU
-    .replace(/(\S)\s*-\s*(\d)/g, '$1 $2')          // m-10, 28 -1 → "m 10", "28 1"
+    .replace(/(^|\s)(\d+)\s*-\s*(\d+)(?=\s|$)/g, '$1$2~$3')   // 335-1, 28-1 → one "number~number" word (SKU-pieces after a size, else size-pieces)
+    .replace(/(\S)\s*-\s*(\d)/g, '$1 $2')          // m-10, l -20 → "m 10"
     .replace(/(\d)(pcs?|pieces?|nos?)\b/g, '$1')
     .split(/\s+/).filter((w) => w && !SKIP.has(w));
   const out: MaProduct[] = [];
   let cur: MaProduct | null = null; let sizeMode = false; let brandMode = false;
+  let skuSize = '';   // "L 335-1, 445-2": the size the SKU-pieces pairs belong to
+  const pair = (w?: string) => !!w && /^\d+~\d+$/.test(w);
   const fresh = (): MaProduct => ({ name: '', brand: '', category: '', mrp: '', price: '', cost: '', sizes: [] });
   const started = (p: MaProduct | null) => !!p && (p.sizes.length > 0 || !!p.price || !!p.mrp || !!p.cost);
   for (let i = 0; i < words.length; i++) {
     const w = words[i]; const nx = words[i + 1];
     const k = KEY[w];
+    if (pair(w)) {   // "335-1" after a size = SKU 335, 1 piece; otherwise "28-1" = size 28, 1 piece
+      const [a, b] = w.split('~');
+      if (!cur) { cur = fresh(); out.push(cur); }
+      if (skuSize) cur.sizes.push({ size: skuSize, qty: String(Number(b)), sku: a.toUpperCase() });
+      else cur.sizes.push({ size: normSize(a), qty: String(Number(b)), sku: '' });
+      continue;
+    }
+    if (nx && (pair(nx) || (nx === 'sku' && pair(words[i + 2]))) && (isSize(w) || isNum(w))) {   // a size with SKU-pieces after it
+      if (!cur) { cur = fresh(); out.push(cur); }
+      skuSize = normSize(w); if (nx === 'sku') i++; continue;
+    }
     if (w === 'sku' || w === 'code') {   // SKU of the size just written
+      if (nx && (pair(nx) || isSize(nx))) continue;   // "sku L 335-1" / "L sku 335-1"
       const last = cur?.sizes[cur.sizes.length - 1];
       if (nx && last && !last.sku) { last.sku = nx.toUpperCase(); i++; }
       continue;
@@ -46,7 +62,7 @@ export function parseMulti(text: string, knownSizes: string[] = [], brands: stri
       brandMode = true; continue;
     }
     if (NAME.has(w) && cur && brandMode) { brandMode = false; continue; }
-    if (k) brandMode = false;
+    if (k) { brandMode = false; skuSize = ''; }
     if (k === 'size') { sizeMode = true; if (!cur) { cur = fresh(); out.push(cur); } continue; }
     if (k) {
       if (!cur) { cur = fresh(); out.push(cur); }
@@ -57,10 +73,11 @@ export function parseMulti(text: string, knownSizes: string[] = [], brands: stri
     if (nx && isNum(nx) && (isSize(w) && !isNum(w) || (sizeMode && isNum(w)) || (isNum(w) && known.has(normSize(w)) && started(cur) && cur!.sizes.length > 0))) {
       if (!cur) { cur = fresh(); out.push(cur); }
       cur.sizes.push({ size: normSize(w), qty: String(Math.round(Number(nx))), sku: '' });
-      i++; continue;
+      skuSize = ''; i++; continue;
     }
     // a word of a product name: a new product starts once the one before has a price or sizes
     if (started(cur)) { cur = fresh(); out.push(cur); sizeMode = false; brandMode = false; }
+    skuSize = '';
     if (!cur) { cur = fresh(); out.push(cur); }
     if (brandMode) cur.brand = cur.brand ? `${cur.brand} ${w}` : w;
     else cur.name = cur.name ? `${cur.name} ${w}` : w;

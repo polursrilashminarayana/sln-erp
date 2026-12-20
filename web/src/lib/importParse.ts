@@ -139,10 +139,7 @@ export function parseRows(sheet: Cell[][], masters: Masters, existingSkus: Set<s
             mrp_paise: ex?.base_mrp ?? mrp, price_paise: ex?.base_price ?? price, hsn_code: hsn || null, size_set_id: cat!.size_set_id, variants: [], rows: [] };
       products.set(key, p);
     }
-    if (p.variants.some((v) => v.size.toLowerCase() === size.toLowerCase() && v.colour.toLowerCase() === colour.toLowerCase())) {
-      problems.push({ row: rowNo, message: `Size ${size || '—'} / colour ${colour || '—'} repeats in this product` });
-      continue;
-    }
+    // the same size (and colour) may come more than once with different SKUs — e.g. size L: SKU 335 and SKU 445
     p.variants.push({ size, colour, sku, opening_qty: qty, cost_paise: cost, reorder_level: reorder, max_stock: maxStock, mrp_paise: mrp, price_paise: price });
     p.rows.push(rowNo);
   }
