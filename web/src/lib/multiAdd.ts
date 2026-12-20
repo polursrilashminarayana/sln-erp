@@ -1,0 +1,90 @@
+// Many products at once, each with its own price and its own sizes + pieces. No AI: same text → same result.
+//   open top price 215 size m-10, l-20, xl-5, xxl-2
+//   jeen pant mrp 350 price 325 cost 240 size 28-1, 30-2, 36-7, 40-1
+// Products may be on separate lines or one after another on the same line.
+import { emptyRow, normSize, type QRow } from './quickEntry';
+
+export interface MaSize { size: string; qty: string; sku: string }
+export interface MaProduct { name: string; brand: string; category: string; mrp: string; price: string; cost: string; sizes: MaSize[] }
+
+const LETTER = /^(nb|xxs|xs|s|m|l|xl|xxl|xxxl|[2-6]xl|free|fs|freesize)$/;
+const isNum = (w: string) => /^\d+(\.\d+)?$/.test(w);
+const KEY: Record<string, 'mrp' | 'price' | 'cost' | 'size'> = {
+  mrp: 'mrp', price: 'price', rate: 'price', sp: 'price', selling: 'price', sale: 'price', விலை: 'price',
+  cost: 'cost', cp: 'cost', purchase: 'cost', அடக்கம்: 'cost', size: 'size', sizes: 'size', அளவு: 'size',
+};
+const SKIP = new Set(['rs', 'rs.', '₹', 'pcs', 'pc', 'piece', 'pieces', 'nos', 'no', 'qty', 'and', '&']);
+
+export function parseMulti(text: string, knownSizes: string[] = []): MaProduct[] {
+  const known = new Set(knownSizes.map((s) => normSize(s)));
+  const isSize = (w: string) => LETTER.test(w) || known.has(normSize(w));
+  const words = text.toLowerCase()
+    .replace(/(?<!(?:mrp|price|rate|sp|selling|cost|cp|purchase)\s*)(?:₹|\brs\.?)\s*(\d)/g, ' price $1') // "₹250" alone = selling price
+    .replace(/₹|\brs\.?(?=\s|\d|$)/g, ' ').replace(/[,;:=()|\n\r]/g, ' ')
+    .replace(/(\S)\s*-\s*(\d)/g, '$1 $2')          // m-10, 28 -1 → "m 10", "28 1"
+    .replace(/(\d)(pcs?|pieces?|nos?)\b/g, '$1')
+    .split(/\s+/).filter((w) => w && !SKIP.has(w));
+  const out: MaProduct[] = [];
+  let cur: MaProduct | null = null; let sizeMode = false;
+  const fresh = (): MaProduct => ({ name: '', brand: '', category: '', mrp: '', price: '', cost: '', sizes: [] });
+  const started = (p: MaProduct | null) => !!p && (p.sizes.length > 0 || !!p.price || !!p.mrp || !!p.cost);
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]; const nx = words[i + 1];
+    const k = KEY[w];
+    if (k === 'size') { sizeMode = true; if (!cur) { cur = fresh(); out.push(cur); } continue; }
+    if (k) {
+      if (!cur) { cur = fresh(); out.push(cur); }
+      if (nx && isNum(nx)) { cur[k] = String(Number(nx)); i++; }
+      sizeMode = false; continue;
+    }
+    // a size followed by its pieces: "m 10", "28 1" (number sizes only after the word "size")
+    if (nx && isNum(nx) && (isSize(w) && !isNum(w) || (sizeMode && isNum(w)) || (isNum(w) && known.has(normSize(w)) && started(cur) && cur!.sizes.length > 0))) {
+      if (!cur) { cur = fresh(); out.push(cur); }
+      cur.sizes.push({ size: normSize(w), qty: String(Math.round(Number(nx))), sku: '' });
+      i++; continue;
+    }
+    // a word of a product name: a new product starts once the one before has a price or sizes
+    if (started(cur)) { cur = fresh(); out.push(cur); sizeMode = false; }
+    if (!cur) { cur = fresh(); out.push(cur); }
+    cur.name = cur.name ? `${cur.name} ${w}` : w;
+  }
+  return out.filter((p) => p.name || p.sizes.length).map((p) => ({ ...p, name: p.name.replace(/\b\w/g, (c) => c.toUpperCase()) }));
+}
+
+/** The category whose name matches a word of the product name: "Open Top" → "… › Tops", "Jeen Pant" → "… › Pants". */
+export function guessCategory(name: string, categories: string[]): string {
+  const stem = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(es|s)$/, '');
+  const ws = name.split(/\s+/).map(stem).filter((w) => w.length >= 3);
+  const leaf = (c: string) => stem(c.split(' › ').pop() ?? c);
+  for (const w of [...ws].reverse()) {   // the last word names the kind of garment ("open TOP", "jeen PANT")
+    const hit = categories.find((c) => leaf(c) === w) ?? categories.find((c) => leaf(c).startsWith(w) || w.startsWith(leaf(c)) && leaf(c).length >= 3);
+    if (hit) return hit;
+  }
+  return '';
+}
+
+/** Next free number SKUs, starting at `from`, skipping SKUs already used. */
+export function fillSkus(list: MaProduct[], from: number, used: Set<string>): MaProduct[] {
+  let n = Math.max(1, Math.floor(from) || 1);
+  const taken = new Set([...used].map((s) => s.toUpperCase()));
+  list.forEach((p) => p.sizes.forEach((s) => { if (s.sku.trim()) taken.add(s.sku.trim().toUpperCase()); }));
+  return list.map((p) => ({ ...p, sizes: p.sizes.map((s) => {
+    if (s.sku.trim()) return s;
+    while (taken.has(String(n))) n++;
+    taken.add(String(n));
+    return { ...s, sku: String(n++) };
+  }) }));
+}
+
+/** Suggested first SKU: one more than the biggest plain number SKU (leading-zero chart SKUs like 0054 are left out). */
+export function nextSkuNumber(used: Iterable<string>): number {
+  let max = 0;
+  for (const s of used) if (/^[1-9]\d{0,7}$/.test(s)) max = Math.max(max, Number(s));
+  return max + 1;
+}
+
+/** One row per size, for the usual check-and-save step. A blank MRP = the selling price. */
+export function multiRows(list: MaProduct[]): QRow[] {
+  return list.flatMap((p) => p.sizes.map((s) => ({ ...emptyRow(), brand: p.brand.trim(), name: p.name.trim(), category: p.category,
+    size: s.size, sku: s.sku.trim().toUpperCase(), mrp: p.mrp || p.price, price: p.price || p.mrp, cost: p.cost, qty: s.qty })));
+}
