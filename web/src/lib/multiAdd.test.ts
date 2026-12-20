@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti } from './multiAdd';
+import { arrange, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti } from './multiAdd';
 
 describe('many products at once', () => {
   it('reads the owner\'s example, both products on one line', () => {
@@ -27,5 +27,21 @@ describe('many products at once', () => {
     const rows = multiRows(filled);
     expect(rows.map((r) => [r.name, r.size, r.sku, r.mrp, r.price, r.qty])).toEqual([
       ['Top', 'M', '1002', '215', '215', '1'], ['Top', 'L', '1004', '215', '215', '2'], ['Pant', '30', '1005', '325', '325', '1']]);
+  });
+});
+
+describe('AI read → arranged', () => {
+  it('cleans names, sizes and prices, merges repeats, sorts sizes, picks a category from the list', () => {
+    const cats = ['Women › Tops', 'Men › Pants'];
+    const r = arrange([], [
+      { name: 'OPEN  TOP', price: '₹215', sizes: [{ size: 'xl', qty: 5 }, { size: 'm', qty: '10' }, { size: '2xl', qty: 2 }] },
+      { name: 'jeen pant', category: 'pants', price: 325, sizes: [{ size: '36', qty: 7 }, { size: '28', qty: 1 }] },
+      { name: 'Open Top', price: 215, sizes: [{ size: 'L', qty: 20 }, { size: 'M', qty: 1 }] },
+      { name: '', sizes: [{ size: 'M', qty: 3 }] },
+    ], cats);
+    expect(r.map((p) => [p.name, p.category, p.price, p.sizes.map((s) => `${s.size}-${s.qty}`).join(' ')])).toEqual([
+      ['Open Top', 'Women › Tops', '215', 'M-11 L-20 XL-5 XXL-2'],
+      ['Jeen Pant', 'Men › Pants', '325', '28-1 36-7'],
+    ]);
   });
 });

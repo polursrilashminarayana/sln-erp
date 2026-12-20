@@ -57,7 +57,7 @@ export function normSize(s: string): string {
   if (len) return `${len[1]}${len[2].startsWith('C') ? 'CM' : 'M'}`;
   return x.replace(/(\d+)-(\d+)(Y|YRS|YEARS)$/, '$1-$2Y').replace(/^(\d+)(Y|YRS|YEARS)$/, '$1Y');
 }
-const sizeRank = (s: string) => {
+export const sizeRank = (s: string) => {
   const i = SIZE_SEQ.indexOf(s); if (i >= 0) return 1000 + i;
   const len = s.match(/^(\d+(?:\.\d+)?)(CM|M)$/); if (len) return 9000 + parseFloat(len[1]) / (len[2] === 'CM' ? 100 : 1); // 80CM before 1M
   const n = parseFloat(s); return Number.isNaN(n) ? 5000 : n;

@@ -2,7 +2,7 @@
 //   open top price 215 size m-10, l-20, xl-5, xxl-2
 //   jeen pant mrp 350 price 325 cost 240 size 28-1, 30-2, 36-7, 40-1
 // Products may be on separate lines or one after another on the same line.
-import { emptyRow, normSize, type QRow } from './quickEntry';
+import { emptyRow, normSize, sizeRank, type QRow } from './quickEntry';
 
 export interface MaSize { size: string; qty: string; sku: string }
 export interface MaProduct { name: string; brand: string; category: string; mrp: string; price: string; cost: string; sizes: MaSize[] }
@@ -87,4 +87,35 @@ export function nextSkuNumber(used: Iterable<string>): number {
 export function multiRows(list: MaProduct[]): QRow[] {
   return list.flatMap((p) => p.sizes.map((s) => ({ ...emptyRow(), brand: p.brand.trim(), name: p.name.trim(), category: p.category,
     size: s.size, sku: s.sku.trim().toUpperCase(), mrp: p.mrp || p.price, price: p.price || p.mrp, cost: p.cost, qty: s.qty })));
+}
+
+// ── AI reading (photo of notes / bill, or messy text) → tidied by fixed rules ──
+export interface AiProduct { brand?: string; name?: string; category?: string; mrp?: number | string; price?: number | string; cost?: number | string; sizes?: { size?: string; qty?: number | string }[] }
+
+const money = (v: unknown) => { const n = Number(String(v ?? '').replace(/[^\d.]/g, '')); return n > 0 ? String(Math.round(n * 100) / 100) : ''; };
+const titleCase = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])\S/g, (c) => c.toUpperCase());
+
+/** Tidy what the AI read and add it to the list: clean names, sizes, prices; category from your list only;
+ *  same product + same price → one product with sizes added up; sizes in order (S, M, L … / 28, 30 …). */
+export function arrange(list: MaProduct[], ai: AiProduct[], categories: string[]): MaProduct[] {
+  const out = list.map((p) => ({ ...p, sizes: p.sizes.map((s) => ({ ...s })) }));
+  for (const a of ai) {
+    const name = titleCase(String(a.name ?? ''));
+    if (!name) continue;
+    const brand = titleCase(String(a.brand ?? ''));
+    const mrp = money(a.mrp), price = money(a.price), cost = money(a.cost);
+    const want = String(a.category ?? '').trim().toLowerCase();
+    const category = categories.find((c) => c.toLowerCase() === want) ?? categories.find((c) => (c.split(' › ').pop() ?? '').toLowerCase() === want) ?? guessCategory(name, categories);
+    const key = (p: MaProduct) => [p.brand, p.name, p.mrp || p.price, p.price || p.mrp].join('|').toLowerCase();
+    const fresh: MaProduct = { name, brand, category, mrp, price, cost, sizes: [] };
+    let p = out.find((x) => key(x) === key(fresh));
+    if (!p) { p = fresh; out.push(p); } else { if (!p.category) p.category = category; if (!p.cost) p.cost = cost; }
+    for (const s of a.sizes ?? []) {
+      const size = normSize(String(s.size ?? '')); const qty = Math.max(0, Math.round(Number(String(s.qty ?? '').replace(/[^\d.]/g, '')) || 0));
+      if (!size) continue;
+      const have = p.sizes.find((x) => x.size === size);
+      if (have) have.qty = String((Number(have.qty) || 0) + qty); else p.sizes.push({ size, qty: String(qty), sku: '' });
+    }
+  }
+  return out.map((p) => ({ ...p, sizes: [...p.sizes].sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.size.localeCompare(b.size)) }));
 }

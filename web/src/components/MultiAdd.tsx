@@ -1,11 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSession } from '../lib/session';
+import { useAiCfg } from '../lib/aiCfg';
+import { askJson, fileToPart, type Part } from '../lib/ai';
+import CameraSnap from './CameraSnap';
 import { supabase } from '../lib/supabase';
 import { fetchAll } from '../lib/fetchAll';
-import { fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, type MaProduct } from '../lib/multiAdd';
+import { arrange, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, type AiProduct, type MaProduct } from '../lib/multiAdd';
 import type { QRow } from '../lib/quickEntry';
 
 const KEEP = 'sln.multiText';
+const SCHEMA = { type: 'OBJECT', properties: {
+  products: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+    brand: { type: 'STRING', description: 'brand only if written, else empty' },
+    name: { type: 'STRING', description: 'product name as written, spelling corrected (e.g. "jeen pant" → "Jeans Pant"), without brand, size or price' },
+    category: { type: 'STRING', description: 'the closest category from the list, copied exactly; empty if none fits' },
+    mrp: { type: 'NUMBER', description: 'MRP / tag price if written, else 0' },
+    price: { type: 'NUMBER', description: 'selling price if written (a single price = selling price), else 0' },
+    cost: { type: 'NUMBER', description: 'cost / purchase price if written, else 0' },
+    sizes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { size: { type: 'STRING' }, qty: { type: 'NUMBER', description: 'pieces; dozens × 12; "9+5" → 14' } }, required: ['size', 'qty'] } } },
+    required: ['name', 'sizes'] } },
+  doubts: { type: 'STRING', description: 'short note of anything unclear or blotted, in the owner\'s language; empty if all clear' } }, required: ['products'] };
 
 /** Many products at once, each with its own price and sizes + pieces: "open top price 215 size m-10 l-20 …". */
 export default function MultiAdd({ categories, sizes, onCheck, onAddCategory }: { categories: string[]; sizes: string[]; onCheck: (rows: QRow[]) => void; onAddCategory?: () => void }) {
@@ -14,6 +28,37 @@ export default function MultiAdd({ categories, sizes, onCheck, onAddCategory }: 
   const [list, setList] = useState<MaProduct[]>([]);
   const [used, setUsed] = useState<Set<string>>(new Set());
   const [from, setFrom] = useState('');
+  const { cfg } = useAiCfg();
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [cam, setCam] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+
+  /** AI reads photos (notes, bills, tags) and/or the typed text; the result is tidied by fixed rules and added to the table. */
+  async function aiRead(files: File[]) {
+    if (!cfg?.gemini_key) { setMsg(t('aiNeedsKey')); return; }
+    if (!files.length && !text.trim()) return;
+    setBusy(files.length ? t('readingPhoto') : t('multiAiReading')); setMsg('');
+    try {
+      const parts: Part[] = [];
+      for (const f of files) parts.push(await fileToPart(f, 2200));
+      parts.push({ text: [
+        'Read the clothing shop stock list below / in the photos (handwritten notes, supplier bill, or typed text; Tamil, English or Tanglish; the photo may be rotated).',
+        'Make ONE entry per product + price, with every size and its pieces. A line like "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes.',
+        'Copy numbers exactly as written. Never invent products, sizes, pieces or prices; if something cannot be read, leave it out and say so in "doubts".',
+        `Categories (copy the closest exactly): ${categories.join(' | ')}`,
+        `Sizes used in the shop: ${sizes.join(', ')}`,
+        text.trim() && !files.length ? `Text:\n${text.trim()}` : text.trim() ? `Also typed by the owner (use it too):\n${text.trim()}` : '',
+      ].filter(Boolean).join('\n') });
+      const r = await askJson<{ products: AiProduct[]; doubts?: string }>(cfg, parts, SCHEMA);
+      const before = list.length;
+      const next = arrange(files.length ? list : [], r.products ?? [], categories);
+      setList(next);
+      const pcs = next.reduce((a, p) => a + p.sizes.reduce((b, s) => b + (Number(s.qty) || 0), 0), 0);
+      setMsg(`✓ ${next.length} ${t('products').toLowerCase()} · ${pcs} ${t('pieces')}${files.length && before ? ` (+${next.length - before})` : ''}${r.doubts?.trim() ? ` · ⚠ ${r.doubts.trim()}` : ''} — ${t('checkThenSave')}`);
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy('');
+  }
 
   useEffect(() => {
     void fetchAll<{ sku: string }>((a, b) => supabase.from('catalogue').select('sku').order('variant_id').range(a, b) as never)
@@ -40,9 +85,15 @@ export default function MultiAdd({ categories, sizes, onCheck, onAddCategory }: 
       <textarea rows={4} value={text} onChange={(e) => keepText(e.target.value)}
         placeholder={'open top price 215 size m-10, l-20, xl-5, xxl-2\njeen pant price 325 cost 240 size 28-1, 30-2, 36-7, 40-1'} />
       <div className="row gap wrap">
-        <button className="btn primary" disabled={!text.trim()} onClick={read}>↓ {t('multiRead')}</button>
-        {list.length > 0 && <button className="btn ghost mini" onClick={() => setList([])}>{t('clearAll')}</button>}
+        <button className="btn primary" disabled={!text.trim() || !!busy} onClick={read}>↓ {t('multiRead')}</button>
+        <button className="btn" disabled={!text.trim() || !!busy} onClick={() => void aiRead([])}>✨ {t('multiAiRead')}</button>
+        <button className="btn" disabled={!!busy} onClick={() => setCam(true)}>📸 {t('camera')}</button>
+        <button className="btn" disabled={!!busy} onClick={() => file.current?.click()}>🖼 {t('multiPhoto')}</button>
+        <input ref={file} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void aiRead(fs); e.target.value = ''; }} />
+        {list.length > 0 && <button className="btn ghost mini" onClick={() => { setList([]); setMsg(''); }}>{t('clearAll')}</button>}
       </div>
+      {(busy || msg) && <p className="small muted">{busy ? `${busy}…` : msg}</p>}
+      {cam && <CameraSnap onDone={(fs) => { setCam(false); if (fs.length) void aiRead(fs); }} onClose={() => setCam(false)} />}
 
       {list.length > 0 && <>
         <div className="row gap wrap small">
