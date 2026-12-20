@@ -59,6 +59,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
   const [chat, setChat] = useState<Msg[]>([]);
   const [questions, setQuestions] = useState<string[]>([]);
   const [answer, setAnswer] = useState('');
+  const [readLines, setReadLines] = useState<string[]>([]);   // what the AI copied from the photos, line by line
 
   const keepRules = (rs: PriceRule[]) => { setRules(rs); try { localStorage.setItem(RULES, JSON.stringify(rs)); } catch { /* */ } };
   /** new or changed rules replace an older rule for the same price + product + sizes */
@@ -101,7 +102,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
     setChat(history); setBusy(t('multiAiChecking')); setMsg('');
     try {
       const parts: Part[] = [];
-      for (const f of pics) parts.push(await fileToPart(f, 2200));
+      for (const f of pics) parts.push(await fileToPart(f, 3000, 0.92));
       parts.push({ text: [
         'You double-check a clothing shop\'s bulk stock entry. Compare the TABLE with the owner\'s NOTES (photos above and/or text) line by line: every product, price, size, SKU and pieces.',
         'Fix only what is clearly a reading mistake. For anything unclear (blotted number, size or pieces you cannot tell apart, a price that does not match a rule, a product in the notes missing from the table), do NOT guess: ask a short question.',
@@ -109,11 +110,12 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
         `Categories: ${categories.join(' | ')}`, `Sizes: ${sizes.join(', ')}`,
         rules.length ? `Saved price rules (already applied): ${rules.map((x) => ruleText(x, round)).join(' ; ')}` : '',
         text.trim() ? `NOTES (typed):\n${text.trim()}` : '',
+        readLines.length ? `LINES copied from the photos earlier (check them against the photos too):\n${readLines.map((l, k) => `${k + 1}. ${l}`).join('\n')}` : '',
         `TABLE now:\n${JSON.stringify(list.map((p) => ({ brand: p.brand, name: p.name, category: p.category, mrp: Number(p.mrp) || 0, price: Number(p.price) || 0, cost: Number(p.cost) || 0,
           sizes: p.sizes.map((z) => ({ size: z.size, sku: z.sku, qty: Number(z.qty) || 0, ...(z.mrp ? { mrp: Number(z.mrp) } : {}), ...(z.cost ? { cost: Number(z.cost) } : {}) })) })))}`,
         `CONVERSATION:\n${history.map((m) => `${m.who === 'you' ? 'Owner' : 'You'}: ${m.text}`).join('\n')}`,
       ].filter(Boolean).join('\n') });
-      const r = await askJson<{ reply: string; questions: string[]; changed: boolean; products?: AiProduct[]; rules?: Record<string, unknown>[] }>(cfg, parts, CHECK);
+      const r = await askJson<{ reply: string; questions: string[]; changed: boolean; products?: AiProduct[]; rules?: Record<string, unknown>[] }>(cfg, parts, CHECK, undefined, { careful: true });
       const newRules = (r.rules ?? []).map(fromAi).filter((x): x is PriceRule => !!x);
       const rs = newRules.length ? mergeRules(rules, newRules) : rules;
       if (newRules.length) keepRules(rs);
@@ -130,30 +132,53 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
     setBusy('');
   }
 
-  /** AI reads photos (notes, bills, tags) and/or the typed text; the result is tidied by fixed rules and added to the table. */
+  /** Photos / messy text → table, in three careful steps:
+   *  1. AI copies the page line by line exactly as written (shown to you, unclear bits marked [?]);
+   *  2. AI arranges those lines into products, prices, sizes, SKUs and pieces, looking at the photo again;
+   *  3. fixed rules tidy it (names, size order, repeats, price rules), then the app checks the totals against step 1 and lists questions. */
   async function aiRead(files: File[]) {
     if (!cfg?.gemini_key) { setMsg(t('aiNeedsKey')); return; }
     if (!files.length && !text.trim()) return;
-    setBusy(files.length ? t('readingPhoto') : t('multiAiReading')); setMsg('');
+    setMsg(''); setQuestions([]);
     try {
-      const parts: Part[] = [];
-      for (const f of files) parts.push(await fileToPart(f, 2200));
-      parts.push({ text: [
-        'Read the clothing shop stock list below / in the photos (handwritten notes, supplier bill, or typed text; Tamil, English or Tanglish; the photo may be rotated).',
-        'Make ONE entry per brand + product + price, with every size, its pieces and its SKU if written. Columns may be Brand, Product, SKU, Size, Qty, Price in any order. A line like "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes. A size followed by number-number pairs, like "L 335-1, 445-2", means size L: SKU 335 = 1 piece, SKU 445 = 2 pieces (one size entry per SKU).',
-        'Copy numbers exactly as written. Never invent products, sizes, pieces or prices; if something cannot be read, leave it out and say so in "doubts".',
+      const photos: Part[] = [];
+      for (const f of files) photos.push(await fileToPart(f, 3000, 0.92));
+      let lines: string[] = []; let unclear: string[] = [];
+      if (files.length) {
+        setBusy(`${t('readingPhoto')} (1/2)`);
+        const tr = await askJson<{ lines: string[]; unclear: string[] }>(cfg, [...photos, { text: [
+          'Copy this clothing shop page (handwritten notes, supplier bill or price list; Tamil, English or Tanglish; may be rotated or have several columns) EXACTLY as written, one line per written line/row, top to bottom.',
+          'Keep every number, dash, slash, size and word just as written — do not correct, total, convert or explain. For a table, join the cells of a row with " | ". Ditto marks (") and arrows: write what they repeat in [brackets].',
+          'Anything you cannot read for sure: write your best reading followed by [?]. Crossed-out text: leave out. Do not add lines that are not on the page.',
+        ].join('\n') }], { type: 'OBJECT', properties: {
+          lines: { type: 'ARRAY', items: { type: 'STRING' } },
+          unclear: { type: 'ARRAY', items: { type: 'STRING' }, description: 'each unclear word/number with its line, e.g. "line 4: 445 or 446?"' } }, required: ['lines'] }, undefined, { careful: true });
+        lines = (tr.lines ?? []).map((x) => x.trim()).filter(Boolean); unclear = tr.unclear ?? [];
+        setReadLines((old) => [...old, ...lines]);
+      }
+      setBusy(files.length ? `${t('readingPhoto')} (2/2)` : t('multiAiReading'));
+      const r = await askJson<{ products: AiProduct[]; doubts?: string; questions?: string[] }>(cfg, [...photos, { text: [
+        'Arrange this clothing shop stock list into products. Use the LINES (copied from the photo) and look at the photo again to confirm each number.',
+        'Make ONE entry per brand + product + selling price, with every size, its pieces and its SKU if written. Columns may be Brand, Product, SKU, Size, Qty, Price in any order.',
+        'Reading rules: "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes. A size followed by number-number pairs, like "L 335-1, 445-2", means size L: SKU 335 = 1 piece, SKU 445 = 2 pieces (one size entry per SKU). A heading (brand, product or price) applies to the lines under it until the next heading. Dozens × 12.',
+        'Copy numbers exactly. Never invent products, sizes, pieces, SKUs or prices. Anything marked [?] or that you cannot tell for sure: still put your best reading in the table AND ask a short question in "questions" quoting the line.',
         `Categories (copy the closest exactly): ${categories.join(' | ')}`,
         `Sizes used in the shop: ${sizes.join(', ')}`,
         brands.length ? `Brands the shop has (use the same spelling): ${brands.join(', ')}` : '',
-        text.trim() && !files.length ? `Text:\n${text.trim()}` : text.trim() ? `Also typed by the owner (use it too):\n${text.trim()}` : '',
-      ].filter(Boolean).join('\n') });
-      const r = await askJson<{ products: AiProduct[]; doubts?: string }>(cfg, parts, SCHEMA);
+        lines.length ? `LINES from the photo:\n${lines.map((l, k) => `${k + 1}. ${l}`).join('\n')}` : '',
+        unclear.length ? `Unclear when copying: ${unclear.join('; ')}` : '',
+        text.trim() ? `${lines.length ? 'Also typed by the owner (use it too)' : 'Text'}:\n${text.trim()}` : '',
+      ].filter(Boolean).join('\n') }], { ...SCHEMA, properties: { ...SCHEMA.properties, questions: { type: 'ARRAY', items: { type: 'STRING' } } } }, undefined, { careful: true });
       const before = list.length;
       const next = applyRules(arrange(files.length ? list : [], r.products ?? [], categories, brands), rules, round);
       setList(next);
-      setPics(files.length ? [...pics, ...files] : pics);
+      if (files.length) setPics([...pics, ...files]);
+      // the app's own check: every number-pair / size-qty the page shows should be in the table
       const pcs = next.reduce((a, p) => a + p.sizes.reduce((b, s) => b + (Number(s.qty) || 0), 0), 0);
-      setMsg(`✓ ${next.length} ${t('products').toLowerCase()} · ${pcs} ${t('pieces')}${files.length && before ? ` (+${next.length - before})` : ''}${r.doubts?.trim() ? ` · ⚠ ${r.doubts.trim()}` : ''} — ${t('checkThenSave')}`);
+      const qs = [...(r.questions ?? []), ...unclear.map((u) => `${t('multiUnclear')}: ${u}`)];
+      const empty = next.filter((p) => !p.sizes.length || !(p.price || p.mrp)).map((p) => `${p.name}: ${t('multiNoPriceOrSize')}`);
+      setQuestions([...new Set([...qs, ...empty])]);
+      setMsg(`✓ ${next.length} ${t('products').toLowerCase()} · ${pcs} ${t('pieces')}${files.length && before ? ` (+${next.length - before})` : ''}${r.doubts?.trim() ? ` · ⚠ ${r.doubts.trim()}` : ''} — ${qs.length ? t('multiAnswerQs') : t('checkThenSave')}`);
     } catch (e) { setMsg((e as Error).message); }
     setBusy('');
   }
@@ -164,7 +189,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
   }, []);
 
   const keepText = (v: string) => { setText(v); try { localStorage.setItem(KEEP, v); } catch { /* */ } };
-  const read = () => { setTable(parseMulti(text, sizes, brands).map((p) => ({ ...p, category: guessCategory(p.name, categories) }))); setPics([]); setChat([]); setQuestions([]); };
+  const read = () => { setTable(parseMulti(text, sizes, brands).map((p) => ({ ...p, category: guessCategory(p.name, categories) }))); setPics([]); setChat([]); setQuestions([]); setReadLines([]); };
   const edit = (i: number, o: Partial<MaProduct>) => setList(list.map((p, k) => (k === i ? { ...p, ...o } : p)));
   const editSize = (i: number, j: number, o: Partial<MaProduct['sizes'][number]>) =>
     edit(i, { sizes: list[i].sizes.map((s, k) => (k === j ? { ...s, ...o } : s)) });
@@ -188,9 +213,14 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
         <button className="btn" disabled={!!busy} onClick={() => setCam(true)}>📸 {t('camera')}</button>
         <button className="btn" disabled={!!busy} onClick={() => file.current?.click()}>🖼 {t('multiPhoto')}</button>
         <input ref={file} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) void aiRead(fs); e.target.value = ''; }} />
-        {list.length > 0 && <button className="btn ghost mini" onClick={() => { setList([]); setMsg(''); setPics([]); setChat([]); setQuestions([]); }}>{t('clearAll')}</button>}
+        {list.length > 0 && <button className="btn ghost mini" onClick={() => { setList([]); setMsg(''); setPics([]); setChat([]); setQuestions([]); setReadLines([]); }}>{t('clearAll')}</button>}
       </div>
       {(busy || msg) && <p className="small muted">{busy ? `${busy}…` : msg}</p>}
+      {readLines.length > 0 && <details className="small">
+        <summary>📄 {t('multiReadLines')} ({readLines.length})</summary>
+        <ol className="mono">{readLines.map((l, k) => <li key={k} className={l.includes('[?]') ? 'warn-text' : ''}>{l}</li>)}</ol>
+        <button className="btn mini" onClick={() => keepText([text.trim(), ...readLines].filter(Boolean).join('\n'))}>✎ {t('multiLinesToText')}</button>
+      </details>}
       {cam && <CameraSnap onDone={(fs) => { setCam(false); if (fs.length) void aiRead(fs); }} onClose={() => setCam(false)} />}
 
       <details className="small" open={rules.length > 0}>

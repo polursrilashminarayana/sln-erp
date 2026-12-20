@@ -81,6 +81,8 @@ export function paiseToRupees(v: unknown): unknown {
 }
 
 export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+/** used for reading photos of notes and bills: better with handwriting */
+export const CAREFUL_MODEL = 'gemini-3.6-flash';
 export const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
 /** Old 2.x model names are no longer given to new keys: use the current default instead. */
 export const modelOf = (cfg: AiCfg) => (!cfg.model || /^gemini-2/.test(cfg.model) ? DEFAULT_MODEL : cfg.model);
@@ -92,15 +94,15 @@ export function trimHistory(h: Content[], max = 12): Content[] {
   return i < 0 ? [] : cut.slice(i);
 }
 
-async function call(cfg: AiCfg, body: unknown): Promise<Content> {
-  const res = await fetch(`${API}/${modelOf(cfg)}:generateContent`, {
+async function call(cfg: AiCfg, body: unknown, model = modelOf(cfg)): Promise<Content> {
+  const res = await fetch(`${API}/${model}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini_key }, body: JSON.stringify(body),
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = (j as { error?: { message?: string; status?: string } }).error;
     if (res.status === 400 && /API key/i.test(m?.message ?? '')) throw new Error('The Gemini key is not valid. Check it in Smart helpers → AI setup.');
-    if (res.status === 404 || /no longer available|not found for API version|is not found/i.test(m?.message ?? '')) throw new Error(`Gemini model ${modelOf(cfg)} is not available for this key. Choose another model in Smart helpers → AI setup.`);
+    if (res.status === 404 || /no longer available|not found for API version|is not found/i.test(m?.message ?? '')) throw new Error(`Gemini model ${model} is not available for this key. Choose another model in Smart helpers → AI setup.`);
     if (res.status === 429) throw new Error('The free Gemini limit is used up for now. Try again in a minute (or tomorrow).');
     throw new Error(m?.message ?? `Gemini error ${res.status}`);
   }
@@ -152,23 +154,35 @@ export async function writeDescription(cfg: AiCfg, p: { name: string; brand?: st
 export type AiPart = Part;
 
 /** Ask for an answer that follows a JSON schema (Gemini structured output). */
-export async function askJson<T>(cfg: AiCfg, parts: Part[], schema: Record<string, unknown>, system?: string): Promise<T> {
-  const r = await call(cfg, {
+/** careful: the stronger model, more thinking and full photo detail — for reading handwriting and bills. Falls back to the chosen model. */
+export async function askJson<T>(cfg: AiCfg, parts: Part[], schema: Record<string, unknown>, system?: string, opts: { careful?: boolean } = {}): Promise<T> {
+  const body = (careful: boolean) => ({
     ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
     contents: [{ role: 'user', parts }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: schema, thinkingConfig: { thinkingLevel: 'low' } },
+    generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: careful ? 0 : undefined,
+      thinkingConfig: { thinkingLevel: careful ? 'high' : 'low' }, ...(careful ? { mediaResolution: 'MEDIA_RESOLUTION_HIGH' } : {}) },
   });
+  let r: Content;
+  if (opts.careful) {
+    try { r = await call(cfg, body(true), CAREFUL_MODEL); }
+    catch (e) {
+      if (/key is not valid/i.test((e as Error).message)) throw e;
+      // the careful model or its settings not available for this key: same request on the chosen model, without the extra settings
+      const b = body(true) as { generationConfig: Record<string, unknown> }; delete b.generationConfig.mediaResolution;
+      r = await call(cfg, b);
+    }
+  } else r = await call(cfg, body(false));
   const text = r.parts.map((x) => x.text ?? '').join('').trim();
   try { return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')) as T; }
   catch { throw new Error('The AI answer could not be read. Try again with a clearer photo.'); }
 }
 
 /** A photo (made smaller) or a PDF as an inline part. */
-export async function fileToPart(file: Blob & { type: string; name?: string }, maxSide = 1600): Promise<Part> {
+export async function fileToPart(file: Blob & { type: string; name?: string }, maxSide = 1600, quality = 0.85): Promise<Part> {
   let blob: Blob = file;
   if (file.type.startsWith('image/')) {
     const { shrinkImage } = await import('./image');
-    blob = await shrinkImage(file as File, maxSide, 0.85);
+    blob = await shrinkImage(file as File, maxSide, quality);
   } else if (file.type !== 'application/pdf') throw new Error('Choose a photo (JPG/PNG) or a PDF');
   if (blob.size > 15 * 1024 * 1024) throw new Error('File is too big (over 15 MB)');
   const buf = new Uint8Array(await blob.arrayBuffer());
