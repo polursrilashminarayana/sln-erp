@@ -5,7 +5,7 @@ import { askJson, fileToPart, type Part } from '../lib/ai';
 import CameraSnap from './CameraSnap';
 import { supabase } from '../lib/supabase';
 import { fetchAll } from '../lib/fetchAll';
-import { applyRules, arrange, ruleValue, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, parseRule, ruleText, type AiProduct, type MaProduct, type PriceRule, type RoundOff } from '../lib/multiAdd';
+import { applyRules, arrange, ruleValue, skuByPrice, fillSkus, guessCategory, multiRows, nextSkuNumber, parseMulti, parseRule, ruleText, type AiProduct, type MaProduct, type PriceRule, type RoundOff } from '../lib/multiAdd';
 import { normSize, type QRow } from '../lib/quickEntry';
 
 const KEEP = 'sln.multiText';
@@ -25,6 +25,7 @@ const SCHEMA = { type: 'OBJECT', properties: {
     price: { type: 'NUMBER', description: 'selling price if written (a single price = selling price), else 0' },
     cost: { type: 'NUMBER', description: 'cost / purchase price if written, else 0' },
     sizes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { size: { type: 'STRING' },
+      price: { type: 'NUMBER', description: 'selling price of THIS line when sizes/pieces carry their own prices (e.g. "L 335-1, 445-2" with an SKU like optL = L at 335 ×1 and L at 445 ×2), else 0' },
       mrp: { type: 'NUMBER', description: 'only if this size has its own MRP different from the product, else 0' },
       cost: { type: 'NUMBER', description: 'only if this size has its own cost different from the product, else 0' },
       sku: { type: 'STRING', description: 'SKU / item code / barcode number written for this size, exactly as written (keep leading zeros); empty if none — never make one up' }, qty: { type: 'NUMBER', description: 'pieces; dozens × 12; "9+5" → 14' } }, required: ['size', 'qty'] } } },
@@ -64,7 +65,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
     sizes: bSizes.split(/[\s,]+/).filter(Boolean).map((z) => normSize(z)), product: '' });
   const addBuilt = () => { const r = bRule(); if (!r.mrp && !r.cost) return; const rs = mergeRules(rules, [r]); keepRules(rs); setTable(list, rs); setMsg(`✓ ${ruleText(r, round)}`); };
   const [round, setRound] = useState<{ mrp: RoundOff; cost: RoundOff }>(() => { try { return { mrp: '1', cost: '1', ...JSON.parse(localStorage.getItem('sln.roundOff') ?? '{}') }; } catch { return { mrp: '1', cost: '1' }; } });
-  const keepRound = (o: Partial<{ mrp: RoundOff; cost: RoundOff }>) => { const n = { ...round, ...o }; setRound(n); try { localStorage.setItem('sln.roundOff', JSON.stringify(n)); } catch { /* */ } setList(applyRules(list, rules, n)); };
+  const keepRound = (o: Partial<{ mrp: RoundOff; cost: RoundOff }>) => { const n = { ...round, ...o }; setRound(n); try { localStorage.setItem('sln.roundOff', JSON.stringify(n)); } catch { /* */ } setList(skuByPrice(applyRules(list, rules, n))); };
   const [pics, setPics] = useState<File[]>([]);        // the notes photos, kept for the double-check
   const [chat, setChat] = useState<Msg[]>([]);
   const [questions, setQuestions] = useState<string[]>([]);
@@ -84,7 +85,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
     const r: PriceRule = { price: n(x.price), mrp: f(x.mrp), cost: f(x.cost), sizes: ((x.sizes as string[]) ?? []).map((z) => String(z).toUpperCase()).filter(Boolean), product: String(x.product ?? '').toLowerCase().trim() };
     return (r.mrp || r.cost) && (r.price || r.mrp.includes('%') || r.cost.includes('%')) ? r : null;
   };
-  const setTable = (next: MaProduct[], rs = rules) => setList(applyRules(next, rs, round));
+  const setTable = (next: MaProduct[], rs = rules) => setList(skuByPrice(applyRules(next, rs, round)));
 
   async function addRule() {
     const txt = ruleDraft.trim(); if (!txt) return;
@@ -170,7 +171,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
       const r = await askJson<{ products: AiProduct[]; doubts?: string; questions?: string[] }>(cfg, [...photos, { text: [
         'Arrange this clothing shop stock list into products. Use the LINES (copied from the photo) and look at the photo again to confirm each number.',
         'Make ONE entry per brand + product + selling price, with every size, its pieces and its SKU if written. Columns may be Brand, Product, SKU, Size, Qty, Price in any order.',
-        'Reading rules: "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes. A size followed by number-number pairs, like "L 335-1, 445-2", means size L: SKU 335 = 1 piece, SKU 445 = 2 pieces (one size entry per SKU). A heading (brand, product or price) applies to the lines under it until the next heading. Dozens × 12.',
+        'Reading rules: "open top 215 m-10 l-20" = product Open Top, price 215, M 10 pcs, L 20 pcs. Numbers like 28, 30, 36 next to pants/jeans are waist sizes. A size followed by number-number pairs, like "L 335-1, 445-2", usually means PRICE-pieces: size L, ₹335 × 1 piece and ₹445 × 2 pieces — make one size entry per price with its own "price" and the SKU of the size (e.g. optL) if written. Only when the product has ONE price written and no SKU code for the size is the first number an SKU. NEVER add up pieces of different prices. A heading (brand, product or price) applies to the lines under it until the next heading. Dozens × 12.',
         'Copy numbers exactly. Never invent products, sizes, pieces, SKUs or prices. Anything marked [?] or that you cannot tell for sure: still put your best reading in the table AND ask a short question in "questions" quoting the line.',
         `Categories (copy the closest exactly): ${categories.join(' | ')}`,
         `Sizes used in the shop: ${sizes.join(', ')}`,
@@ -180,7 +181,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
         text.trim() ? `${lines.length ? 'Also typed by the owner (use it too)' : 'Text'}:\n${text.trim()}` : '',
       ].filter(Boolean).join('\n') }], { ...SCHEMA, properties: { ...SCHEMA.properties, questions: { type: 'ARRAY', items: { type: 'STRING' } } } }, undefined, { careful: true });
       const before = list.length;
-      const next = applyRules(arrange(files.length ? list : [], r.products ?? [], categories, brands), rules, round);
+      const next = skuByPrice(applyRules(arrange(files.length ? list : [], r.products ?? [], categories, brands), rules, round));
       setList(next);
       if (files.length) setPics([...pics, ...files]);
       // the app's own check: every number-pair / size-qty the page shows should be in the table
@@ -207,7 +208,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
   const pcs = rows.reduce((a, r) => a + (Number(r.qty) || 0), 0);
   const missing = [
     list.some((p) => !p.name.trim()) && t('productName'), list.some((p) => !p.category) && t('category'),
-    list.some((p) => !p.price && !p.mrp) && t('sellingPrice'), list.some((p) => !p.sizes.length) && t('size'),
+    list.some((p) => !p.price && !p.mrp && p.sizes.some((z) => !z.price)) && t('sellingPrice'), list.some((p) => !p.sizes.length) && t('size'),
     rows.some((r) => !r.sku) && t('sku'),
   ].filter(Boolean) as string[];
 
@@ -301,6 +302,7 @@ export default function MultiAdd({ categories, sizes, brands = [], onCheck, onAd
                   <span key={j} className="nowrap">
                     <input className={`tiny mono ${s.sku ? '' : 'bad'}`} style={{ width: 64 }} value={s.sku} placeholder={t('sku')} onChange={(e) => editSize(i, j, { sku: e.target.value.trim() })} />
                     {' '}<b>{s.size}</b> <input className="tiny" style={{ width: 44 }} inputMode="numeric" value={s.qty} onChange={(e) => editSize(i, j, { qty: e.target.value.replace(/\D/g, '') })} />
+                    {s.price !== undefined && <> ₹<input className="tiny" inputMode="decimal" style={{ width: 52 }} value={s.price} onChange={(e) => editSize(i, j, { price: e.target.value.replace(/[^\d.]/g, '') })} /></>}
                     {(s.mrp || (isOwner && s.cost)) && <span className="small warn-text"> ({[s.mrp && `MRP ${s.mrp}`, isOwner && s.cost && `${t('cost')} ${s.cost}`].filter(Boolean).join(' · ')})</span>}
                     <button className="btn ghost mini" title="✕" onClick={() => edit(i, { sizes: p.sizes.filter((_, k) => k !== j) })}>✕</button>
                   </span>))}</div></td>

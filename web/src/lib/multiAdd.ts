@@ -8,7 +8,8 @@
 import { emptyRow, normSize, sizeRank, type QRow } from './quickEntry';
 
 /** mrp / cost on a size: that size's own (e.g. XXL dearer); empty = the product's */
-export interface MaSize { size: string; qty: string; sku: string; mrp?: string; cost?: string }
+/** price: this size line's own selling price (e.g. L ₹335 ×1 and L ₹445 ×2 are two lines); empty = the product's */
+export interface MaSize { size: string; qty: string; sku: string; mrp?: string; cost?: string; price?: string; pend?: string; code?: string }
 export interface MaProduct { name: string; brand: string; category: string; mrp: string; price: string; cost: string; sizes: MaSize[] }
 
 const LETTER = /^(nb|xxs|xs|s|m|l|xl|xxl|xxxl|[2-6]xl|free|fs|freesize)$/;
@@ -18,7 +19,7 @@ const KEY: Record<string, 'mrp' | 'price' | 'cost' | 'size'> = {
   cost: 'cost', cp: 'cost', purchase: 'cost', அடக்கம்: 'cost', size: 'size', sizes: 'size', அளவு: 'size',
 };
 const NAME = new Set(['product', 'item', 'name', 'பொருள்']);
-const SKIP = new Set(['rs', 'rs.', '₹', 'pcs', 'pc', 'piece', 'pieces', 'nos', 'no', 'qty', 'and', '&']);
+const SKIP = new Set(['for', 'rs', 'rs.', '₹', 'pcs', 'pc', 'piece', 'pieces', 'nos', 'no', 'qty', 'and', '&']);
 
 export function parseMulti(text: string, knownSizes: string[] = [], brands: string[] = []): MaProduct[] {
   const known = new Set(knownSizes.map((s) => normSize(s)));
@@ -33,7 +34,8 @@ export function parseMulti(text: string, knownSizes: string[] = [], brands: stri
     .split(/\s+/).filter((w) => w && !SKIP.has(w));
   const out: MaProduct[] = [];
   let cur: MaProduct | null = null; let sizeMode = false; let brandMode = false;
-  let skuSize = '';   // "L 335-1, 445-2": the size the SKU-pieces pairs belong to
+  let skuSize = '';   // "L 335-1, 445-2": the size the number-pieces pairs belong to
+  let code = ''; let codeUsed = false;   // "sku optl": the SKU of the size the next pairs belong to
   const pair = (w?: string) => !!w && /^\d+~\d+$/.test(w);
   const fresh = (): MaProduct => ({ name: '', brand: '', category: '', mrp: '', price: '', cost: '', sizes: [] });
   const started = (p: MaProduct | null) => !!p && (p.sizes.length > 0 || !!p.price || !!p.mrp || !!p.cost);
@@ -43,18 +45,22 @@ export function parseMulti(text: string, knownSizes: string[] = [], brands: stri
     if (pair(w)) {   // "335-1" after a size = SKU 335, 1 piece; otherwise "28-1" = size 28, 1 piece
       const [a, b] = w.split('~');
       if (!cur) { cur = fresh(); out.push(cur); }
-      if (skuSize) cur.sizes.push({ size: skuSize, qty: String(Number(b)), sku: a.toUpperCase() });
+      // the first number is a price or an SKU — decided when the product is finished (see below)
+      if (skuSize) { cur.sizes.push({ size: skuSize, qty: String(Number(b)), sku: '', pend: a, ...(code ? { code } : {}) }); if (code) codeUsed = true; }
       else cur.sizes.push({ size: normSize(a), qty: String(Number(b)), sku: '' });
       continue;
     }
-    if (nx && (pair(nx) || (nx === 'sku' && pair(words[i + 2]))) && (isSize(w) || isNum(w))) {   // a size with SKU-pieces after it
+    let j = i + 1; while (words[j] === 'size' || words[j] === 'sizes' || words[j] === 'sku') j++;
+    if (pair(words[j]) && (isSize(w) || isNum(w))) {   // a size with number-pieces after it
       if (!cur) { cur = fresh(); out.push(cur); }
-      skuSize = normSize(w); if (nx === 'sku') i++; continue;
+      if (codeUsed) { code = ''; codeUsed = false; }
+      skuSize = normSize(w); i = j - 1; continue;
     }
-    if (w === 'sku' || w === 'code') {   // SKU of the size just written
+    if (w === 'sku' || w === 'code') {
       if (nx && (pair(nx) || isSize(nx))) continue;   // "sku L 335-1" / "L sku 335-1"
       const last = cur?.sizes[cur.sizes.length - 1];
-      if (nx && last && !last.sku) { last.sku = nx.toUpperCase(); i++; }
+      if (nx && last && !last.sku && !last.pend && !skuSize) { last.sku = nx.toUpperCase(); i++; continue; }   // "m 10 sku 101"
+      if (nx) { code = nx.toUpperCase(); codeUsed = false; i++; }   // "sku optl for L size 335-1, 445-2"
       continue;
     }
     if (w === 'brand' || w === 'பிராண்ட்') {
@@ -63,7 +69,7 @@ export function parseMulti(text: string, knownSizes: string[] = [], brands: stri
       brandMode = true; continue;
     }
     if (NAME.has(w) && cur && brandMode) { brandMode = false; continue; }
-    if (k) { brandMode = false; skuSize = ''; }
+    if (k) { brandMode = false; skuSize = ''; code = ''; }
     if (k === 'size') { sizeMode = true; if (!cur) { cur = fresh(); out.push(cur); } continue; }
     if (k) {
       if (!cur) { cur = fresh(); out.push(cur); }
@@ -77,11 +83,17 @@ export function parseMulti(text: string, knownSizes: string[] = [], brands: stri
       skuSize = ''; i++; continue;
     }
     // a word of a product name: a new product starts once the one before has a price or sizes
-    if (started(cur)) { cur = fresh(); out.push(cur); sizeMode = false; brandMode = false; }
+    if (started(cur)) { cur = fresh(); out.push(cur); sizeMode = false; brandMode = false; code = ''; }
     skuSize = '';
     if (!cur) { cur = fresh(); out.push(cur); }
     if (brandMode) cur.brand = cur.brand ? `${cur.brand} ${w}` : w;
     else cur.name = cur.name ? `${cur.name} ${w}` : w;
+  }
+  // "L 335-1": with an SKU written for the size (sku optl) or no one price for the product → ₹335 for 1 piece;
+  // a product with its own price and no SKU code → SKU 335, 1 piece
+  for (const p of out) for (const z of p.sizes) if (z.pend) {
+    if (z.code || !(p.price || p.mrp)) { z.price = z.pend; z.sku = z.code ?? ''; } else z.sku = z.pend.toUpperCase();
+    delete z.pend; delete z.code;
   }
   // "brand fly feel open top …" with no "product" word: a brand you already have ends where it matches, else its first word
   const known_b = [...brands].sort((a, z) => z.length - a.length);
@@ -134,11 +146,11 @@ export function nextSkuNumber(used: Iterable<string>): number {
 /** One row per size, for the usual check-and-save step. A blank MRP = the selling price. */
 export function multiRows(list: MaProduct[]): QRow[] {
   return list.flatMap((p) => p.sizes.map((s) => ({ ...emptyRow(), brand: p.brand.trim(), name: p.name.trim(), category: p.category,
-    size: s.size, sku: s.sku.trim().toUpperCase(), mrp: s.mrp || p.mrp || p.price, price: p.price || p.mrp, cost: s.cost || p.cost, qty: s.qty })));
+    size: s.size, sku: s.sku.trim().toUpperCase(), mrp: s.mrp || (s.price ? s.price : p.mrp || p.price), price: s.price || p.price || p.mrp, cost: s.cost || p.cost, qty: s.qty })));
 }
 
 // ── AI reading (photo of notes / bill, or messy text) → tidied by fixed rules ──
-export interface AiProduct { brand?: string; name?: string; category?: string; mrp?: number | string; price?: number | string; cost?: number | string; sizes?: { size?: string; qty?: number | string; sku?: string; mrp?: number | string; cost?: number | string }[] }
+export interface AiProduct { brand?: string; name?: string; category?: string; mrp?: number | string; price?: number | string; cost?: number | string; sizes?: { size?: string; qty?: number | string; sku?: string; price?: number | string; mrp?: number | string; cost?: number | string }[] }
 
 const money = (v: unknown) => { const n = Number(String(v ?? '').replace(/[^\d.]/g, '')); return n > 0 ? String(Math.round(n * 100) / 100) : ''; };
 const titleCase = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s-])\S/g, (c) => c.toUpperCase());
@@ -162,14 +174,16 @@ export function arrange(list: MaProduct[], ai: AiProduct[], categories: string[]
     for (const s of a.sizes ?? []) {
       const size = normSize(String(s.size ?? '')); const qty = Math.max(0, Math.round(Number(String(s.qty ?? '').replace(/[^\d.]/g, '')) || 0));
       const sku = String(s.sku ?? '').trim().toUpperCase().replace(/[^0-9A-Z/_-]/g, '');
-      const sMrp = money(s.mrp), sCost = money(s.cost);
+      const sMrp = money(s.mrp), sCost = money(s.cost), sPrice = money(s.price);
       if (!size) continue;
-      const own = { ...(sMrp && sMrp !== (p.mrp || p.price) ? { mrp: sMrp } : {}), ...(sCost && sCost !== p.cost ? { cost: sCost } : {}) };
-      const have = p.sizes.find((x) => x.size === size && (!sku || !x.sku || x.sku === sku));
+      const own = { ...(sPrice && sPrice !== p.price ? { price: sPrice } : {}), ...(sMrp && sMrp !== (p.mrp || p.price) ? { mrp: sMrp } : {}), ...(sCost && sCost !== p.cost ? { cost: sCost } : {}) };
+      const lp = own.price ?? '';
+      // same size + same SKU + same price → pieces added; a different price is its own line
+      const have = p.sizes.find((x) => x.size === size && (x.price ?? '') === lp && (!sku || !x.sku || x.sku === sku));
       if (have) { have.qty = String((Number(have.qty) || 0) + qty); if (!have.sku) have.sku = sku; Object.assign(have, own); } else p.sizes.push({ size, qty: String(qty), sku, ...own });
     }
   }
-  return out.map((p) => ({ ...p, sizes: [...p.sizes].sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.size.localeCompare(b.size)) }));
+  return out.map((p) => ({ ...p, sizes: [...p.sizes].sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.size.localeCompare(b.size) || Number(a.price ?? 0) - Number(b.price ?? 0)) }));
 }
 
 // ── Price rules: "215 price is mrp 265, cost 125" (all sizes) or "… for xl xxl" (only those sizes) ──
@@ -251,14 +265,32 @@ export function applyRules(list: MaProduct[], rules: PriceRule[], round: { mrp?:
     const p = { ...p0, sizes: p0.sizes.map((s) => ({ ...s })) };
     const sp = Number(p.price || p.mrp);
     for (const r of order) {
-      if (!sp || (r.price && Number(r.price) !== sp)) continue;
       if (r.product && !r.product.split(' ').every((x) => `${p.brand} ${p.name}`.toLowerCase().includes(x))) continue;
-      const m = r.mrp ? ruleValue(r.mrp, sp, round.mrp) : ''; const c = r.cost ? ruleValue(r.cost, sp, round.cost) : '';
-      if (!r.sizes.length) {
+      if (sp && (!r.price || Number(r.price) === sp) && !r.sizes.length) {
+        const m = r.mrp ? ruleValue(r.mrp, sp, round.mrp) : ''; const c = r.cost ? ruleValue(r.cost, sp, round.cost) : '';
         if (m) p.mrp = m; if (c) p.cost = c;
-      } else for (const s of p.sizes) if (r.sizes.includes(s.size)) { if (m) s.mrp = m; if (c) s.cost = c; }
+      }
+      // lines with their own price, and size rules: each line by its own selling price
+      for (const s of p.sizes) {
+        const own = Number(s.price || 0); const lp = own || sp;
+        if (!lp || (r.price && Number(r.price) !== lp)) continue;
+        if (r.sizes.length ? !r.sizes.includes(s.size) : !own) continue;
+        const m = r.mrp ? ruleValue(r.mrp, lp, round.mrp) : ''; const c = r.cost ? ruleValue(r.cost, lp, round.cost) : '';
+        if (m) s.mrp = m; if (c) s.cost = c;
+      }
     }
-    for (const s of p.sizes) { if (s.mrp && s.mrp === (p.mrp || p.price)) delete s.mrp; if (s.cost && s.cost === p.cost) delete s.cost; }
+    for (const s of p.sizes) { if (s.price && s.price === p.price) delete s.price; if (s.mrp && !s.price && s.mrp === (p.mrp || p.price)) delete s.mrp; if (s.cost && s.cost === p.cost) delete s.cost; }
     return p;
   });
+}
+
+/** The same SKU on lines with different prices (OPTL ₹335, OPTL ₹445) → SKU + price (OPTL335, OPTL445), so each price is its own item. */
+export function skuByPrice(list: MaProduct[]): MaProduct[] {
+  const lines = list.flatMap((p) => p.sizes.map((s) => ({ s, price: s.price || p.price || p.mrp })));
+  const prices = new Map<string, Set<string>>();
+  for (const { s, price } of lines) if (s.sku) { const k = s.sku.toUpperCase(); if (!prices.has(k)) prices.set(k, new Set()); prices.get(k)!.add(price); }
+  return list.map((p) => ({ ...p, sizes: p.sizes.map((s) => {
+    const pr = s.price || p.price || p.mrp; const k = s.sku.toUpperCase();
+    return s.sku && (prices.get(k)?.size ?? 0) > 1 && pr && !k.endsWith(pr) ? { ...s, sku: `${k}${pr}` } : s;
+  }) }));
 }

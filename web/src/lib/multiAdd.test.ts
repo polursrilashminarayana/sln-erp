@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRules, arrange, fillSkus, guessCategory, parseRule, ruleText, ruleValue, multiRows, nextSkuNumber, parseMulti } from './multiAdd';
+import { applyRules, arrange, fillSkus, guessCategory, parseRule, ruleText, ruleValue, skuByPrice, multiRows, nextSkuNumber, parseMulti } from './multiAdd';
 
 describe('many products at once', () => {
   it('reads the owner\'s example, both products on one line', () => {
@@ -120,5 +120,24 @@ describe('round off', () => {
     expect(ruleValue('/55%', 215, '5')).toBe('140');
     expect(ruleValue('265', 215, '10')).toBe('265');   // typed rupees stay as typed
     expect(ruleValue('+10%', 200, '9')).toBe('229');  // 220 → 229
+  });
+});
+
+describe('one size, several prices', () => {
+  it('"sku optl for L size 335-1, 445-2" = L ₹335 ×1, L ₹445 ×2, each its own item', () => {
+    const p = skuByPrice(parseMulti('open tops sku optl for L size 335-1, 445-2 sku optm m 335-3'));
+    expect(p.map((x) => [x.name, x.price, x.sizes.map((s) => `${s.sku}:${s.size}:₹${s.price}:${s.qty}`).join(' ')])).toEqual([
+      ['Open Tops', '', 'OPTL335:L:₹335:1 OPTL445:L:₹445:2 OPTM:M:₹335:3']]);
+    const rows = multiRows(p);
+    expect(rows.map((r) => [r.sku, r.size, r.price, r.mrp, r.qty])).toEqual([['OPTL335', 'L', '335', '335', '1'], ['OPTL445', 'L', '445', '445', '2'], ['OPTM', 'M', '335', '335', '3']]);
+  });
+  it('no product price, no code: L 335-1 = price too; with a product price it stays an SKU', () => {
+    expect(parseMulti('tops L 335-1, 445-2')[0].sizes.map((s) => [s.price, s.sku, s.qty])).toEqual([['335', '', '1'], ['445', '', '2']]);
+    expect(parseMulti('top price 215 L 335-1')[0].sizes.map((s) => [s.price, s.sku])).toEqual([[undefined, '335']]);
+  });
+  it('AI lines with different prices are never added together; rules use each line\'s price', () => {
+    const r = arrange([], [{ name: 'open tops', sizes: [{ size: 'L', sku: 'OPTL', price: 335, qty: 1 }, { size: 'L', sku: 'OPTL', price: 445, qty: 2 }, { size: 'L', sku: 'OPTL', price: 335, qty: 1 }] }], []);
+    const out = skuByPrice(applyRules(r, [parseRule('all prices mrp +10% cost /50%')!]));
+    expect(out[0].sizes.map((s) => [s.sku, s.price, s.qty, s.mrp, s.cost])).toEqual([['OPTL335', '335', '2', '369', '223'], ['OPTL445', '445', '2', '490', '297']]);
   });
 });
