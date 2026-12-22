@@ -1,8 +1,8 @@
 // Shopping cart for the website. Kept on the phone (localStorage). Prices are checked again by the server when ordering.
 
-export interface Size { variant_id: string; size: string; sku: string; mrp: number; price: number; in_stock: boolean }
+export interface Size { variant_id: string; size: string; sku: string; mrp: number; price: number; in_stock: boolean; /** owner's choice: show only in designs that have a photo */ only?: boolean }
 export interface Colour { colour_id: string | null; name: string; hex: string | null; photos: string[]; spin?: string[]; sizes: Size[];
-  /** photos of some items only (e.g. one price) */ item_photos?: { path: string; ids: string[]; design: number }[]; /** photos are for exactly these sizes: do not add the product's general photos */ own?: boolean }
+  /** photos of some items only: design above 0 = that design, below 0 = the common item */ item_photos?: { path: string; ids: string[]; design: number }[]; /** photos are for exactly these sizes: do not add the product's general photos */ own?: boolean }
 export interface Product {
   id: string; name: string; brand: string | null; category: string; category_id: string; group: string;
   description: string | null; featured: boolean; mrp: number; price: number; photos: string[]; colours: Colour[]; attrs?: Record<string, string>;
@@ -42,17 +42,37 @@ export const pricesOf = (c: Colour): number[] => [...new Set(c.sizes.map((s) => 
 
 /** The designs (numbered photos) sold at this price. */
 export const designsAt = (c: Colour, price: number): number[] =>
-  [...new Set((c.item_photos ?? []).filter((x) => c.sizes.some((s) => s.price === price && x.ids.includes(s.variant_id))).map((x) => x.design))].sort((a, b) => a - b);
+  [...new Set((c.item_photos ?? []).filter((x) => c.sizes.some((s) => s.price === price && x.ids.includes(s.variant_id))).map((x) => x.design))].filter((d) => d > 0).sort((a, b) => a - b);
 
-/** Only the sizes sold at this price, in this design (0 = the sizes that have no design photo).
+/** The common item (all designs together) has its own photos at this price. */
+export const hasCommon = (c: Colour, price: number): boolean =>
+  (c.item_photos ?? []).some((x) => x.design < 0 && c.sizes.some((s) => s.price === price && x.ids.includes(s.variant_id)));
+
+/** What the owner chose to show: "only designs with photo" hides those items until a design has them. */
+export function forWebsite(products: Product[]): Product[] {
+  return products.flatMap((p) => {
+    const colours = p.colours.flatMap((c) => {
+      const only = new Set(c.sizes.filter((s) => s.only).map((s) => s.variant_id));
+      if (!only.size) return [c];
+      const all = c.item_photos ?? [];
+      const sizes = c.sizes.filter((s) => !s.only || all.some((x) => x.design > 0 && x.ids.includes(s.variant_id)));
+      const item_photos = all.map((x) => (x.design < 0 ? { ...x, ids: x.ids.filter((id) => !only.has(id)) } : x)).filter((x) => x.ids.length);
+      return sizes.length ? [{ ...c, sizes, item_photos }] : [];
+    });
+    return colours.length ? [{ ...p, colours }] : [];
+  });
+}
+
+/** Only the sizes sold at this price, in this design. 0 = the common item: the sizes ticked for its photos, or without photos the sizes in no design.
  *  A size kept under two SKUs at the same price shows once (the one in stock). */
 export function atPrice(c: Colour, price: number, design = 0): Colour {
   const all = c.item_photos ?? [];
-  const mine = all.filter((x) => x.design === design);
-  const fits = (id: string) => (design ? mine.some((x) => x.ids.includes(id)) : !all.some((x) => x.ids.includes(id)));
+  const here = (x: { ids: string[] }) => c.sizes.some((s) => s.price === price && x.ids.includes(s.variant_id));
+  const mine = all.filter((x) => (design ? x.design === design : x.design < 0 && here(x)));
+  const fits = (id: string) => (mine.length || design ? mine.some((x) => x.ids.includes(id)) : !all.some((x) => x.design > 0 && x.ids.includes(id)));
   const by = new Map<string, Size>();
-  for (const s of c.sizes) if (s.price === price && fits(s.variant_id) && (!by.has(s.size) || (!by.get(s.size)!.in_stock && s.in_stock))) by.set(s.size, s);
-  return { ...c, sizes: [...by.values()], ...(design ? { photos: mine.map((x) => x.path), spin: [], own: true } : {}) };
+  for (const s of c.sizes) if (s.price === price && (design || !s.only) && fits(s.variant_id) && (!by.has(s.size) || (!by.get(s.size)!.in_stock && s.in_stock))) by.set(s.size, s);
+  return { ...c, sizes: [...by.values()], ...(design || mine.length ? { photos: mine.map((x) => x.path), spin: [], own: true } : {}) };
 }
 
 /** Photos to show for a colour: its own, then the product's general ones (not when it has photos for exactly this price). */
@@ -64,12 +84,13 @@ export function cardsByPrice(products: Product[]): Card[] {
     const prices = pricesOf(card.colour);
     return prices.flatMap((at) => {
       const designs = designsAt(card.colour, at);
-      if (prices.length < 2 && !designs.length) return [card];
+      const common = hasCommon(card.colour, at);
+      if (prices.length < 2 && !designs.length && !common) return [card];
       return [...designs, 0].flatMap((design) => {
         const colour = atPrice(card.colour, at, design);
         if (!colour.sizes.length) return [];
         return [{ ...card, key: `${card.key}:${at}${design ? `:d${design}` : ''}`, colour, photo: photosOf(colour, card.product)[0] ?? null, price: at,
-          mrp: Math.max(...colour.sizes.map((s) => s.mrp)), anyInStock: colour.sizes.some((s) => s.in_stock), at, ...(designs.length ? { design } : {}) }];
+          mrp: Math.max(...colour.sizes.map((s) => s.mrp)), anyInStock: colour.sizes.some((s) => s.in_stock), at, ...(designs.length || common ? { design } : {}) }];
       });
     });
   });

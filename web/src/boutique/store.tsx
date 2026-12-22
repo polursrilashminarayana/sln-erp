@@ -1,6 +1,6 @@
 // Shared state for the boutique website: catalogue, extras, cart, wishlist, coupon, login, language.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { cardsByPrice, type Card, type CartLine, type Product, type Site } from '../shop/cart';
+import { cardsByPrice, forWebsite, type Card, type CartLine, type Product, type Site } from '../shop/cart';
 import type { SLang } from '../shop/i18n';
 import { call, getSession, load, loadExtras, save, setSession, type Extra, type Review, type Session, type SiteExtra } from './api';
 import { DICT, fill, type Key } from './i18n';
@@ -43,7 +43,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void (async () => {
       const [s, c] = await Promise.all([call<Site>('site_public'), call<Product[]>('shop_catalogue')]);
       if (!s.data || !c.data) { setFailed(true); return; }
-      setSite(s.data); setProducts(c.data);
+      setSite(s.data); setProducts(forWebsite(c.data));
       const x = await loadExtras();
       setExtra(x.extra); setSiteX(x.site); setOffers(x.offers); setTop(x.top);
     })();

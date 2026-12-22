@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addLine, areaFor, atPrice, designsAt, photosOf, pricesOf, deliveryFee, offPct, type Card, type Colour } from '../shop/cart';
+import { addLine, areaFor, atPrice, designsAt, hasCommon, photosOf, pricesOf, deliveryFee, offPct, type Card, type Colour } from '../shop/cart';
 import { call, go, img, rs, wa, youtubeEmbed, type Reviews } from './api';
 import { offerBadge } from './offers';
 import { useLook } from '../shopai/widgets';
@@ -22,7 +22,7 @@ export default function ProductPage({ id, colourId, price: wanted, design: wante
   const at = allPrices.length > 1 ? (allPrices.includes(wanted) ? wanted : live[0] ?? allPrices[0]) : 0;
   const now = at || allPrices[0];
   const designs = full ? designsAt(full, now) : [];
-  const choices = full && designs.length ? [...designs, 0].map((d) => ({ d, k: atPrice(full, now, d) })).filter((o) => o.k.sizes.length) : [];
+  const choices = full && (designs.length || hasCommon(full, now)) ? [...designs, 0].map((d) => ({ d, k: atPrice(full, now, d) })).filter((o) => o.k.sizes.length) : [];
   const design = choices.length ? (choices.find((o) => o.d === wantedDesign) ?? choices.find((o) => o.k.sizes.some((z) => z.in_stock)) ?? choices[0]).d : 0;
   const colour = useMemo(() => (full && (at || choices.length) ? atPrice(full, now, design) : full), [full, now, design]); // eslint-disable-line react-hooks/exhaustive-deps
   const tail = at || choices.length ? `/${now}${choices.length ? `/${design}` : ''}` : '';

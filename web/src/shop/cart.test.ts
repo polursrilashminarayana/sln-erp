@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLine, areaFor, cardsByPrice, photosOf, cardsOf, countdownParts, deliveryFee, itemsTotal, offPct, orderMessage, setQty, type CartLine, type Product } from './cart';
+import { addLine, areaFor, cardsByPrice, forWebsite, photosOf, cardsOf, countdownParts, deliveryFee, itemsTotal, offPct, orderMessage, setQty, type CartLine, type Product } from './cart';
 
 const line = (o: Partial<CartLine>): CartLine => ({ variant_id: 'v1', product_id: 'p1', colour_id: 'c1', name: 'Leggings', colour: 'Black', size: 'L', price: 22000, mrp: 28000, photo: null, qty: 1, ...o });
 
@@ -56,6 +56,21 @@ describe('cardsByPrice', () => {
     p.colours[0].sizes[0].price = p.colours[0].sizes[1].price = 34500;   // price changed later: the photos stay with the items
     expect(show().slice(1)).toEqual([[33500, undefined, 'all.jpg', 'S', 1], [34500, 1, '1.jpg', 'L,XL', 1], [34500, 2, '2.jpg', 'XL', 1]]);
     expect(new Set(cardsByPrice([p]).map((c) => c.key)).size).toBe(4);
+  });
+  it('shows only the designs with photo, or everything with a common item, as the owner chose', () => {
+    const p = top([size('a', 'L', 34500), size('b', 'XL', 34500), size('c', 'S', 34500), size('d', 'S', 15500)]);
+    p.colours[0].item_photos = [{ path: 'all.jpg', ids: ['a', 'b', 'c'], design: -1 }, { path: '1.jpg', ids: ['a'], design: 1 }];
+    const show = () => cardsByPrice(forWebsite([p])).map((c) => [c.price, c.design, c.photo, c.colour.sizes.map((z) => z.size).join()]);
+    expect(show()).toEqual([[15500, undefined, null, 'S'], [34500, 1, '1.jpg', 'L'], [34500, 0, 'all.jpg', 'L,XL,S']]);
+    for (const z of p.colours[0].sizes) if (z.price === 34500) z.only = true;
+    expect(show()).toEqual([[15500, undefined, null, 'S'], [34500, 1, '1.jpg', 'L']]);
+    p.colours[0].item_photos = [];                       // no design photo yet: that price is hidden
+    expect(show()).toEqual([[15500, undefined, null, 'S']]);
+    p.colours[0].sizes = p.colours[0].sizes.slice(0, 3);
+    expect(show()).toEqual([]);
+    for (const z of p.colours[0].sizes) z.only = false;  // one price, common photos only
+    p.colours[0].item_photos = [{ path: 'all.jpg', ids: ['a', 'b', 'c'], design: -1 }];
+    expect(show()).toEqual([[34500, 0, 'all.jpg', 'L,XL,S']]);
   });
   it('keeps two designs of one size as two lines in the bag', () => {
     const l = { variant_id: 'b', product_id: 'p', colour_id: null, name: 'Open Tops', colour: '', size: 'XL', price: 33500, mrp: 0, photo: null, qty: 1 };

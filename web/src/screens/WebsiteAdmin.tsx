@@ -168,19 +168,20 @@ const toLocal = (iso: string) => { const d = new Date(iso); return new Date(d.ge
 
 // ---------------- Products: show/hide, description, photos per colour ----------------
 interface P { id: string; name: string; web_visible: boolean; web_featured: boolean; web_description: string | null; web_attrs?: Record<string, string>; is_active: boolean; price_paise: number; brand: { name: string } | null; category: { name: string } | null;
-  product_variant: { id: string; size: string; sku: string; is_active: boolean; price_paise: number | null; colour: { id: string; name: string } | null }[] }
+  product_variant: { id: string; size: string; sku: string; is_active: boolean; price_paise: number | null; web_designs_only: boolean; colour: { id: string; name: string } | null }[] }
 interface Ph { id: string; product_id: string; colour_id: string | null; path: string; sort_order: number; kind?: string; variant_ids?: string[] | null; design?: number | null }
 /** Same group of photos: one design, or the whole colour. */
 const inGroup = (x: Ph, colourId: string | null, design: number | null) => x.colour_id === colourId && (x.design ?? null) === design;
 
 /** The items of one colour (or without colour), grouped by selling price, lowest first. */
-function priceGroups(p: P, colourId: string | null): { price: number; items: { id: string; size: string; sku: string }[] }[] {
-  const m = new Map<number, { price: number; items: { id: string; size: string; sku: string }[] }>();
+interface PriceGroup { price: number; items: { id: string; size: string; sku: string; only: boolean }[] }
+function priceGroups(p: P, colourId: string | null): PriceGroup[] {
+  const m = new Map<number, PriceGroup>();
   for (const v of p.product_variant) {
     if (!v.is_active || (v.colour?.id ?? null) !== colourId) continue;
     const price = v.price_paise ?? p.price_paise;
-    const g = m.get(price) ?? { price, items: [] };
-    g.items.push({ id: v.id, size: v.size, sku: v.sku });
+    const g = m.get(price) ?? { price, items: [] as PriceGroup['items'] };
+    g.items.push({ id: v.id, size: v.size, sku: v.sku, only: v.web_designs_only });
     m.set(price, g);
   }
   return [...m.values()].sort((a, b) => a.price - b.price);
@@ -200,7 +201,7 @@ function Products() {
 
   async function load() {
     const [p, ph] = await Promise.all([
-      fetchAll<P>((a, b) => supabase.from('product').select('id,name,web_visible,web_featured,web_description,web_attrs,is_active,price_paise,brand(name),category(name),product_variant(id,size,sku,is_active,price_paise,colour(id,name))').eq('is_active', true).order('name').range(a, b) as never),
+      fetchAll<P>((a, b) => supabase.from('product').select('id,name,web_visible,web_featured,web_description,web_attrs,is_active,price_paise,brand(name),category(name),product_variant(id,size,sku,is_active,price_paise,web_designs_only,colour(id,name))').eq('is_active', true).order('name').range(a, b) as never),
       fetchAll<Ph>((a, b) => supabase.from('product_photo').select('*').order('sort_order').range(a, b) as never),
     ]);
     setList(p.data ?? []); setPhotos(ph.data ?? []);
@@ -239,6 +240,7 @@ function Products() {
   }
   async function upload(p: P, colourId: string | null, files: FileList, item: { ids: string[]; design: number | null } | null = null) {
     setMsg(t('uploading'));
+    // designs count up from 1; photos of the common item go below 0, one number for each upload
     let next = Math.max(0, ...(byProduct.get(p.id) ?? []).map((x) => x.design ?? 0));
     for (const [i, f] of Array.from(files).entries()) {
       // a new design per photo, or one more photo of the design that was tapped
@@ -266,6 +268,13 @@ function Products() {
     if (!ids.length) { setMsg(t('designOneSize')); return; }
     const { error } = await supabase.from('product_photo').update({ variant_ids: ids }).eq('product_id', p.id).eq('design', design);
     if (error) setMsg(error.message); else setPhotos((l) => l.map((x) => (x.product_id === p.id && x.design === design ? { ...x, variant_ids: ids } : x)));
+  }
+  const commonNo = (p: P) => Math.min(0, ...(byProduct.get(p.id) ?? []).map((x) => x.design ?? 0)) - 1;
+  async function showOnly(p: P, ids: string[], only: boolean) {
+    const { error } = await supabase.from('product_variant').update({ web_designs_only: only }).in('id', ids);
+    if (error) { setMsg(error.message); return; }
+    setMsg(t('saved'));
+    setList((l) => l.map((x) => (x.id === p.id ? { ...x, product_variant: x.product_variant.map((v) => (ids.includes(v.id) ? { ...v, web_designs_only: only } : v)) } : x)));
   }
   async function first(ph: Ph) {
     const same = photos.filter((x) => x.product_id === ph.product_id && x.kind !== 'spin' && inGroup(x, ph.colour_id, ph.design ?? null) && x.id !== ph.id);
@@ -347,13 +356,20 @@ function Products() {
                               <p className="small muted">{t('photosByPriceHelp')}</p>
                               {priceGroups(p, c.id).map((g) => {
                                 const here = phs.filter((x) => x.colour_id === c.id && x.variant_ids?.some((v) => g.items.some((it) => it.id === v)));
+                                const nos = [...new Set(here.map((x) => x.design!))].sort((a, b) => a - b);
+                                const only = g.items.every((it) => it.only); const ids = g.items.map((it) => it.id);
                                 return (
                                 <div key={g.price} className="pp-row">
                                   <span className="pp-name"><b>{formatPaise(g.price)}</b><span className="small muted">{[...new Set(g.items.map((it) => it.size).filter(Boolean))].join(' · ')}</span></span>
                                   <div className="pp-designs">
-                                    {[...new Set(here.map((x) => x.design!))].sort((a, b) => a - b).map((d) => { const mine = here.filter((x) => x.design === d); return (
+                                    <div className="pp-mode">
+                                      <button className={only ? 'chip' : 'chip on'} aria-pressed={!only} onClick={() => void showOnly(p, ids, false)}>{t('showAllItems')}</button>
+                                      <button className={only ? 'chip on' : 'chip'} aria-pressed={only} onClick={() => void showOnly(p, ids, true)}>{t('showOnlyDesigns')}</button>
+                                      {only && !nos.some((d) => d > 0) && <span className="small">{t('hiddenTillDesign')}</span>}
+                                    </div>
+                                    {[...nos.filter((d) => d > 0), ...(only ? [] : nos.filter((d) => d < 0))].map((d) => { const mine = here.filter((x) => x.design === d); return (
                                       <div key={d} className="pp-design">
-                                        <div className="row gap wrap"><b>{t('design')} {d}</b>
+                                        <div className="row gap wrap"><b>{d > 0 ? `${t('design')} ${d}` : t('commonItem')}</b>
                                           {g.items.length > 1 && g.items.map((it) => { const on = !!mine[0].variant_ids?.includes(it.id); return (
                                             <button key={it.id} className={on ? 'chip on' : 'chip'} aria-pressed={on} title={it.sku} onClick={() => void toggleSize(p, d, it.id)}>{it.size || it.sku}</button>); })}</div>
                                         <div className="photo-strip">
@@ -366,7 +382,8 @@ function Products() {
                                           <label className="ph-add">+<span>{t('morePhotos')}</span><input type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files?.length) void upload(p, c.id, e.target.files, { ids: mine[0].variant_ids!, design: d }); }} /></label>
                                         </div>
                                       </div>); })}
-                                    <label className="ph-add new">+<span>{t('newDesign')}</span><input type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files?.length) void upload(p, c.id, e.target.files, { ids: g.items.map((it) => it.id), design: null }); }} /></label>
+                                    <label className="ph-add new">+<span>{t('newDesign')}</span><input type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files?.length) void upload(p, c.id, e.target.files, { ids, design: null }); }} /></label>
+                                    {!only && !nos.some((d) => d < 0) && <label className="ph-add new">+<span>{t('commonPhotos')}</span><input type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files?.length) void upload(p, c.id, e.target.files, { ids, design: commonNo(p) }); }} /></label>}
                                   </div>
                                 </div>); })}
                             </details>
