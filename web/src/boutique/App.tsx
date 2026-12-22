@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { itemsCount } from '../shop/cart';
+import { areaFor, itemsCount } from '../shop/cart';
 import type { SLang } from '../shop/i18n';
 import { go, img, load, LOGO, save, wa } from './api';
 import { PhotoSearch, useAiSearch } from '../shopai/widgets';
@@ -21,7 +21,7 @@ import Account from './Account';
 export type Route = { page: 'home' | 'look' | 'book' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string };
 function parse(): Route {
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
-  if (p === 'c' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
+  if (p === 'c' || p === 'k' || p === 'under' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
   if (p === 'new' || p === 'sale' || p === 'all' || p === 'best') return { page: 'list', a: p };
   if (p === 'p') return { page: 'product', a, b };
   if (p === 'look') return { page: 'look', a };
@@ -39,6 +39,8 @@ export default function App() {
   const [route, setRoute] = useState<Route>(parse());
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
+  const [pin, setPin] = useState(() => { try { return localStorage.getItem('shop.pin') ?? ''; } catch { return ''; } });
+  const [pinOpen, setPinOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [installEvt, setInstallEvt] = useState<Event & { prompt?: () => void } | null>(null);
 
@@ -57,7 +59,7 @@ export default function App() {
     : !s.site.open ? <div className="b-center"><p>{s.t('closed')}</p><a className="b-btn" href={wa(s.site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">WhatsApp</a></div>
     : route.page === 'home' ? <Home />
     : route.page === 'list' ? <Listing mode={route.a!} value={route.b ?? ''} />
-    : route.page === 'product' ? <ProductPage id={route.a!} colourId={route.b ?? ''} />
+    : route.page === 'product' ? <ProductPage key={pin} id={route.a!} colourId={route.b ?? ''} />
     : route.page === 'look' ? <LookPage index={Number(route.a) || 0} />
     : route.page === 'book' ? <BookPage productId={route.a} />
     : route.page === 'cart' ? <CartPage />
@@ -72,27 +74,30 @@ export default function App() {
     <div className={`b-shop ${route.page === 'home' ? 'is-home' : ''}`}>
       <div className="b-strip" aria-label="Announcements"><div className="b-strip-track"><span>{strip}</span><span aria-hidden>{strip}</span></div></div>
       <header className={`b-head ${scrolled ? 'scrolled' : ''}`}>
-        <div className="b-head-row">
-          <button className="b-icon only-m" aria-label={s.t('menu')} onClick={() => setMenu(true)}>{<Icon name="menu" />}</button>
-          <nav className="b-nav only-d">
-            <a href="#/new">{s.t('newArrivals')}</a>
-            {s.groups.slice(0, 3).map((g) => <a key={g} href={`#/c/${encodeURIComponent(g)}`}>{g}</a>)}
-            {s.siteX.occasions.length > 0 && <span className="b-drop">
-              <a href={`#/o/${encodeURIComponent(s.siteX.occasions[0].name)}`}>{s.t('occasion')} ▾</a>
-              <span className="b-drop-menu">{s.siteX.occasions.map((o) => <a key={o.name} href={`#/o/${encodeURIComponent(o.name)}`}>{o.name}</a>)}</span>
-            </span>}
-          </nav>
+        <div className="m-top">
+          <button className="b-icon only-m" aria-label={s.t('menu')} onClick={() => setMenu(true)}><Icon name="menu" /></button>
           <a href="#/" className="b-logo" onClick={() => scrollTo({ top: 0 })}>
-            <img src={LOGO} alt="" width={46} height={46} />
+            <img src={LOGO} alt="" width={48} height={48} />
             <span><b>Sri Lashmi Narayana</b><i>Silks &amp; Readymades</i></span>
           </a>
-          <div className="b-icons">
-            <button className="b-icon" aria-label={s.t('search')} onClick={() => setSearch(true)}><Icon name="search" /></button>
-            <a className="b-icon only-d" href="#/account" aria-label={s.t('account')}><Icon name="user" /></a>
-            <a className="b-icon only-d" href="#/wish" aria-label={s.t('wishlist')}><Icon name="heart" />{s.wish.length > 0 && <em>{s.wish.length}</em>}</a>
-            <a className="b-icon" href="#/cart" aria-label={s.t('bag')}><Icon name="bag" />{n > 0 && <em>{n}</em>}</a>
+          <button className="m-pin" onClick={() => setPinOpen(true)}>{s.t('deliverTo')}<b>{pin || s.t('setPin')}</b></button>
+          <button className="m-find" onClick={() => setSearch(true)}><span>{s.t('search')}</span><i><Icon name="search" /></i></button>
+          <div className="m-acts">
+            <a className="only-d" href="#/account"><Icon name="user" />{s.t('account')}</a>
+            <a className="only-d" href="#/wish"><Icon name="heart" />{s.t('wishlist')}{s.wish.length > 0 && <em>{s.wish.length}</em>}</a>
+            <a href="#/cart" aria-label={s.t('bag')}><Icon name="bag" /><span>{s.t('bag')}</span>{n > 0 && <em>{n}</em>}</a>
           </div>
         </div>
+        <nav className="m-cats only-d" aria-label={s.t('categories')}><div>
+          <a href="#/new">{s.t('newArrivals')}</a>
+          {s.groups.map((g) => { const subs = [...new Set(s.cards.filter((c) => c.product.group === g).map((c) => c.product.category))];
+            return <span key={g} className="b-drop"><a href={`#/c/${encodeURIComponent(g)}`}>{g}</a>
+              {subs.length > 1 && <span className="b-drop-menu">{subs.map((c) => <a key={c} href={`#/k/${encodeURIComponent(c)}`}>{c}</a>)}</span>}</span>; })}
+          {s.siteX.occasions.length > 0 && <span className="b-drop"><a href={`#/o/${encodeURIComponent(s.siteX.occasions[0].name)}`}>{s.t('occasion')}</a>
+            <span className="b-drop-menu">{s.siteX.occasions.map((o) => <a key={o.name} href={`#/o/${encodeURIComponent(o.name)}`}>{o.name}</a>)}</span></span>}
+          <a href="#/sale">{s.t('offers')}</a>
+          <Lang />
+        </div></nav>
       </header>
 
       <main className="b-main">{page}</main>
@@ -145,15 +150,37 @@ export default function App() {
           <a href="#/account">{s.session ? `${s.t('hello')}, ${s.session.name}` : s.t('login')}</a><a href="#/wish">{s.t('wishlist')}</a>
           {s.site && <a href={wa(s.site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
           <a href="#/book">📹 {s.t('bookVideo')}</a>
+          <Lang />
           <CurrencyPicker />
         </div>
       </Sheet>
+      {pinOpen && <PinSheet pin={pin} onSave={(v) => { setPin(v); setPinOpen(false); }} onClose={() => setPinOpen(false)} />}
       {search && <SearchOverlay onClose={() => setSearch(false)} />}
       <QuickView />
       {s.site && <a className="b-wa" href={wa(s.site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
       {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} phone={s.site?.shop?.phone} logo={LOGO} side="left" bottom={route.page === 'product' ? 150 : 84} productId={route.page === 'product' ? route.a : undefined} />}
       {s.toastMsg && <div className="b-toast" role="status">{s.toastMsg}</div>}
     </div>
+  );
+}
+
+function Lang() {
+  const s = useStore();
+  return <label className="m-lang">{s.t('language')} <select value={s.lang} onChange={(e) => s.setLang(e.target.value as SLang)}><option value="en">English</option><option value="ta">தமிழ்</option></select></label>;
+}
+
+function PinSheet({ pin, onSave, onClose }: { pin: string; onSave: (v: string) => void; onClose: () => void }) {
+  const s = useStore();
+  const [v, setV] = useState(pin);
+  const area = v.length === 6 && s.site ? areaFor(v, s.site.delivery.areas) : null;
+  return (
+    <Sheet open onClose={onClose} title={s.t('deliverWhere')}>
+      <form onSubmit={(e) => { e.preventDefault(); if (/^[1-9]\d{5}$/.test(v)) { try { localStorage.setItem('shop.pin', v); } catch { /* private mode */ } onSave(v); } }}>
+        <label className="b-field">{s.t('pincode')}<input autoFocus inputMode="numeric" maxLength={6} value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} /></label>
+        {v.length === 6 && (area ? <p className="b-ok">{s.t('deliverTo')} {area.name}{area.days ? ` · ${s.t('deliveryDays')} ${area.days}` : ''}</p> : <p className="b-bad">{s.t('notDeliver')}</p>)}
+        <button className="b-btn wide" disabled={!/^[1-9]\d{5}$/.test(v)}>{s.t('save')}</button>
+      </form>
+    </Sheet>
   );
 }
 

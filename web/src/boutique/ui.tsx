@@ -1,8 +1,9 @@
 // Building blocks for the boutique website: product card, stars, carousel, sheets, quick view, icons.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { addLine, offPct, type Card } from '../shop/cart';
-import { img, LOGO, productHref, rs } from './api';
+import { img, productHref, rs } from './api';
 import { useStore } from './store';
+import { cardText, Drawn } from './art';
 
 export function Stars({ value, size = 14 }: { value: number; size?: number }) {
   const full = Math.round(value * 2) / 2;
@@ -25,7 +26,7 @@ export function ProductCard({ c }: { c: Card }) {
   return (
     <article className={`b-card ${c.anyInStock ? '' : 'oos'}`}>
       <a href={href} className="b-img">
-        {photos[0] ? <img src={img(photos[0])} alt={`${c.product.name} ${c.colour.name}`} loading="lazy" /> : <img src={LOGO} alt="" className="ph" />}
+        {photos[0] ? <img src={img(photos[0])} alt={`${c.product.name} ${c.colour.name}`} loading="lazy" /> : <><Drawn text={cardText(c)} hex={c.colour.hex} /><span className="m-soon">{s.t('photoSoon')}</span></>}
         {photos[1] && <img src={img(photos[1])} alt="" loading="lazy" className="alt" />}
         <span className="b-badges">
           {x?.is_new && <i className="new">{s.t('newTag')}</i>}
@@ -36,7 +37,6 @@ export function ProductCard({ c }: { c: Card }) {
       </a>
       <button className={`b-heart ${wished ? 'on' : ''}`} aria-label={s.t('wishlist')} aria-pressed={wished}
         onClick={() => { s.toggleWish(c.key); if (!wished) s.toast(s.t('saved') + ' ♥'); }}>{wished ? '♥' : '♡'}</button>
-      <button className="b-qv" onClick={() => s.setQuick(c)}>{s.t('quickView')}</button>
       <a href={href} className="b-info">
         {c.product.brand && <span className="b-brand">{c.product.brand}</span>}
         <span className="b-name">{c.product.name}{c.colour.name ? ` · ${c.colour.name}` : ''}</span>
@@ -45,6 +45,7 @@ export function ProductCard({ c }: { c: Card }) {
         {c.product.colours.length > 1 && <span className="b-swatch">{c.product.colours.slice(0, 5).map((k) => <i key={k.colour_id ?? '-'} style={{ background: k.hex ?? '#ccc' }} title={k.name} />)}
           {c.product.colours.length > 5 && <small>{s.t('moreColours', { n: c.product.colours.length - 5 })}</small>}</span>}
       </a>
+      <button className="b-btn ghost m-add" disabled={!c.anyInStock} onClick={() => s.setQuick(c)}>{c.anyInStock ? s.t('addToCart') : s.t('outOfStock')}</button>
     </article>
   );
 }
@@ -107,7 +108,7 @@ export function QuickView() {
   return (
     <Sheet open onClose={() => s.setQuick(null)} side="center" title={s.t('quickView')}>
       <div className="b-qv-body">
-        <div className="b-qv-img">{photos[0] ? <img src={img(photos[0])} alt="" /> : <img src={LOGO} alt="" className="ph" />}</div>
+        <div className="b-qv-img">{photos[0] ? <img src={img(photos[0])} alt="" /> : <Drawn text={cardText(c)} hex={c.colour.hex} />}</div>
         <div>
           {c.product.brand && <span className="b-brand">{c.product.brand}</span>}
           <h3 className="b-qv-name">{c.product.name}</h3>

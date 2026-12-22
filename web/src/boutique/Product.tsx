@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { addLine, areaFor, deliveryFee, offPct, type Card, type Colour } from '../shop/cart';
-import { call, go, img, LOGO, rs, wa, youtubeEmbed, type Reviews } from './api';
+import { call, go, img, rs, wa, youtubeEmbed, type Reviews } from './api';
 import { offerBadge } from './offers';
 import { useLook } from '../shopai/widgets';
 import { cardsFor, similarCards } from '../shopai/api';
 import { useStore } from './store';
+import { Drawn } from './art';
 import { Carousel, ProductCard, Sheet, Stars } from './ui';
 import Spin360 from '../components/Spin360';
 import SetBuilder from './SetBuilder';
@@ -67,7 +68,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
     <div className="b-page">
       <nav className="b-crumbs"><a href="#/">{s.t('home')}</a> › <a href={`#/c/${encodeURIComponent(p.group)}`}>{p.group}</a> › <span>{p.name}</span></nav>
       <div className="b-pdp">
-        <Gallery photos={photos} spin={shown.spin ?? []} video={x?.video ?? null} alt={`${p.name} ${colour.name}`} badge={x?.is_new ? s.t('newTag') : null} />
+        <Gallery photos={photos} spin={shown.spin ?? []} video={x?.video ?? null} alt={`${p.name} ${colour.name}`} text={`${p.name} ${p.category} ${p.group}`} hex={shown.hex} badge={x?.is_new ? s.t('newTag') : null} />
         <div className="b-pdp-info">
           {p.brand && <span className="b-brand">{p.brand}</span>}
           <h1 className="b-pdp-name">{p.name}</h1>
@@ -174,7 +175,7 @@ function SizeTable({ text }: { text: string }) {
   return <table className="b-table"><thead><tr>{rows[0].map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{rows.slice(1).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>;
 }
 
-function Gallery({ photos, spin, video, alt, badge }: { photos: string[]; spin: string[]; video: string | null; alt: string; badge: string | null }) {
+function Gallery({ photos, spin, video, alt, badge, text, hex }: { text: string; hex: string | null; photos: string[]; spin: string[]; video: string | null; alt: string; badge: string | null }) {
   const s = useStore();
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState<number | null>(null);
@@ -187,7 +188,7 @@ function Gallery({ photos, spin, video, alt, badge }: { photos: string[]; spin: 
     ...(spin.length > 2 ? [{ kind: 'spin' as const, src: spin[0] }] : []), ...photos.map((src) => ({ kind: 'img' as const, src })), ...(video ? [{ kind: 'video' as const, src: video }] : [])];
   useEffect(() => { setI(0); rail.current?.scrollTo({ left: 0 }); }, [photos.join(), spin.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const goTo = (j: number) => { setI(j); rail.current?.scrollTo({ left: j * (rail.current?.clientWidth ?? 0), behavior: 'smooth' }); };
-  if (!slides.length) return <div className="b-gallery"><div className="b-main-img"><img src={LOGO} alt="" className="ph" /></div></div>;
+  if (!slides.length) return <div className="b-gallery"><div className="b-main-img m-drawn"><Drawn text={text} hex={hex} /><span className="m-soon">{s.t('photoSoon')}</span></div></div>;
   return (
     <div className="b-gallery">
       {slides.length > 1 && <div className="b-thumbs only-d">{slides.map((sl, j) => (

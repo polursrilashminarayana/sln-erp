@@ -31,6 +31,8 @@ export default function Listing({ mode, value }: { mode: string; value: string }
   const x = (c: Card) => s.extra.get(c.product.id);
   const base = useMemo(() => s.cards.filter((c) => {
     if (mode === 'c') return c.product.group === value;
+    if (mode === 'k') return c.product.category === value;
+    if (mode === 'under') return c.price <= Number(value);
     if (mode === 's') return matches(c, value, x(c));
     if (mode === 'photo') return photoHit.ids.includes(c.product.id);
     if (mode === 'o') return (x(c)?.tags ?? []).some((t) => t.toLowerCase() === value.toLowerCase());
@@ -61,7 +63,7 @@ export default function Listing({ mode, value }: { mode: string; value: string }
   if (sort === 'f') list = [...list].sort((a, b) => Number(b.anyInStock) - Number(a.anyInStock));
   const active = fabrics.length + sub.length + sizes.length + colours.length + (max != null ? 1 : 0) + (stock ? 1 : 0) + (rated ? 1 : 0);
   const clear = () => { setSub([]); setSizes([]); setColours([]); setMax(null); setStock(false); setRated(false); };
-  const title = mode === 'photo' ? `📷 ${aiT(s.lang)('photo')}` : mode === 'c' || mode === 'o' ? value : mode === 's' ? `“${value}”` : mode === 'new' ? s.t('newArrivals') : mode === 'sale' ? s.t('offers') : mode === 'best' ? s.t('bestsellers') : s.t('exploreAll');
+  const title = mode === 'photo' ? `📷 ${aiT(s.lang)('photo')}` : mode === 'c' || mode === 'k' || mode === 'o' ? value : mode === 'under' ? `${s.t('under')} ₹${(Number(value) / 100).toLocaleString('en-IN')}` : mode === 's' ? `“${value}”` : mode === 'new' ? s.t('newArrivals') : mode === 'sale' ? s.t('offers') : mode === 'best' ? s.t('bestsellers') : s.t('exploreAll');
 
   const filters = (
     <div className="b-filters">
