@@ -9,8 +9,9 @@ import { photoPath, shopImageUrl, shrinkImage } from '../lib/image';
 import type { Site } from '../shop/cart';
 import { askJson, writeDescription } from '../lib/ai';
 import { useAiCfg } from './Smart';
+import HomeLook from './HomeLook';
 
-type Tab = 'settings' | 'products';
+type Tab = 'settings' | 'products' | 'look';
 const SHOP_URL = `${location.origin}${import.meta.env.BASE_URL}shop.html`;
 
 export default function WebsiteAdmin() {
@@ -26,8 +27,9 @@ export default function WebsiteAdmin() {
       <div className="tabs">
         <button className={tab === 'products' ? 'tab on' : 'tab'} onClick={() => setTab('products')}>{t('webProducts')}</button>
         <button className={tab === 'settings' ? 'tab on' : 'tab'} onClick={() => setTab('settings')}>{t('webSettings')}</button>
+        <button className={tab === 'look' ? 'tab on' : 'tab'} onClick={() => setTab('look')}>{t('homeLook')}</button>
       </div>
-      {tab === 'settings' ? <Settings /> : <Products />}
+      {tab === 'settings' ? <Settings /> : tab === 'look' ? <HomeLook /> : <Products />}
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { offerBadge } from './offers';
 import { useStore } from './store';
 import { Scene } from './art';
 import { forYou, VideoBand } from './Textile';
+import { richOf } from './richCfg';
 import { RichAsk, RichCollections, RichHero, RichShop } from './Rich';
 import { Carousel, Grid, mixed, Pic, ProductCard, Reveal, Stars } from './ui';
 
@@ -34,7 +35,7 @@ export default function Home() {
 
   return (
     <>
-      <Hero />
+      {s.ready ? <Hero /> : <div className="r-wait" />}
       {s.offers.length > 0 && (
         <div className="b-offers-band">
           {s.offers.slice(0, 4).map((o) => (
@@ -45,7 +46,7 @@ export default function Home() {
         </div>
       )}
 
-      <RichCollections />
+      {s.ready && <RichCollections />}
       <Countdown />
       {tiles.length > 2 && <Carousel title={s.t('deals')} link="#/sale">{tiles.map(({ c, low, off }) => (
         <a key={c.key} className="f-tile" href={cardHref(c)}><span><Pic c={c} /></span>{c.product.name}<b>{s.t('from', { x: rs(low) })}</b><em>{s.t('upTo', { n: off })}</em></a>))}</Carousel>}
@@ -123,8 +124,7 @@ export default function Home() {
       <Reveal><section className="b-sec"><h2 className="b-h2 center">{s.t('exploreAll')}</h2><Grid list={mixed(s.cards).slice(0, 24)} />
         {s.cards.length > 24 && <p className="b-center-row"><a className="b-btn ghost" href="#/all">{s.t('viewAll')} ({s.cards.length})</a></p>}</section></Reveal>
 
-      <RichAsk />
-      <RichShop />
+      {s.ready && <><RichAsk /><RichShop /></>}
     </>
   );
 }
@@ -140,7 +140,7 @@ function Hero() {
   const slides = own;
   const box = useRef<HTMLDivElement>(null);
   const move = (d: number) => { const el = box.current; if (!el) return; const i = Math.round(el.scrollLeft / el.clientWidth); el.scrollTo({ left: ((i + d + slides.length) % slides.length) * el.clientWidth, behavior: 'smooth' }); };
-  if (!own.length) return <RichHero />;
+  if (!own.length) return richOf(s.siteX.rich).banner.on ? <RichHero /> : null;
   return (
     <section className="m-hero" aria-label="Sri Lashmi Narayana Silks & Readymades">
       <div className="m-slides" ref={box}>{slides.map((x, i) => (

@@ -624,3 +624,13 @@ label.chip.check { display: inline-flex; align-items: center; gap: 4px; margin: 
 .pp-designs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; } .pp-design { border: 1px solid #eadfcb; border-radius: 10px; padding: 8px; } .pp-row .ph-add { text-align: center; line-height: 1.15; }
 
 .pp-mode { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Website › Home page look */
+.hl-item { display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); align-items: flex-start; } .hl-item.off { opacity: .55; } .hl-item > .grow { min-width: 0; }
+.hl-photo { flex: 0 0 132px; position: relative; display: grid; gap: 6px; justify-items: stretch; text-align: center; } .hl-photo > img { width: 132px; height: 132px; object-fit: cover; border-radius: 10px; background: #f3edf7; }
+.hl-ready { position: absolute; z-index: 20; top: 100%; left: 0; width: 280px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px #0003; padding: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .hl-ready button { border: 2px solid transparent; border-radius: 8px; padding: 0; background: none; cursor: pointer; } .hl-ready [aria-pressed=true] { border-color: var(--maroon); } .hl-ready img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.hl-words { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-bottom: 10px; } .hl-words b { grid-column: 1 / -1; font-size: 14px; } .hl-words :is(input, textarea) { width: 100%; min-width: 0; }
+.hl-link { display: block; margin-bottom: 8px; } .hl-link b { display: block; font-size: 14px; } .hl-link select { width: 100%; } .hl label.row { display: flex; gap: 8px; align-items: center; } .hl-tools { margin-top: 8px; }
+.hl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 0 28px; } .hl .save-bar { z-index: 15; flex-wrap: wrap; }
+@media (max-width: 600px) { .hl-photo { flex-basis: 92px; } .hl-photo > img { width: 92px; height: 110px; } .hl-words { grid-template-columns: 1fr; } .hl-item { gap: 10px; } }
+.hl label.row { width: max-content; max-width: 100%; justify-content: flex-start; } .hl input[type=checkbox] { width: 18px; min-width: 0; height: 18px; flex: none; margin: 0; } .hl-photo > img { object-position: 75% 50%; } .hl-photo .btn { padding-inline: 4px; min-width: 0; font-size: 14px; }

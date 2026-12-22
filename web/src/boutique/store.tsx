@@ -18,6 +18,7 @@ export interface Store {
   toast: (s: string) => void; toastMsg: string;
   quick: Card | null; setQuick: (c: Card | null) => void;
   failed: boolean;
+  /** website settings have arrived (the home banner waits for them, so old words never flash) */ ready: boolean;
 }
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
@@ -27,6 +28,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [site, setSite] = useState<Site | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
   const [extra, setExtra] = useState<Map<string, Extra>>(new Map());
   const [siteX, setSiteX] = useState<SiteExtra>({ occasions: [], lookbook: [], size_charts: {} });
   const [offers, setOffers] = useState<Offer[]>([]);
@@ -41,11 +43,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void (async () => {
+      const extras = loadExtras();
       const [s, c] = await Promise.all([call<Site>('site_public'), call<Product[]>('shop_catalogue')]);
       if (!s.data || !c.data) { setFailed(true); return; }
       setSite(s.data); setProducts(forWebsite(c.data));
-      const x = await loadExtras();
-      setExtra(x.extra); setSiteX(x.site); setOffers(x.offers); setTop(x.top);
+      const x = await extras;
+      setExtra(x.extra); setSiteX(x.site); setOffers(x.offers); setTop(x.top); setReady(true);
     })();
   }, []);
   useEffect(() => { save('shop.cart', cart); }, [cart]);
@@ -64,7 +67,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     coupon, setCoupon: setCouponS,
     session, setLogin: (s) => { setSession(s); setS(s); },
     recent, seen: (id) => setRecent((r) => { const n = [id, ...r.filter((x) => x !== id)].slice(0, 12); save('shop.recent', n); return n; }),
-    toast: setToast, toastMsg, quick, setQuick, failed,
+    toast: setToast, toastMsg, quick, setQuick, failed, ready,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

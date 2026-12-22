@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Card, Product } from '../shop/cart';
 import type { Offer } from './offers';
+import type { RichCfg } from './richCfg';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string;
 export const db = createClient(URL_, import.meta.env.VITE_SUPABASE_KEY as string, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -32,6 +33,7 @@ export interface SiteExtra {
   booking?: { on: boolean; video: boolean; visit: boolean; slots: string[]; days_off?: number[]; note?: string };
   size_charts: Record<string, string>;
   hours?: string; trust?: string[];
+  rich?: Partial<RichCfg>;
 }
 export interface Review { name: string; rating: number; body: string | null; at?: string; product?: string; product_id?: string }
 export interface Reviews { avg: number | null; count: number; stars: Record<string, number> | null; list: Review[] }
