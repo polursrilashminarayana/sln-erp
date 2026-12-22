@@ -98,3 +98,5 @@ form.m-find { position: relative; overflow: visible; }
   .is-product .b-tabbar { display: none !important; } .f-lines { padding: 2px 10px; }
 }
 @media (max-width: 360px) { .m-quad, .m-quad.n2, .m-quad.n3 { grid-template-columns: 1fr; } }
+.b-form { background: #fff; border-radius: 8px; padding: 18px; } .b-form h3:first-child { margin-top: 0; }
+@media (max-width: 860px) { .b-form { padding: 14px 10px; } }
