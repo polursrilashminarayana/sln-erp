@@ -76,5 +76,5 @@ export function youtubeEmbed(url: string): string | null {
 }
 
 /** Link to a card: product, colour and, when the product has several prices, the price. */
-export const cardHref = (c: Card) => `#/p/${c.product.id}/${c.colour.colour_id ?? '-'}${c.at ? `/${c.at}` : ''}`;
+export const cardHref = (c: Card) => `#/p/${c.product.id}/${c.colour.colour_id ?? '-'}${c.at ? `/${c.at}${c.design != null ? `/${c.design}` : ''}` : ''}`;
 export const productHref = (p: Product | { id: string }, colourId?: string | null) => `#/p/${p.id}/${colourId ?? '-'}`;

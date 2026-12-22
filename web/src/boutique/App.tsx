@@ -18,12 +18,12 @@ import { listen, speechSupported } from '../lib/voice';
 import { CartPage, Checkout, Done, Track } from './Bag';
 import Account from './Account';
 
-export type Route = { page: 'home' | 'look' | 'book' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string; c?: string };
+export type Route = { page: 'home' | 'look' | 'book' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string; c?: string; d?: string };
 function parse(): Route {
-  const [p, a, b, c] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  const [p, a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   if (p === 'c' || p === 'k' || p === 'under' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
   if (p === 'new' || p === 'sale' || p === 'all' || p === 'best') return { page: 'list', a: p };
-  if (p === 'p') return { page: 'product', a, b, c };
+  if (p === 'p') return { page: 'product', a, b, c, d };
   if (p === 'look') return { page: 'look', a };
   if (p === 'book') return { page: 'book', a };
   if (p === 'wish' && a) return { page: 'wish', a };
@@ -45,11 +45,19 @@ export default function App() {
   const [installEvt, setInstallEvt] = useState<Event & { prompt?: () => void } | null>(null);
 
   useEffect(() => {
-    const on = () => { setRoute(parse()); setMenu(false); setSearch(false); };
-    const sc = () => setScrolled(scrollY > 40);
+    // a new page opens at the top; Back returns to where the customer was; changing price, design or colour stays put
+    const spots = new Map<string, number>(); let at = location.hash, tapped = 0;
+    const page = (h: string) => h.split('/').slice(0, 3).join('/');
+    const tap = () => { tapped = Date.now(); };
+    const on = () => {
+      const from = at; at = location.hash;
+      setRoute(parse()); setMenu(false); setSearch(false);
+      if (page(from) !== page(at)) { const y = Date.now() - tapped < 1000 ? 0 : spots.get(at) ?? 0; requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y))); }
+    };
+    const sc = () => { setScrolled(scrollY > 40); if (location.hash === at) spots.set(at, scrollY); };
     const ip = (e: Event) => { e.preventDefault(); setInstallEvt(e); };
-    addEventListener('hashchange', on); addEventListener('scroll', sc, { passive: true }); addEventListener('beforeinstallprompt', ip);
-    return () => { removeEventListener('hashchange', on); removeEventListener('scroll', sc); removeEventListener('beforeinstallprompt', ip); };
+    addEventListener('click', tap, true); addEventListener('hashchange', on); addEventListener('scroll', sc, { passive: true }); addEventListener('beforeinstallprompt', ip);
+    return () => { removeEventListener('click', tap, true); removeEventListener('hashchange', on); removeEventListener('scroll', sc); removeEventListener('beforeinstallprompt', ip); };
   }, []);
 
   const n = itemsCount(s.cart);
@@ -59,7 +67,7 @@ export default function App() {
     : !s.site.open ? <div className="b-center"><p>{s.t('closed')}</p><a className="b-btn" href={wa(s.site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">WhatsApp</a></div>
     : route.page === 'home' ? <Home />
     : route.page === 'list' ? <Listing mode={route.a!} value={route.b ?? ''} />
-    : route.page === 'product' ? <ProductPage key={pin} id={route.a!} colourId={route.b ?? ''} price={Number(route.c) || 0} />
+    : route.page === 'product' ? <ProductPage key={pin} id={route.a!} colourId={route.b ?? ''} price={Number(route.c) || 0} design={route.d ? Number(route.d) : null} />
     : route.page === 'look' ? <LookPage index={Number(route.a) || 0} />
     : route.page === 'book' ? <BookPage productId={route.a} />
     : route.page === 'cart' ? <CartPage />
@@ -240,7 +248,7 @@ function Policy({ which }: { which: string }) {
 function Wish({ shared }: { shared?: string }) {
   const s = useStore();
   const keys = shared ? shared.split(',') : s.wish;
-  const list = s.cards.filter((x) => keys.includes(x.key) || (!!x.at && keys.includes(x.key.replace(/:\d+$/, ''))));
+  const list = s.cards.filter((x) => keys.includes(x.key) || (!!x.at && keys.includes(x.key.replace(/:\d+(:d\d+)?$/, ''))));
   const link = `${location.origin}${location.pathname}#/wish/${s.wish.join(',')}`;
   return <section className="b-page"><h1 className="b-h1">{shared ? s.t('sharedWish') : s.t('wishlist')} <small>{list.length}</small></h1>
     {!shared && list.length > 0 && <p><a className="b-btn ghost small" href={`https://wa.me/?text=${encodeURIComponent(`${s.t('myWishlist')}: ${link}`)}`} target="_blank" rel="noreferrer">💬 {s.t('shareWish')}</a></p>}

@@ -10,7 +10,7 @@ import { norm } from '../lib/aiMatch';
 import type { CatalogueRow } from '../lib/catalogue';
 import CameraSnap from './CameraSnap';
 
-interface Target { key: string; product_id: string; colour_id: string | null; label: string; brand: string; card: string }
+interface Target { key: string; product_id: string; colour_id: string | null; label: string; brand: string; card: string; ids?: string[] }
 interface Shot { file: File; url: string; key: string; sure: 'high' | 'low' | 'none'; seen: string }
 
 /** Garment photos → the right product and colour, automatically; you check, then save to the website photos. */
@@ -36,6 +36,11 @@ export default function PhotoSorter({ filter: initial }: { filter: string }) {
   const targets: Target[] = useMemo(() => {
     const words = norm(filter).split(' ').filter(Boolean);
     const m = new Map<string, Target>();
+    const prices = new Map<string, Map<number, string[]>>();   // product|colour → price → items
+    for (const r of cat) {
+      const k = `${r.product_id}|${r.colour_id ?? ''}`; const g = prices.get(k) ?? new Map<number, string[]>();
+      g.set(r.price_paise, [...(g.get(r.price_paise) ?? []), r.variant_id]); prices.set(k, g);
+    }
     for (const r of cat) {
       const text = norm(`${r.brand ?? ''} ${r.product_name} ${r.category} ${r.colour ?? ''}`);
       if (words.length && !words.every((w) => text.includes(w))) continue;
@@ -45,8 +50,13 @@ export default function PhotoSorter({ filter: initial }: { filter: string }) {
         ?? setup?.cards.find((c) => c.colour_id === r.colour_id && !c.brand)?.card_no ?? '';
       m.set(key, { key, product_id: r.product_id, colour_id: r.colour_id, brand: r.brand ?? '', card,
         label: `${r.brand ? `${r.brand} ` : ''}${r.product_name} · ${r.colour ?? t('noColour')}${card ? ` (${t('cardNo')} ${card})` : ''}` });
+      const g = prices.get(key)!;
+      if (g.size > 1) for (const [price, ids] of [...g].sort((a, b) => a[0] - b[0])) {
+        const base = m.get(key)!;
+        m.set(`${key}|${price}`, { ...base, key: `${key}|${price}`, ids, label: `${base.label} · ₹${price / 100}` });
+      }
     }
-    return [...m.values()].sort((a, b) => a.label.localeCompare(b.label));
+    return [...m.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   }, [cat, filter, setup, t]);
 
   async function sort(files: File[]) {
@@ -62,6 +72,7 @@ export default function PhotoSorter({ filter: initial }: { filter: string }) {
         const r = await askJson<{ choice: number; card_seen: string; sure: 'high' | 'low' | 'none'; seen: string }>(cfg, [await fileToPart(f, 1280), { text: [
           'Photo of a garment in a clothing shop (maybe with its tag or a colour-card number). Which ONE of these products + colours is it?', menu,
           'Look at the garment type and its main colour. If a tag or paper shows a colour card / shade number, copy it in card_seen.',
+          'Some products are listed once per selling price (₹). Choose a line with a price only if that price can be read on a tag in the photo; otherwise choose the line without a price.',
           'choice = the list number, or 0 if none fits. sure = high only if garment type AND colour clearly match; low if unsure; none if 0. seen = 5–8 words of what you see.'].join('\n') }],
         { type: 'OBJECT', properties: { choice: { type: 'INTEGER' }, card_seen: { type: 'STRING' }, sure: { type: 'STRING', enum: ['high', 'low', 'none'] }, seen: { type: 'STRING' } }, required: ['choice', 'sure'] });
         let pick = r.choice > 0 && r.choice <= list.length ? list[r.choice - 1] : undefined;
@@ -69,7 +80,7 @@ export default function PhotoSorter({ filter: initial }: { filter: string }) {
         // a card number on the tag decides the colour by fixed rule
         if (r.card_seen && setup) {
           const c = findCard(setup.cards, pick?.brand ?? '', r.card_seen);
-          const byCard = c && list.filter((x) => x.colour_id === c.colour_id && (!pick || x.product_id === pick.product_id));
+          const byCard = c && list.filter((x) => !x.ids && x.colour_id === c.colour_id && (!pick || x.product_id === pick.product_id));
           if (byCard?.length === 1) { pick = byCard[0]; sure = 'high'; }
         }
         setShots((s) => [...s, { file: f, url, key: pick?.key ?? '', sure: sure as Shot['sure'], seen: [r.seen, r.card_seen && `${t('cardNo')} ${r.card_seen}`].filter(Boolean).join(' · ') }]);
@@ -82,9 +93,10 @@ export default function PhotoSorter({ filter: initial }: { filter: string }) {
     const ready = shots.filter((s) => s.key);
     if (!ready.length) return;
     setBusy(t('uploading'));
-    const { data: have } = await supabase.from('product_photo').select('product_id,colour_id').eq('kind', 'photo');
+    const { data: have } = await supabase.from('product_photo').select('product_id,colour_id,design').eq('kind', 'photo');
+    const top = new Map<string, number>();   // highest design number of each product
     const count = new Map<string, number>();
-    for (const h of (have ?? []) as { product_id: string; colour_id: string | null }[]) { const k = `${h.product_id}|${h.colour_id ?? ''}`; count.set(k, (count.get(k) ?? 0) + 1); }
+    for (const h of (have ?? []) as { product_id: string; colour_id: string | null; design: number | null }[]) { top.set(h.product_id, Math.max(top.get(h.product_id) ?? 0, h.design ?? 0)); const k = `${h.product_id}|${h.colour_id ?? ''}`; count.set(k, (count.get(k) ?? 0) + 1); }
     let ok = 0; const errs: string[] = [];
     for (const s of ready) {
       const tg = targets.find((x) => x.key === s.key); if (!tg) continue;
@@ -93,7 +105,8 @@ export default function PhotoSorter({ filter: initial }: { filter: string }) {
         const up = await supabase.storage.from('shop').upload(path, await shrinkImage(s.file), { contentType: 'image/jpeg' });
         if (up.error) throw up.error;
         const n = count.get(s.key) ?? 0; count.set(s.key, n + 1);
-        const ins = await supabase.from('product_photo').insert({ product_id: tg.product_id, colour_id: tg.colour_id, path, sort_order: n });
+        const design = tg.ids ? (top.get(tg.product_id) ?? 0) + 1 : null; if (design) top.set(tg.product_id, design);   // each photo at a price = a design
+        const ins = await supabase.from('product_photo').insert({ product_id: tg.product_id, colour_id: tg.colour_id, path, sort_order: n, ...(tg.ids ? { variant_ids: tg.ids, design } : {}) });
         if (ins.error) throw ins.error;
         ok++;
       } catch (e) { errs.push((e as Error).message); }

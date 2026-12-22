@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { areaFor, deliveryFee, itemsCount, itemsTotal, orderMessage, setQty, type CartLine } from '../shop/cart';
+import { areaFor, deliveryFee, itemsCount, itemsTotal, lineId, orderMessage, setQty, type CartLine } from '../shop/cart';
 import type { SKey } from '../shop/i18n';
 import { call, go, img, load, LOGO, rs, save, wa, type Me } from './api';
 import { bestAuto, freeGap, nextAuto, offerBadge } from './offers';
@@ -104,7 +104,7 @@ export function CartPage() {
       {next && <p className="b-note">✨ {next.err === 'min_qty' ? `Add ${next.need} more piece${next.need > 1 ? 's' : ''}` : `Add ${rs(next.need)} more`} → {next.offer.title}</p>}
       <div className="b-bag">
         <div>
-          {s.cart.map((l) => <BagLine key={l.variant_id} l={l} />)}
+          {s.cart.map((l) => <BagLine key={lineId(l)} l={l} />)}
         </div>
         <aside className="b-bag-side">
           <CouponBox d={d} />
@@ -122,15 +122,15 @@ function BagLine({ l }: { l: CartLine }) {
   const s = useStore();
   return (
     <div className="b-line">
-      <a href={`#/p/${l.product_id}/${l.colour_id ?? '-'}/${l.price}`}>{l.photo ? <img src={img(l.photo)} alt="" /> : <img src={LOGO} alt="" className="ph" />}</a>
+      <a href={`#/p/${l.product_id}/${l.colour_id ?? '-'}/${l.price}${l.design ? `/${l.design}` : ''}`}>{l.photo ? <img src={img(l.photo)} alt="" /> : <img src={LOGO} alt="" className="ph" />}</a>
       <div>
         <b>{l.name}</b>
-        <span className="b-muted">{[l.colour, l.size].filter(Boolean).join(' · ')}</span>
+        <span className="b-muted">{[l.colour, l.size, l.design && `${s.t('design')} ${l.design}`].filter(Boolean).join(' · ')}</span>
         <span className="b-price"><b>{rs(l.price)}</b>{l.mrp > l.price && <s>{rs(l.mrp)}</s>}</span>
         <div className="b-qty small">
-          <button onClick={() => s.setCart((x) => setQty(x, l.variant_id, l.qty - 1))} aria-label="−">−</button><b>{l.qty}</b>
-          <button onClick={() => s.setCart((x) => setQty(x, l.variant_id, l.qty + 1))} aria-label="+">+</button>
-          <button className="b-link" onClick={() => s.setCart((x) => setQty(x, l.variant_id, 0))}>{s.t('remove')}</button>
+          <button onClick={() => s.setCart((x) => setQty(x, lineId(l), l.qty - 1))} aria-label="−">−</button><b>{l.qty}</b>
+          <button onClick={() => s.setCart((x) => setQty(x, lineId(l), l.qty + 1))} aria-label="+">+</button>
+          <button className="b-link" onClick={() => s.setCart((x) => setQty(x, lineId(l), 0))}>{s.t('remove')}</button>
         </div>
       </div>
       <b className="b-line-total">{rs(l.price * l.qty)}</b>
@@ -179,7 +179,7 @@ export function Checkout() {
 
   async function place() {
     setBusy(true); setErr(''); save('shop.me', f);
-    const base = { ...f, country: intl ? country : null, delivery: intl ? 'courier' : how, payment: pay, note: [services.length ? servicesNote() : '', gift ? `GIFT WRAP${giftMsg.trim() ? `: "${giftMsg.trim()}"` : ''}` : '', note.trim()].filter(Boolean).join(' | ').slice(0, 500), items: s.cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty })) };
+    const base = { ...f, country: intl ? country : null, delivery: intl ? 'courier' : how, payment: pay, note: [services.length ? servicesNote() : '', gift ? `GIFT WRAP${giftMsg.trim() ? `: "${giftMsg.trim()}"` : ''}` : '', note.trim()].filter(Boolean).join(' | ').slice(0, 500), items: s.cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty, design: l.design })) };
     let r = await call<{ order_no: string; track_key: string; total: number; discount?: number }>('place_order_v2', { p: { ...base, coupon: s.coupon || null, token: s.session?.token ?? null } });
     if (r.missing) r = await call('place_order', { p: base });   // database not updated yet: order without coupon
     setBusy(false);
@@ -231,7 +231,7 @@ export function Checkout() {
           <label className="b-field">{s.t('note')}<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
         <aside className="b-bag-side">
-          {s.cart.map((l) => <p key={l.variant_id} className="b-mini"><span>{l.name} {[l.colour, l.size].filter(Boolean).join(' / ')} × {l.qty}</span><b>{rs(l.price * l.qty)}</b></p>)}
+          {s.cart.map((l) => <p key={lineId(l)} className="b-mini"><span>{l.name} {[l.colour, l.size, l.design && `${s.t('design')} ${l.design}`].filter(Boolean).join(' / ')} × {l.qty}</span><b>{rs(l.price * l.qty)}</b></p>)}
           <CouponBox d={d} />
           <Totals items={items} mrpTotal={mrpTotal} fee={fee} cod={cod} d={d} />
           {err && <p className="b-bad">{err}</p>}

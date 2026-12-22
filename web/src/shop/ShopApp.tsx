@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { createClient } from '@supabase/supabase-js';
 import {
-  addLine, areaFor, cardsOf, countdownParts, deliveryFee, itemsCount, itemsTotal, offPct, orderMessage, setQty,
+  addLine, areaFor, cardsOf, countdownParts, deliveryFee, lineId, itemsCount, itemsTotal, offPct, orderMessage, setQty,
   type Card, type CartLine, type Colour, type Product, type Site,
 } from './cart';
 import { SDICT, type SKey, type SLang } from './i18n';
@@ -382,12 +382,12 @@ function CartPage(c: Ctx) {
     <section className="cart-page">
       <h2 className="sh-h2">{c.t('cart')}</h2>
       {c.cart.map((l) => (
-        <div key={l.variant_id} className="cline">
+        <div key={lineId(l)} className="cline">
           <a href={`#/p/${l.product_id}/${l.colour_id ?? '-'}`}>{l.photo ? <img src={img(l.photo)} alt="" /> : <img src={LOGO} alt="" className="ph" />}</a>
-          <div><b>{l.name}</b><span className="sh-muted">{[l.colour, l.size].filter(Boolean).join(' · ')}</span><span>{rs(l.price)}</span></div>
+          <div><b>{l.name}</b><span className="sh-muted">{[l.colour, l.size, l.design && `Design ${l.design}`].filter(Boolean).join(' · ')}</span><span>{rs(l.price)}</span></div>
           <div className="qty-row small">
-            <button onClick={() => c.setCart((x) => setQty(x, l.variant_id, l.qty - 1))} aria-label="−">−</button><b>{l.qty}</b>
-            <button onClick={() => c.setCart((x) => setQty(x, l.variant_id, l.qty + 1))} aria-label="+">+</button>
+            <button onClick={() => c.setCart((x) => setQty(x, lineId(l), l.qty - 1))} aria-label="−">−</button><b>{l.qty}</b>
+            <button onClick={() => c.setCart((x) => setQty(x, lineId(l), l.qty + 1))} aria-label="+">+</button>
           </div>
           <b className="lt">{rs(l.price * l.qty)}</b>
         </div>
@@ -420,7 +420,7 @@ function Checkout(c: Ctx) {
   const codTooHigh = pay === 'cod' && items > s.payments.cod_max;
   async function place() {
     setBusy(true); setErr(''); save('shop.me', f);
-    const { data, error } = await db.rpc('place_order', { p: { ...f, country: intl ? country : null, delivery: intl ? 'courier' : how, payment: pay, note, items: c.cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty })) } });
+    const { data, error } = await db.rpc('place_order', { p: { ...f, country: intl ? country : null, delivery: intl ? 'courier' : how, payment: pay, note, items: c.cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty, design: l.design })) } });
     setBusy(false);
     if (error) { setErr(error.message); return; }
     const r = data as { order_no: string; track_key: string; total: number };
@@ -463,7 +463,7 @@ function Checkout(c: Ctx) {
           <label>{c.t('note')}<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
         <div className="sh-card">
-          {c.cart.map((l) => <p key={l.variant_id} className="mini-line"><span>{l.name} {[l.colour, l.size].filter(Boolean).join(' / ')} × {l.qty}</span><b>{rs(l.price * l.qty)}</b></p>)}
+          {c.cart.map((l) => <p key={lineId(l)} className="mini-line"><span>{l.name} {[l.colour, l.size, l.design && `Design ${l.design}`].filter(Boolean).join(' / ')} × {l.qty}</span><b>{rs(l.price * l.qty)}</b></p>)}
           <Totals c={c} items={items} fee={fee} cod={cod} />
           {err && <p className="bad">{err}</p>}
           <button className="sh-btn wide" disabled={busy || codTooHigh || (how === 'courier' && !area)} onClick={place}>{busy ? c.t('placing') : `${c.t('placeOrder')} · ${rs(items + (fee ?? 0) + cod)}`}</button>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addLine, areaFor, atPrice, pricesOf, deliveryFee, offPct, type Card, type Colour } from '../shop/cart';
+import { addLine, areaFor, atPrice, designsAt, photosOf, pricesOf, deliveryFee, offPct, type Card, type Colour } from '../shop/cart';
 import { call, go, img, rs, wa, youtubeEmbed, type Reviews } from './api';
 import { offerBadge } from './offers';
 import { useLook } from '../shopai/widgets';
@@ -11,7 +11,7 @@ import Spin360 from '../components/Spin360';
 import SetBuilder from './SetBuilder';
 import { Approx, AskChips, ReviewSummary, ServicesBox, SizeFinder, SpecTable } from './Textile';
 
-export default function ProductPage({ id, colourId, price: wanted }: { id: string; colourId: string; price: number }) {
+export default function ProductPage({ id, colourId, price: wanted, design: wantedDesign }: { id: string; colourId: string; price: number; design: number | null }) {
   const s = useStore();
   const p = s.products!.find((x) => x.id === id);
   const full: Colour | undefined = p?.colours.find((x) => (x.colour_id ?? '-') === colourId) ?? p?.colours[0];
@@ -20,8 +20,13 @@ export default function ProductPage({ id, colourId, price: wanted }: { id: strin
   const allPrices = full ? pricesOf(full) : [];
   const live = full ? allPrices.filter((v) => full.sizes.some((z) => z.price === v && z.in_stock)) : [];
   const at = allPrices.length > 1 ? (allPrices.includes(wanted) ? wanted : live[0] ?? allPrices[0]) : 0;
-  const colour = useMemo(() => (full && at ? atPrice(full, at) : full), [full, at]);
-  const wishKey = `${id}:${colour?.colour_id ?? ''}${at ? `:${at}` : ''}`;
+  const now = at || allPrices[0];
+  const designs = full ? designsAt(full, now) : [];
+  const choices = full && designs.length ? [...designs, 0].map((d) => ({ d, k: atPrice(full, now, d) })).filter((o) => o.k.sizes.length) : [];
+  const design = choices.length ? (choices.find((o) => o.d === wantedDesign) ?? choices.find((o) => o.k.sizes.some((z) => z.in_stock)) ?? choices[0]).d : 0;
+  const colour = useMemo(() => (full && (at || choices.length) ? atPrice(full, now, design) : full), [full, now, design]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tail = at || choices.length ? `/${now}${choices.length ? `/${design}` : ''}` : '';
+  const wishKey = `${id}:${colour?.colour_id ?? ''}${at || choices.length ? `:${now}${design ? `:d${design}` : ''}` : ''}`;
   const [sizeId, setSizeId] = useState('');
   const [qty, setQty] = useState(1);
   const [warn, setWarn] = useState(false);
@@ -32,7 +37,7 @@ export default function ProductPage({ id, colourId, price: wanted }: { id: strin
   const [peek, setPeek] = useState<Colour | null>(null);
   const btns = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setSizeId(colour?.sizes.length === 1 && colour.sizes[0].in_stock ? colour.sizes[0].variant_id : ''); setQty(1); setWarn(false); if (p) s.seen(p.id); }, [id, colourId, at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSizeId(colour?.sizes.length === 1 && colour.sizes[0].in_stock ? colour.sizes[0].variant_id : ''); setQty(1); setWarn(false); if (p) s.seen(p.id); }, [id, colourId, now, design]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = btns.current; if (!el || !('IntersectionObserver' in window)) return;
     const io = new IntersectionObserver(([e]) => setSticky(!e.isIntersecting && e.boundingClientRect.top < 0));
@@ -42,7 +47,7 @@ export default function ProductPage({ id, colourId, price: wanted }: { id: strin
   if (!p || !colour) return <p className="b-center">{s.t('notFound')}</p>;
 
   const shown = peek ?? colour;
-  const photos = [...shown.photos, ...p.photos];
+  const photos = photosOf(shown, p);
   const mySet = (s.siteX.sets ?? []).find((st) => st.product_ids.includes(p.id) && st.product_ids.length > 1);
   const sz = colour.sizes.find((z) => z.variant_id === sizeId);
   const price = sz?.price ?? Math.min(...colour.sizes.map((z) => z.price));
@@ -55,12 +60,12 @@ export default function ProductPage({ id, colourId, price: wanted }: { id: strin
   const look = aiLook.length ? aiLook.slice(0, 8) : s.cards.filter((c) => c.product.id !== p.id && c.product.category !== p.category && (x?.tags?.length ? sameTag(c) : c.product.group === p.group)).slice(0, 8);
   const similar = similarCards(s.cards, p.id, 12);
   const recent = s.recent.filter((r) => r !== p.id).map((r) => s.cards.find((c) => c.product.id === r)).filter(Boolean).slice(0, 10) as Card[];
-  const url = `${location.origin}${location.pathname}#/p/${p.id}/${colour.colour_id ?? '-'}${at ? `/${at}` : ''}`;
+  const url = `${location.origin}${location.pathname}#/p/${p.id}/${colour.colour_id ?? '-'}${tail}`;
 
   function add(then?: string) {
     if (!sz) { setWarn(true); document.querySelector('.b-sizes')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     s.setCart((cart) => addLine(cart, { variant_id: sz.variant_id, product_id: p!.id, colour_id: colour!.colour_id, name: p!.name, colour: colour!.name,
-      size: sz.size, price: sz.price, mrp: sz.mrp, photo: photos[0] ?? null, qty }));
+      size: sz.size, price: sz.price, mrp: sz.mrp, photo: photos[0] ?? null, qty, ...(design ? { design } : {}) }));
     s.toast(`✓ ${s.t('added')}`);
     if (then) go(then);
   }
@@ -77,7 +82,7 @@ export default function ProductPage({ id, colourId, price: wanted }: { id: strin
         <Gallery photos={photos} spin={shown.spin ?? []} video={x?.video ?? null} alt={`${p.name} ${colour.name}`} text={`${p.name} ${p.category} ${p.group}`} hex={shown.hex} badge={x?.is_new ? s.t('newTag') : null} />
         <div className="b-pdp-info">
           {p.brand && <span className="b-brand">{p.brand}</span>}
-          <h1 className="b-pdp-name">{p.name}</h1>
+          <h1 className="b-pdp-name">{p.name}{design ? ` · ${s.t('design')} ${design}` : ''}</h1>
           {x?.rating ? <a href="#reviews" className="b-rate" onClick={(e) => { e.preventDefault(); document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' }); }}><Stars value={x.rating} /> {x.rating} · {x.reviews} {s.t('reviews').toLowerCase()}</a> : null}
           <p className="b-price big"><b>{rs(price)}</b>{mrp > price && <><s>{s.t('mrp')} {rs(mrp)}</s><em>{offPct(mrp, price)}% OFF</em></>}<Approx paise={price} /></p>
           <p className="b-muted small">{s.t('inclTaxes')}</p>
@@ -90,6 +95,13 @@ export default function ProductPage({ id, colourId, price: wanted }: { id: strin
                 </button>))}
             </div>
           )}
+
+          {choices.length > 1 && (<>
+            <h4>{s.t('designs')}</h4>
+            <div className="m-designs">{choices.map(({ d, k }) => { const ph = photosOf(k, p)[0]; const href = `#/p/${p.id}/${full!.colour_id ?? '-'}/${now}/${d}`; return (
+              <a key={d} href={href} className={`${d === design ? 'on' : ''} ${k.sizes.some((z) => z.in_stock) ? '' : 'oos'}`} aria-current={d === design} onClick={(e) => { e.preventDefault(); location.replace(href); }}>
+                {ph ? <img src={img(ph)} alt="" /> : <Drawn text={`${p.name} ${p.category} ${p.group}`} hex={k.hex} />}<span>{d ? `${s.t('design')} ${d}` : s.t('all')}</span></a>); })}</div>
+          </>)}
 
           {at > 0 && (<>
             <h4>{s.t('otherPrices')}</h4>
@@ -104,7 +116,7 @@ export default function ProductPage({ id, colourId, price: wanted }: { id: strin
               <a key={k.colour_id ?? '-'} href={`#/p/${p.id}/${k.colour_id ?? '-'}`} className={`${k === full ? 'on' : ''} ${k.sizes.some((z) => z.in_stock) ? '' : 'oos'}`} title={k.name} aria-label={k.name}
                 onMouseEnter={() => setPeek(k)} onFocus={() => setPeek(k)} onBlur={() => setPeek(null)}
                 onClick={(e) => { e.preventDefault(); setPeek(null); location.replace(`#/p/${p.id}/${k.colour_id ?? '-'}`); }}>
-                {k.photos[0] ? <img src={img(k.photos[0])} alt="" /> : <i style={{ background: k.hex ?? '#ddd' }} />}</a>))}</div>
+                {k.photos[0] ?? k.item_photos?.[0] ? <img src={img(k.photos[0] ?? k.item_photos![0].path)} alt="" /> : <i style={{ background: k.hex ?? '#ddd' }} />}</a>))}</div>
           </>)}
 
           {colour.sizes.some((z) => z.size) && (<>

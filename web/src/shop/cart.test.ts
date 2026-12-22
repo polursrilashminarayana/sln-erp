@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLine, areaFor, cardsByPrice, cardsOf, countdownParts, deliveryFee, itemsTotal, offPct, orderMessage, setQty, type CartLine, type Product } from './cart';
+import { addLine, areaFor, cardsByPrice, photosOf, cardsOf, countdownParts, deliveryFee, itemsTotal, offPct, orderMessage, setQty, type CartLine, type Product } from './cart';
 
 const line = (o: Partial<CartLine>): CartLine => ({ variant_id: 'v1', product_id: 'p1', colour_id: 'c1', name: 'Leggings', colour: 'Black', size: 'L', price: 22000, mrp: 28000, photo: null, qty: 1, ...o });
 
@@ -47,6 +47,21 @@ describe('cardsByPrice', () => {
     const cards = cardsByPrice([top([size('a', 'S', 15500), size('b', 'L', 33500), size('c', 'L', 44500, false), size('d', 'M', 33500)])]);
     expect(cards.map((c) => [c.price, c.mrp, c.colour.sizes.map((z) => z.size).join(), c.anyInStock])).toEqual([[15500, 20500, 'S', true], [33500, 38500, 'L,M', true], [44500, 49500, 'L', false]]);
     expect(new Set(cards.map((c) => c.key)).size).toBe(3);
+  });
+  it('shows each design at the same price separately, with its own photo and sizes', () => {
+    const p = top([size('a', 'L', 33500), size('b', 'XL', 33500), size('c', 'S', 33500), size('d', 'S', 15500)]); p.photos = ['all.jpg'];
+    p.colours[0].item_photos = [{ path: '1.jpg', ids: ['a', 'b'], design: 1 }, { path: '2.jpg', ids: ['b'], design: 2 }];
+    const show = () => cardsByPrice([p]).map((c) => [c.price, c.design, c.photo, c.colour.sizes.map((z) => z.size).join(), photosOf(c.colour, c.product).length]);
+    expect(show()).toEqual([[15500, undefined, 'all.jpg', 'S', 1], [33500, 1, '1.jpg', 'L,XL', 1], [33500, 2, '2.jpg', 'XL', 1], [33500, 0, 'all.jpg', 'S', 1]]);
+    p.colours[0].sizes[0].price = p.colours[0].sizes[1].price = 34500;   // price changed later: the photos stay with the items
+    expect(show().slice(1)).toEqual([[33500, undefined, 'all.jpg', 'S', 1], [34500, 1, '1.jpg', 'L,XL', 1], [34500, 2, '2.jpg', 'XL', 1]]);
+    expect(new Set(cardsByPrice([p]).map((c) => c.key)).size).toBe(4);
+  });
+  it('keeps two designs of one size as two lines in the bag', () => {
+    const l = { variant_id: 'b', product_id: 'p', colour_id: null, name: 'Open Tops', colour: '', size: 'XL', price: 33500, mrp: 0, photo: null, qty: 1 };
+    const cart = [{ ...l, design: 1 }, { ...l, design: 2 }, { ...l, design: 1 }].reduce(addLine, [] as CartLine[]);
+    expect(cart.map((x) => [x.design, x.qty])).toEqual([[1, 2], [2, 1]]);
+    expect(setQty(cart, 'b#2', 0).map((x) => x.design)).toEqual([1]);
   });
   it('keeps one card when there is one price, and shows a repeated size once, in stock first', () => {
     expect(cardsByPrice([top([size('a', 'S', 15500), size('b', 'M', 15500)])]).map((c) => c.key)).toEqual(['p:']);

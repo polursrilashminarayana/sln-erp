@@ -1,6 +1,6 @@
 // Building blocks for the boutique website: product card, stars, carousel, sheets, quick view, icons.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { addLine, offPct, type Card } from '../shop/cart';
+import { addLine, offPct, photosOf, type Card } from '../shop/cart';
 import { cardHref, img, rs } from './api';
 import { useStore } from './store';
 import { cardText, Drawn } from './art';
@@ -18,7 +18,7 @@ export function ProductCard({ c }: { c: Card }) {
   const s = useStore();
   const x = s.extra.get(c.product.id);
   const off = offPct(c.mrp, c.price);
-  const photos = [...c.colour.photos, ...c.product.photos];
+  const photos = photosOf(c.colour, c.product);
   const live = c.colour.sizes.filter((z) => z.in_stock);
   const left = live.reduce((a, z) => a + (x?.left?.[z.variant_id] ?? 99), 0);   // pieces left in all sizes of this card
   const best = (x?.sold ?? 0) >= 5;
@@ -40,7 +40,7 @@ export function ProductCard({ c }: { c: Card }) {
         onClick={() => { s.toggleWish(c.key); if (!wished) s.toast(s.t('saved') + ' ♥'); }}>{wished ? '♥' : '♡'}</button>
       <a href={href} className="b-info">
         {c.product.brand && <span className="b-brand">{c.product.brand}</span>}
-        <span className="b-name">{c.product.name}{c.colour.name ? ` · ${c.colour.name}` : ''}</span>
+        <span className="b-name">{c.product.name}{c.colour.name ? ` · ${c.colour.name}` : ''}{c.design ? ` · ${s.t('design')} ${c.design}` : ''}</span>
         {live.some((z) => z.size) && <span className="m-sizes">{[...new Set(live.map((z) => z.size).filter(Boolean))].join(' · ')}</span>}
         {x?.rating ? <span className="b-rate"><Stars value={x.rating} size={12} /> <small>({x.reviews})</small></span> : null}
         <span className="b-price"><b>{rs(c.price)}</b>{c.mrp > c.price && <><s>{rs(c.mrp)}</s><em>{off}% off</em></>}</span>
@@ -99,12 +99,12 @@ export function QuickView() {
   const [size, setSize] = useState('');
   useEffect(() => { setSize(c?.colour.sizes.length === 1 && c.colour.sizes[0].in_stock ? c.colour.sizes[0].variant_id : ''); }, [c]);
   if (!c) return null;
-  const photos = [...c.colour.photos, ...c.product.photos];
+  const photos = photosOf(c.colour, c.product);
   const sz = c.colour.sizes.find((z) => z.variant_id === size);
   const add = () => {
     if (!sz) return;
     s.setCart((cart) => addLine(cart, { variant_id: sz.variant_id, product_id: c.product.id, colour_id: c.colour.colour_id, name: c.product.name, colour: c.colour.name,
-      size: sz.size, price: sz.price, mrp: sz.mrp, photo: photos[0] ?? null, qty: 1 }));
+      size: sz.size, price: sz.price, mrp: sz.mrp, photo: photos[0] ?? null, qty: 1, ...(c.design ? { design: c.design } : {}) }));
     s.toast(s.t('added')); s.setQuick(null);
   };
   return (
@@ -115,6 +115,7 @@ export function QuickView() {
           {c.product.brand && <span className="b-brand">{c.product.brand}</span>}
           <h3 className="b-qv-name">{c.product.name}</h3>
           <p className="b-price big"><b>{rs(sz?.price ?? c.price)}</b>{(sz?.mrp ?? c.mrp) > (sz?.price ?? c.price) && <s>{rs(sz?.mrp ?? c.mrp)}</s>}</p>
+          {c.design ? <p className="b-muted">{s.t('design')} {c.design}</p> : null}
           {c.colour.name && <p className="b-muted">{s.t('colour')}: {c.colour.name}</p>}
           <div className="b-sizes">{c.colour.sizes.map((z) => <button key={z.variant_id} disabled={!z.in_stock} className={z.variant_id === size ? 'on' : ''} onClick={() => setSize(z.variant_id)}>{z.size || '—'}</button>)}</div>
           <button className="b-btn wide" disabled={!sz} onClick={add}>{sz ? s.t('addToCart') : s.t('chooseSize')}</button>

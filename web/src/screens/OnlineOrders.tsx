@@ -1,3 +1,4 @@
+import { shopImageUrl } from '../lib/image';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
@@ -7,7 +8,7 @@ import { whatsappUrl } from '../components/Receipt';
 import { CourierBox, CourierSetup, type CourierCfg, type Ship } from '../components/Courier';
 
 type Status = 'new' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled';
-interface Line { id: number; description: string; qty: number; price: number; mrp: number; variant_id: string }
+interface Line { id: number; description: string; qty: number; price: number; mrp: number; variant_id: string; design?: number | null }
 interface Order {
   id: string; order_no: string; track_key: string; name: string; mobile: string; address: string | null; city: string | null; pincode: string | null;
   delivery: 'courier' | 'pickup'; payment: 'upi' | 'cod' | 'bank'; country?: string | null; payment_status: 'pending' | 'paid' | 'cod'; payment_ref: string | null;
@@ -121,7 +122,7 @@ function Detail({ o, staff, counters, courierReady, onDone }: { o: Order; staff:
       {o.delivery === 'courier' ? <p className="small">{o.address}, {o.city} – {o.pincode}</p> : <p className="small">🏬 {t('shopPickup')}</p>}
       {o.note && <p className="small">💬 {o.note}</p>}
       <table className="list small"><tbody>
-        {o.online_order_line.map((l) => <tr key={l.id}><td>{l.description}</td><td className="num">× {l.qty}</td><td className="num">{rs(l.price * l.qty)}</td></tr>)}
+        {o.online_order_line.map((l) => <tr key={l.id}><td>{l.design ? <DesignPhoto variantId={l.variant_id} design={l.design} /> : null}{l.description}</td><td className="num">× {l.qty}</td><td className="num">{rs(l.price * l.qty)}</td></tr>)}
         {(o.discount ?? 0) > 0 && <tr><td>{t('billDiscount')}{o.coupon_code && o.coupon_code.length <= 20 ? ` · ${o.coupon_code}` : ''}</td><td /><td className="num">− {rs(o.discount!)}</td></tr>}
         {o.delivery_fee > 0 && <tr><td>{t('deliveryCharge')}</td><td /><td className="num">{rs(o.delivery_fee)}</td></tr>}
         {o.cod_fee > 0 && <tr><td>{t('codCharge')}</td><td /><td className="num">{rs(o.cod_fee)}</td></tr>}
@@ -163,4 +164,11 @@ function Detail({ o, staff, counters, courierReady, onDone }: { o: Order; staff:
       <ul className="small muted timeline">{o.timeline.map((e, i) => <li key={i}>{inDateTime(e.at)} — {t(`os_${e.status}` as never) || e.status}{e.note ? ` · ${e.note}` : ''}{e.by ? ` (${e.by})` : ''}</li>)}</ul>
     </div>
   );
+}
+
+/** Photo of the design the customer chose, so the right one is packed. */
+function DesignPhoto({ variantId, design }: { variantId: string; design: number }) {
+  const [path, setPath] = useState<string | null>(null);
+  useEffect(() => { void supabase.from('product_photo').select('path').eq('design', design).contains('variant_ids', [variantId]).order('sort_order').limit(1).maybeSingle().then(({ data }) => setPath((data as { path: string } | null)?.path ?? null)); }, [variantId, design]);
+  return path ? <a href={shopImageUrl(path)} target="_blank" rel="noreferrer"><img className="thumb" src={shopImageUrl(path)} alt={`Design ${design}`} style={{ marginRight: 8, verticalAlign: 'middle' }} /></a> : null;
 }

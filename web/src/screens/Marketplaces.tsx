@@ -254,7 +254,7 @@ function Listing({ cfg, counters, onMsg }: { cfg: Cfg; counters: { id: string; b
       fetchAll<CatalogueRow>((a, z) => supabase.from('catalogue').select('*').eq('is_active', true).order('product_name').order('sku').range(a, z)),
       fetchAll<{ variant_id: string; qty: number }>((a, z) => supabase.from('stock_balance').select('variant_id,qty').eq('branch_id', branchId).order('variant_id').range(a, z)),
       fetchAll<{ id: string; description: string | null; web_description: string | null; web_visible: boolean }>((a, z) => supabase.from('product').select('id,description,web_description,web_visible').order('id').range(a, z)),
-      fetchAll<{ product_id: string; colour_id: string | null; path: string; sort_order: number }>((a, z) => supabase.from('product_photo').select('product_id,colour_id,path,sort_order').eq('kind', 'photo').order('sort_order').range(a, z)),
+      fetchAll<{ product_id: string; colour_id: string | null; path: string; sort_order: number; variant_ids: string[] | null }>((a, z) => supabase.from('product_photo').select('product_id,colour_id,path,sort_order,variant_ids').eq('kind', 'photo').order('sort_order').range(a, z)),
       loadMasters(),
     ]);
     const rules = new Map(m.rules.map((r) => [r.id, r]));
@@ -271,7 +271,9 @@ function Listing({ cfg, counters, onMsg }: { cfg: Cfg; counters: { id: string; b
       const head = ['SKU', 'Group ID', 'Title', 'Brand', 'Category', 'Colour', 'Size', 'MRP', 'Selling price', 'GST %', 'HSN', 'Stock', 'Description', 'Barcode', 'Image 1', 'Image 2', 'Image 3', 'Image 4'];
       const body = rows.map((r) => {
         const p = pr.get(r.product_id);
-        const imgs = photos.filter((x) => x.product_id === r.product_id && (!x.colour_id || x.colour_id === r.colour_id)).slice(0, 4).map((x) => shopImageUrl(x.path));
+        const fits = photos.filter((x) => x.product_id === r.product_id && (!x.colour_id || x.colour_id === r.colour_id));
+        const own = fits.filter((x) => x.variant_ids?.includes(r.variant_id));
+        const imgs = (own.length ? own : fits.filter((x) => !x.variant_ids)).slice(0, 4).map((x) => shopImageUrl(x.path));
         const sell = mpPrice(r.price_paise, r.mrp_paise, cfg.channels[c].markup_pct);
         const rule = r.tax_rule_id ? rules.get(r.tax_rule_id) : undefined;
         return [r.sku, r.product_id.slice(0, 8), [r.brand, r.product_name, r.colour].filter(Boolean).join(' '), r.brand ?? 'Generic', r.category, r.colour ?? '', r.size,
