@@ -122,7 +122,7 @@ function BagLine({ l }: { l: CartLine }) {
   const s = useStore();
   return (
     <div className="b-line">
-      <a href={`#/p/${l.product_id}/${l.colour_id ?? '-'}`}>{l.photo ? <img src={img(l.photo)} alt="" /> : <img src={LOGO} alt="" className="ph" />}</a>
+      <a href={`#/p/${l.product_id}/${l.colour_id ?? '-'}/${l.price}`}>{l.photo ? <img src={img(l.photo)} alt="" /> : <img src={LOGO} alt="" className="ph" />}</a>
       <div>
         <b>{l.name}</b>
         <span className="b-muted">{[l.colour, l.size].filter(Boolean).join(' · ')}</span>

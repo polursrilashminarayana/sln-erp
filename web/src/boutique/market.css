@@ -80,3 +80,7 @@ html { scroll-behavior: auto; }
   .b-info { padding: 8px 9px 0; } .m-add { margin-inline: 9px; font-size: 15px; }
 }
 @media (max-width: 480px) { .m-quad, .m-quad.n2, .m-quad.n3 { grid-template-columns: 1fr; } }
+
+/* one product at several prices: each price is its own card; the product page links the prices */
+.m-sizes { font-size: 14px; color: var(--muted); font-weight: 600; }
+.m-prices { display: flex; flex-wrap: wrap; gap: 8px; } .m-prices a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1.5px solid #b9a9c4; border-radius: 8px; font-weight: 700; color: var(--ink); } .m-prices a.on { background: var(--plum); border-color: var(--plum); color: #fff; }

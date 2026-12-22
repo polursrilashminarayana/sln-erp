@@ -24,7 +24,7 @@ export interface Site {
 export interface CartLine { variant_id: string; product_id: string; colour_id: string | null; name: string; colour: string; size: string; price: number; mrp: number; photo: string | null; qty: number }
 
 /** One card per colour (each colour of a product shows on its own, with its sizes). */
-export interface Card { key: string; product: Product; colour: Colour; photo: string | null; price: number; mrp: number; anyInStock: boolean }
+export interface Card { key: string; product: Product; colour: Colour; photo: string | null; price: number; mrp: number; anyInStock: boolean; at?: number }
 export function cardsOf(products: Product[]): Card[] {
   const out: Card[] = [];
   for (const p of products) for (const c of p.colours) {
@@ -34,6 +34,28 @@ export function cardsOf(products: Product[]): Card[] {
       anyInStock: c.sizes.some((s) => s.in_stock) });
   }
   return out;
+}
+
+/** The different selling prices of one colour, lowest first. */
+export const pricesOf = (c: Colour): number[] => [...new Set(c.sizes.map((s) => s.price))].sort((a, b) => a - b);
+
+/** Only the sizes sold at this price; a size kept under two SKUs at the same price shows once (the one in stock). */
+export function atPrice(c: Colour, price: number): Colour {
+  const by = new Map<string, Size>();
+  for (const s of c.sizes) if (s.price === price && (!by.has(s.size) || (!by.get(s.size)!.in_stock && s.in_stock))) by.set(s.size, s);
+  return { ...c, sizes: [...by.values()] };
+}
+
+/** Like cardsOf, but a product sold at several prices gets a separate card for each price, with that price's own sizes. */
+export function cardsByPrice(products: Product[]): Card[] {
+  return cardsOf(products).flatMap((card) => {
+    const prices = pricesOf(card.colour);
+    if (prices.length < 2) return [card];
+    return prices.map((at) => {
+      const colour = atPrice(card.colour, at);
+      return { ...card, key: `${card.key}:${at}`, colour, price: at, mrp: Math.max(...colour.sizes.map((s) => s.mrp)), anyInStock: colour.sizes.some((s) => s.in_stock), at };
+    });
+  });
 }
 
 export const offPct = (mrp: number, price: number) => (mrp > price && mrp > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0);

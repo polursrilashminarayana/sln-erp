@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { countdownParts, offPct, type Card } from '../shop/cart';
-import { img, LOGO, rs, wa } from './api';
+import { cardHref, img, LOGO, rs, wa } from './api';
 import { offerBadge } from './offers';
 import { useStore } from './store';
 import { cardText, Drawn, Scene } from './art';
@@ -56,7 +56,7 @@ export default function Home() {
 
       {panels.length > 1 && <div className="m-band m-soft"><div className={`m-quad n${panels.length}`}>{panels.map(({ g, list }) => (
         <div key={g}><h3>{g}</h3><div className="q">{list.map((c) => (
-          <a key={c.key} href={`#/p/${c.product.id}/${c.colour.colour_id ?? '-'}`}><span>{c.photo ? <img src={img(c.photo)} alt="" loading="lazy" /> : <Drawn text={cardText(c)} hex={c.colour.hex} />}</span>{c.product.name}</a>))}</div>
+          <a key={c.key} href={cardHref(c)}><span>{c.photo ? <img src={img(c.photo)} alt="" loading="lazy" /> : <Drawn text={cardText(c)} hex={c.colour.hex} />}</span>{c.product.name}</a>))}</div>
           <a className="b-link" href={`#/c/${encodeURIComponent(g)}`}>{s.t('seeMore')}</a></div>))}</div></div>}
 
       {budgets.length > 1 && <section className="b-sec"><h2 className="b-h2">{s.t('budget')}</h2>
@@ -93,7 +93,7 @@ export default function Home() {
                   <small>{s.t('lookbook')}</small><h3>{l.title}</h3>{l.text && <p>{l.text}</p>}
                   <h4>{s.t('shopLook')}</h4>
                   <div className="b-look-items">{items.map((c) => (
-                    <a key={c.key} href={`#/p/${c.product.id}/${c.colour.colour_id ?? '-'}`}>
+                    <a key={c.key} href={cardHref(c)}>
                       {c.photo ? <img src={img(c.photo)} alt="" loading="lazy" /> : <img src={LOGO} alt="" />}
                       <span>{c.product.name}<b>{rs(c.price)}</b></span>
                     </a>))}</div>

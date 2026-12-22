@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { areaFor, itemsCount } from '../shop/cart';
 import type { SLang } from '../shop/i18n';
-import { go, img, load, LOGO, save, wa } from './api';
+import { cardHref, go, img, load, LOGO, save, wa } from './api';
 import { PhotoSearch, useAiSearch } from '../shopai/widgets';
 import { ChatBubble } from '../shopai/Support';
 import { cardsFor } from '../shopai/api';
@@ -18,12 +18,12 @@ import { listen, speechSupported } from '../lib/voice';
 import { CartPage, Checkout, Done, Track } from './Bag';
 import Account from './Account';
 
-export type Route = { page: 'home' | 'look' | 'book' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string };
+export type Route = { page: 'home' | 'look' | 'book' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string; c?: string };
 function parse(): Route {
-  const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  const [p, a, b, c] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   if (p === 'c' || p === 'k' || p === 'under' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
   if (p === 'new' || p === 'sale' || p === 'all' || p === 'best') return { page: 'list', a: p };
-  if (p === 'p') return { page: 'product', a, b };
+  if (p === 'p') return { page: 'product', a, b, c };
   if (p === 'look') return { page: 'look', a };
   if (p === 'book') return { page: 'book', a };
   if (p === 'wish' && a) return { page: 'wish', a };
@@ -59,7 +59,7 @@ export default function App() {
     : !s.site.open ? <div className="b-center"><p>{s.t('closed')}</p><a className="b-btn" href={wa(s.site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">WhatsApp</a></div>
     : route.page === 'home' ? <Home />
     : route.page === 'list' ? <Listing mode={route.a!} value={route.b ?? ''} />
-    : route.page === 'product' ? <ProductPage key={pin} id={route.a!} colourId={route.b ?? ''} />
+    : route.page === 'product' ? <ProductPage key={pin} id={route.a!} colourId={route.b ?? ''} price={Number(route.c) || 0} />
     : route.page === 'look' ? <LookPage index={Number(route.a) || 0} />
     : route.page === 'book' ? <BookPage productId={route.a} />
     : route.page === 'cart' ? <CartPage />
@@ -215,7 +215,7 @@ function SearchOverlay({ onClose }: { onClose: () => void }) {
       <p className="b-search-photo"><PhotoSearch lang={s.lang} onResult={(ids, seen) => { setPhotoHit(ids, seen); onClose(); go(`#/photo/${Date.now()}`); }} />
         {!local.length && ai.res?.understood && <small> ✨ {aiT(s.lang)('youMeant')}: {ai.res.understood}</small>}</p>
       {live.length > 0 ? <div className="b-search-live">{live.map((c) => (
-        <a key={c.key} href={`#/p/${c.product.id}/${c.colour.colour_id ?? '-'}`} onClick={onClose}>
+        <a key={c.key} href={cardHref(c)} onClick={onClose}>
           {c.photo ? <img src={img(c.photo)} alt="" /> : <img src={LOGO} alt="" />}
           <span>{c.product.name}<small>{c.colour.name}</small></span>
         </a>))}</div> : (
@@ -240,7 +240,7 @@ function Policy({ which }: { which: string }) {
 function Wish({ shared }: { shared?: string }) {
   const s = useStore();
   const keys = shared ? shared.split(',') : s.wish;
-  const list = s.cards.filter((x) => keys.includes(x.key));
+  const list = s.cards.filter((x) => keys.includes(x.key) || (!!x.at && keys.includes(x.key.replace(/:\d+$/, ''))));
   const link = `${location.origin}${location.pathname}#/wish/${s.wish.join(',')}`;
   return <section className="b-page"><h1 className="b-h1">{shared ? s.t('sharedWish') : s.t('wishlist')} <small>{list.length}</small></h1>
     {!shared && list.length > 0 && <p><a className="b-btn ghost small" href={`https://wa.me/?text=${encodeURIComponent(`${s.t('myWishlist')}: ${link}`)}`} target="_blank" rel="noreferrer">💬 {s.t('shareWish')}</a></p>}

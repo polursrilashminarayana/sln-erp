@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { addLine, areaFor, deliveryFee, offPct, type Card, type Colour } from '../shop/cart';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { addLine, areaFor, atPrice, pricesOf, deliveryFee, offPct, type Card, type Colour } from '../shop/cart';
 import { call, go, img, rs, wa, youtubeEmbed, type Reviews } from './api';
 import { offerBadge } from './offers';
 import { useLook } from '../shopai/widgets';
@@ -11,11 +11,17 @@ import Spin360 from '../components/Spin360';
 import SetBuilder from './SetBuilder';
 import { Approx, AskChips, ReviewSummary, ServicesBox, SizeFinder, SpecTable } from './Textile';
 
-export default function ProductPage({ id, colourId }: { id: string; colourId: string }) {
+export default function ProductPage({ id, colourId, price: wanted }: { id: string; colourId: string; price: number }) {
   const s = useStore();
   const p = s.products!.find((x) => x.id === id);
-  const colour: Colour | undefined = p?.colours.find((x) => (x.colour_id ?? '-') === colourId) ?? p?.colours[0];
+  const full: Colour | undefined = p?.colours.find((x) => (x.colour_id ?? '-') === colourId) ?? p?.colours[0];
   const x = s.extra.get(id);
+  // sold at several prices: each price is its own item, with its own sizes
+  const allPrices = full ? pricesOf(full) : [];
+  const live = full ? allPrices.filter((v) => full.sizes.some((z) => z.price === v && z.in_stock)) : [];
+  const at = allPrices.length > 1 ? (allPrices.includes(wanted) ? wanted : live[0] ?? allPrices[0]) : 0;
+  const colour = useMemo(() => (full && at ? atPrice(full, at) : full), [full, at]);
+  const wishKey = `${id}:${colour?.colour_id ?? ''}${at ? `:${at}` : ''}`;
   const [sizeId, setSizeId] = useState('');
   const [qty, setQty] = useState(1);
   const [warn, setWarn] = useState(false);
@@ -26,7 +32,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
   const [peek, setPeek] = useState<Colour | null>(null);
   const btns = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setSizeId(colour?.sizes.length === 1 && colour.sizes[0].in_stock ? colour.sizes[0].variant_id : ''); setQty(1); setWarn(false); if (p) s.seen(p.id); }, [id, colourId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSizeId(colour?.sizes.length === 1 && colour.sizes[0].in_stock ? colour.sizes[0].variant_id : ''); setQty(1); setWarn(false); if (p) s.seen(p.id); }, [id, colourId, at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = btns.current; if (!el || !('IntersectionObserver' in window)) return;
     const io = new IntersectionObserver(([e]) => setSticky(!e.isIntersecting && e.boundingClientRect.top < 0));
@@ -49,7 +55,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
   const look = aiLook.length ? aiLook.slice(0, 8) : s.cards.filter((c) => c.product.id !== p.id && c.product.category !== p.category && (x?.tags?.length ? sameTag(c) : c.product.group === p.group)).slice(0, 8);
   const similar = similarCards(s.cards, p.id, 12);
   const recent = s.recent.filter((r) => r !== p.id).map((r) => s.cards.find((c) => c.product.id === r)).filter(Boolean).slice(0, 10) as Card[];
-  const url = `${location.origin}${location.pathname}#/p/${p.id}/${colour.colour_id ?? '-'}`;
+  const url = `${location.origin}${location.pathname}#/p/${p.id}/${colour.colour_id ?? '-'}${at ? `/${at}` : ''}`;
 
   function add(then?: string) {
     if (!sz) { setWarn(true); document.querySelector('.b-sizes')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
@@ -85,10 +91,17 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
             </div>
           )}
 
+          {at > 0 && (<>
+            <h4>{s.t('otherPrices')}</h4>
+            <div className="m-prices">{allPrices.filter((v) => v === at || live.includes(v)).map((v) => (
+              <a key={v} href={`#/p/${p.id}/${colour.colour_id ?? '-'}/${v}`} className={v === at ? 'on' : ''} aria-current={v === at}
+                onClick={(e) => { e.preventDefault(); location.replace(`#/p/${p.id}/${colour.colour_id ?? '-'}/${v}`); }}>{rs(v)}</a>))}</div>
+          </>)}
+
           {p.colours.length > 1 && (<>
-            <h4>{s.t('colour')}: <span>{shown.name}</span>{peek && peek !== colour && <small className="b-muted"> · {s.t('tapToChoose')}</small>}</h4>
+            <h4>{s.t('colour')}: <span>{shown.name}</span>{peek && peek !== full && <small className="b-muted"> · {s.t('tapToChoose')}</small>}</h4>
             <div className="b-colours" onMouseLeave={() => setPeek(null)}>{p.colours.map((k) => (
-              <a key={k.colour_id ?? '-'} href={`#/p/${p.id}/${k.colour_id ?? '-'}`} className={`${k === colour ? 'on' : ''} ${k.sizes.some((z) => z.in_stock) ? '' : 'oos'}`} title={k.name} aria-label={k.name}
+              <a key={k.colour_id ?? '-'} href={`#/p/${p.id}/${k.colour_id ?? '-'}`} className={`${k === full ? 'on' : ''} ${k.sizes.some((z) => z.in_stock) ? '' : 'oos'}`} title={k.name} aria-label={k.name}
                 onMouseEnter={() => setPeek(k)} onFocus={() => setPeek(k)} onBlur={() => setPeek(null)}
                 onClick={(e) => { e.preventDefault(); setPeek(null); location.replace(`#/p/${p.id}/${k.colour_id ?? '-'}`); }}>
                 {k.photos[0] ? <img src={img(k.photos[0])} alt="" /> : <i style={{ background: k.hex ?? '#ddd' }} />}</a>))}</div>
@@ -117,7 +130,7 @@ export default function ProductPage({ id, colourId }: { id: string; colourId: st
               <button className="b-btn ghost" onClick={() => add()}>👜 {s.t('addToCart')}</button>
               <button className="b-btn" onClick={() => add('#/checkout')}>{s.t('buyNow')}</button>
             </> : <button className="b-btn" onClick={() => setNotify(colour.sizes[0]?.variant_id ?? null)}>🔔 {s.t('notifyMe')}</button>}
-            <button className={`b-icon-btn ${s.wish.includes(`${p.id}:${colour.colour_id ?? ''}`) ? 'on' : ''}`} aria-label={s.t('wishlist')} onClick={() => s.toggleWish(`${p.id}:${colour.colour_id ?? ''}`)}>{s.wish.includes(`${p.id}:${colour.colour_id ?? ''}`) ? '♥' : '♡'}</button>
+            <button className={`b-icon-btn ${s.wish.includes(wishKey) ? 'on' : ''}`} aria-label={s.t('wishlist')} onClick={() => s.toggleWish(wishKey)}>{s.wish.includes(wishKey) ? '♥' : '♡'}</button>
           </div>
 
           <div className="b-deliv">

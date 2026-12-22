@@ -1,7 +1,7 @@
 // Building blocks for the boutique website: product card, stars, carousel, sheets, quick view, icons.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { addLine, offPct, type Card } from '../shop/cart';
-import { img, productHref, rs } from './api';
+import { cardHref, img, rs } from './api';
 import { useStore } from './store';
 import { cardText, Drawn } from './art';
 
@@ -19,9 +19,10 @@ export function ProductCard({ c }: { c: Card }) {
   const x = s.extra.get(c.product.id);
   const off = offPct(c.mrp, c.price);
   const photos = [...c.colour.photos, ...c.product.photos];
-  const left = x?.left ? Math.min(...c.colour.sizes.map((z) => x.left?.[z.variant_id] ?? 99)) : 99;
+  const live = c.colour.sizes.filter((z) => z.in_stock);
+  const left = live.reduce((a, z) => a + (x?.left?.[z.variant_id] ?? 99), 0);   // pieces left in all sizes of this card
   const best = (x?.sold ?? 0) >= 5;
-  const href = productHref(c.product, c.colour.colour_id);
+  const href = cardHref(c);
   const wished = s.wish.includes(c.key);
   return (
     <article className={`b-card ${c.anyInStock ? '' : 'oos'}`}>
@@ -40,6 +41,7 @@ export function ProductCard({ c }: { c: Card }) {
       <a href={href} className="b-info">
         {c.product.brand && <span className="b-brand">{c.product.brand}</span>}
         <span className="b-name">{c.product.name}{c.colour.name ? ` · ${c.colour.name}` : ''}</span>
+        {live.some((z) => z.size) && <span className="m-sizes">{[...new Set(live.map((z) => z.size).filter(Boolean))].join(' · ')}</span>}
         {x?.rating ? <span className="b-rate"><Stars value={x.rating} size={12} /> <small>({x.reviews})</small></span> : null}
         <span className="b-price"><b>{rs(c.price)}</b>{c.mrp > c.price && <><s>{rs(c.mrp)}</s><em>{off}% off</em></>}</span>
         {c.product.colours.length > 1 && <span className="b-swatch">{c.product.colours.slice(0, 5).map((k) => <i key={k.colour_id ?? '-'} style={{ background: k.hex ?? '#ccc' }} title={k.name} />)}
@@ -116,7 +118,7 @@ export function QuickView() {
           {c.colour.name && <p className="b-muted">{s.t('colour')}: {c.colour.name}</p>}
           <div className="b-sizes">{c.colour.sizes.map((z) => <button key={z.variant_id} disabled={!z.in_stock} className={z.variant_id === size ? 'on' : ''} onClick={() => setSize(z.variant_id)}>{z.size || '—'}</button>)}</div>
           <button className="b-btn wide" disabled={!sz} onClick={add}>{sz ? s.t('addToCart') : s.t('chooseSize')}</button>
-          <a className="b-link" href={productHref(c.product, c.colour.colour_id)} onClick={() => s.setQuick(null)}>{s.t('viewDetails')} →</a>
+          <a className="b-link" href={cardHref(c)} onClick={() => s.setQuick(null)}>{s.t('viewDetails')} →</a>
         </div>
       </div>
     </Sheet>

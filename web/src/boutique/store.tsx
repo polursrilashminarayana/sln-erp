@@ -1,6 +1,6 @@
 // Shared state for the boutique website: catalogue, extras, cart, wishlist, coupon, login, language.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { cardsOf, type Card, type CartLine, type Product, type Site } from '../shop/cart';
+import { cardsByPrice, type Card, type CartLine, type Product, type Site } from '../shop/cart';
 import type { SLang } from '../shop/i18n';
 import { call, getSession, load, loadExtras, save, setSession, type Extra, type Review, type Session, type SiteExtra } from './api';
 import { DICT, fill, type Key } from './i18n';
@@ -54,7 +54,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => { localStorage.setItem('shop.lang', lang); document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (toastMsg) { const id = setTimeout(() => setToast(''), 2400); return () => clearTimeout(id); } }, [toastMsg]);
 
-  const cards = useMemo(() => cardsOf(products ?? []), [products]);
+  const cards = useMemo(() => cardsByPrice(products ?? []), [products]);
   const groups = useMemo(() => [...new Set((products ?? []).map((p) => p.group))], [products]);
   const value: Store = {
     t: (k, v) => (v ? fill(DICT[lang][k] ?? DICT.en[k], v) : DICT[lang][k] ?? DICT.en[k]), lang, setLang,

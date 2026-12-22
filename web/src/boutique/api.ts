@@ -75,4 +75,6 @@ export function youtubeEmbed(url: string): string | null {
   return m ? `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0&modestbranding=1` : null;
 }
 
+/** Link to a card: product, colour and, when the product has several prices, the price. */
+export const cardHref = (c: Card) => `#/p/${c.product.id}/${c.colour.colour_id ?? '-'}${c.at ? `/${c.at}` : ''}`;
 export const productHref = (p: Product | { id: string }, colourId?: string | null) => `#/p/${p.id}/${colourId ?? '-'}`;
