@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { countdownParts, offPct, type Card } from '../shop/cart';
-import { cardHref, img, LOGO, rs, wa } from './api';
+import { cardHref, img, LOGO, rs } from './api';
 import { offerBadge } from './offers';
 import { useStore } from './store';
-import { cardText, Scene } from './art';
+import { Scene } from './art';
 import { forYou, VideoBand } from './Textile';
+import { RichAsk, RichCollections, RichHero, RichShop } from './Rich';
 import { Carousel, Grid, mixed, Pic, ProductCard, Reveal, Stars } from './ui';
 
 export default function Home() {
@@ -44,6 +45,7 @@ export default function Home() {
         </div>
       )}
 
+      <RichCollections />
       <Countdown />
       {tiles.length > 2 && <Carousel title={s.t('deals')} link="#/sale">{tiles.map(({ c, low, off }) => (
         <a key={c.key} className="f-tile" href={cardHref(c)}><span><Pic c={c} /></span>{c.product.name}<b>{s.t('from', { x: rs(low) })}</b><em>{s.t('upTo', { n: off })}</em></a>))}</Carousel>}
@@ -121,50 +123,30 @@ export default function Home() {
       <Reveal><section className="b-sec"><h2 className="b-h2 center">{s.t('exploreAll')}</h2><Grid list={mixed(s.cards).slice(0, 24)} />
         {s.cards.length > 24 && <p className="b-center-row"><a className="b-btn ghost" href="#/all">{s.t('viewAll')} ({s.cards.length})</a></p>}</section></Reveal>
 
-      <Reveal><section className="b-visit">
-        <div>
-          <small>{s.t('visit')}</small>
-          <h2>{s.t('visitStore')}</h2>
-          <p>{site.shop?.address}{site.shop?.district ? `, ${site.shop.district}${/district/i.test(site.shop.district) ? '' : ' District'}` : ''}{site.shop?.pincode ? ` – ${site.shop.pincode}` : ''}</p>
-          {s.siteX.hours && <p>🕖 {s.siteX.hours}</p>}
-          <div className="b-visit-btns">
-            <a className="b-btn" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Sri Lashmi Narayana Silks Polur')}`} target="_blank" rel="noreferrer">📍 {s.t('directions')}</a>
-            {site.shop?.phone && <a className="b-btn ghost" href={`tel:+91${site.shop.phone.replace(/\D/g, '').slice(-10)}`}>📞 {s.t('call')}</a>}
-          </div>
-        </div>
-        <div className="b-join">
-          <p>{s.t('joinWa')}</p>
-          <a className="b-btn wa" href={wa(site.whatsapp, 'Hello, please add me to your new arrivals & offers list')} target="_blank" rel="noreferrer">💬 {s.t('joinWaBtn')}</a>
-        </div>
-      </section></Reveal>
+      <RichAsk />
+      <RichShop />
     </>
   );
 }
 
-/** Home banners: the festival banner and photo banners set in the ERP come first; the drawn ones fill in when there are none. */
+/** Home banners: the festival banner and photo banners set in the ERP come first; the rich showroom banner shows when there are none. */
 function Hero() {
   const s = useStore();
   const h = s.siteX.hero;
-  const find = (re: RegExp): string => { const g = s.cards.find((c) => re.test(cardText(c).toLowerCase())); return g ? `#/k/${encodeURIComponent(g.product.category)}` : '#/all'; };
   const own = [
-    ...(h?.on && h.title ? [{ title: h.title, sub: h.subtitle ?? '', cta: h.cta, link: h.link || '#/all', photo: h.fg ?? h.bg ?? null, scene: 0 }] : []),
-    ...(s.site!.banners ?? []).map((b) => ({ title: b.title ?? '', sub: '', cta: undefined, link: b.link || '#/all', photo: b.path as string | null, scene: 0 })),
+    ...(h?.on && h.title ? [{ title: h.title, sub: h.subtitle ?? '', cta: h.cta, link: h.link || '#/all', photo: h.fg ?? h.bg ?? null }] : []),
+    ...(s.site!.banners ?? []).map((b) => ({ title: b.title ?? '', sub: '', cta: undefined, link: b.link || '#/all', photo: b.path as string | null })),
   ];
-  const has = (re: RegExp) => s.cards.some((c) => re.test(cardText(c).toLowerCase()));
-  const drawn = [
-    { title: s.t('heroSarees'), sub: s.t('heroSareesSub'), cta: undefined, link: find(/saree|sari|pattu/), photo: null, scene: 0, show: has(/saree|sari|pattu/) },
-    { title: s.t('heroWear'), sub: s.t('heroWearSub'), cta: undefined, link: '#/all', photo: null, scene: 1, show: true },
-    { title: s.t('heroFamily'), sub: s.t('heroFamilySub'), cta: undefined, link: '#/all', photo: null, scene: 2, show: has(/\bmen|shirt|dhoti|veshti/) && has(/kid|boy|girl|frock/) },
-  ].filter((x) => x.show);   // a banner never promises something that is not in the shop
-  const slides = own.length ? own : drawn;
+  const slides = own;
   const box = useRef<HTMLDivElement>(null);
   const move = (d: number) => { const el = box.current; if (!el) return; const i = Math.round(el.scrollLeft / el.clientWidth); el.scrollTo({ left: ((i + d + slides.length) % slides.length) * el.clientWidth, behavior: 'smooth' }); };
+  if (!own.length) return <RichHero />;
   return (
     <section className="m-hero" aria-label="Sri Lashmi Narayana Silks & Readymades">
       <div className="m-slides" ref={box}>{slides.map((x, i) => (
-        <div key={i} className={`m-slide c${x.photo ? i % 3 : x.scene} ${x.title ? '' : 'full'}`}>
+        <div key={i} className={`m-slide c${i % 3} ${x.title ? '' : 'full'}`}>
           {x.title && <div>{i ? <h2>{x.title}</h2> : <h1>{x.title}</h1>}{x.sub && <p>{x.sub}</p>}<a className="b-btn gold" href={x.link}>{x.cta || s.t('shopNow')}</a></div>}
-          {x.photo ? <a className="m-shot" href={x.link}><img src={img(x.photo)} alt={x.title} /></a> : <Scene kind={x.scene} />}
+          {x.photo ? <a className="m-shot" href={x.link}><img src={img(x.photo)} alt={x.title} /></a> : <Scene kind={0} />}
         </div>))}</div>
       {slides.length > 1 && <div className="m-move"><button aria-label="Previous" onClick={() => move(-1)}>‹</button><button aria-label="Next" onClick={() => move(1)}>›</button></div>}
     </section>

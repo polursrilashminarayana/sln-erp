@@ -22,7 +22,7 @@ self.addEventListener('fetch', (e) => {
     }).catch(() => caches.match(req, { ignoreVary: true, ignoreSearch: true }).then((r) => r || caches.match(url.pathname.endsWith('shop.html') ? './shop.html' : './index.html'))));
     return;
   }
-  if (url.pathname.includes('/assets/') || /\.(png|jpg|svg|webmanifest|woff2?)$/.test(url.pathname)) {
+  if (url.pathname.includes('/assets/') || /\.(png|jpg|webp|svg|webmanifest|woff2?)$/.test(url.pathname)) {
     e.respondWith(caches.match(req, { ignoreVary: true, ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
       return res;
