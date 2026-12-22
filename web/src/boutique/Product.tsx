@@ -33,16 +33,9 @@ export default function ProductPage({ id, colourId, price: wanted, design: wante
   const [chart, setChart] = useState(false);
   const [notify, setNotify] = useState<string | null>(null);
   const [pin, setPin] = useState(() => (localStorage.getItem('shop.pin') ?? ''));
-  const [sticky, setSticky] = useState(false);
   const [peek, setPeek] = useState<Colour | null>(null);
-  const btns = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setSizeId(colour?.sizes.length === 1 && colour.sizes[0].in_stock ? colour.sizes[0].variant_id : ''); setQty(1); setWarn(false); if (p) s.seen(p.id); }, [id, colourId, now, design]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const el = btns.current; if (!el || !('IntersectionObserver' in window)) return;
-    const io = new IntersectionObserver(([e]) => setSticky(!e.isIntersecting && e.boundingClientRect.top < 0));
-    io.observe(el); return () => io.disconnect();
-  }, [id]);
   const lookIds = useLook(id);
   if (!p || !colour) return <p className="b-center">{s.t('notFound')}</p>;
 
@@ -79,12 +72,21 @@ export default function ProductPage({ id, colourId, price: wanted, design: wante
     <div className="b-page">
       <nav className="b-crumbs"><a href="#/">{s.t('home')}</a> › <a href={`#/c/${encodeURIComponent(p.group)}`}>{p.group}</a> › <span>{p.name}</span></nav>
       <div className="b-pdp">
-        <Gallery photos={photos} spin={shown.spin ?? []} video={x?.video ?? null} alt={`${p.name} ${colour.name}`} text={`${p.name} ${p.category} ${p.group}`} hex={shown.hex} badge={x?.is_new ? s.t('newTag') : null} />
+        <div className="f-left">
+          <Gallery photos={photos} spin={shown.spin ?? []} video={x?.video ?? null} alt={`${p.name} ${colour.name}`} text={`${p.name} ${p.category} ${p.group}`} hex={shown.hex} badge={x?.is_new ? s.t('newTag') : null} />
+          <button className={`b-heart ${s.wish.includes(wishKey) ? 'on' : ''}`} aria-label={s.t('wishlist')} aria-pressed={s.wish.includes(wishKey)} onClick={() => s.toggleWish(wishKey)}>{s.wish.includes(wishKey) ? '♥' : '♡'}</button>
+          <div className="b-pdp-btns">
+            {anyStock ? <>
+              <button className="b-btn ghost" onClick={() => add()}>{s.t('addToCart')}</button>
+              <button className="b-btn" onClick={() => add('#/checkout')}>{s.t('buyNow')}</button>
+            </> : <button className="b-btn" onClick={() => setNotify(colour.sizes[0]?.variant_id ?? null)}>{s.t('notifyMe')}</button>}
+          </div>
+        </div>
         <div className="b-pdp-info">
           {p.brand && <span className="b-brand">{p.brand}</span>}
           <h1 className="b-pdp-name">{p.name}{design ? ` · ${s.t('design')} ${design}` : ''}</h1>
           {x?.rating ? <a href="#reviews" className="b-rate" onClick={(e) => { e.preventDefault(); document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' }); }}><Stars value={x.rating} /> {x.rating} · {x.reviews} {s.t('reviews').toLowerCase()}</a> : null}
-          <p className="b-price big"><b>{rs(price)}</b>{mrp > price && <><s>{s.t('mrp')} {rs(mrp)}</s><em>{offPct(mrp, price)}% OFF</em></>}<Approx paise={price} /></p>
+          <p className="b-price big"><b>{rs(price)}</b>{mrp > price && <><s>{s.t('mrp')} {rs(mrp)}</s><em>{offPct(mrp, price)}% {s.t('off')}</em></>}<Approx paise={price} /></p>
           <p className="b-muted small">{s.t('inclTaxes')}</p>
 
           {s.offers.length > 0 && (
@@ -137,13 +139,6 @@ export default function ProductPage({ id, colourId, price: wanted, design: wante
 
           {(s.siteX.services ?? []).length > 0 && <ServicesBox p={p} services={s.siteX.services!} />}
           <div className="b-qty"><span>{s.t('qty')}</span><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="−">−</button><b>{qty}</b><button onClick={() => setQty(Math.min(20, qty + 1))} aria-label="+">+</button></div>
-          <div className="b-pdp-btns" ref={btns}>
-            {anyStock ? <>
-              <button className="b-btn ghost" onClick={() => add()}>👜 {s.t('addToCart')}</button>
-              <button className="b-btn" onClick={() => add('#/checkout')}>{s.t('buyNow')}</button>
-            </> : <button className="b-btn" onClick={() => setNotify(colour.sizes[0]?.variant_id ?? null)}>🔔 {s.t('notifyMe')}</button>}
-            <button className={`b-icon-btn ${s.wish.includes(wishKey) ? 'on' : ''}`} aria-label={s.t('wishlist')} onClick={() => s.toggleWish(wishKey)}>{s.wish.includes(wishKey) ? '♥' : '♡'}</button>
-          </div>
 
           <div className="b-deliv">
             <h4>🚚 {s.t('checkDelivery')}</h4>
@@ -176,13 +171,6 @@ export default function ProductPage({ id, colourId, price: wanted, design: wante
       {look.length > 0 && <Carousel title={s.t('completeLook')}>{look.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
       {similar.length > 0 && <Carousel title={s.t('similar')} link={`#/c/${encodeURIComponent(p.group)}`}>{similar.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
       {recent.length > 0 && <Carousel title={s.t('recentlyViewed')}>{recent.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
-
-      {sticky && anyStock && (
-        <div className="b-sticky only-m">
-          <span><b>{rs(price)}</b>{mrp > price && <s>{rs(mrp)}</s>}</span>
-          <button className="b-btn" onClick={() => add()}>{sz ? s.t('addToCart') : s.t('chooseSize')}</button>
-        </div>
-      )}
 
       <Sheet open={chart} onClose={() => setChart(false)} title={`${s.t('sizeChart')} · ${p.category}`}>
         {chartText ? <SizeTable text={chartText} /> : <p>{s.t('noSizeChart')}</p>}

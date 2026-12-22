@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { areaFor, itemsCount } from '../shop/cart';
 import type { SLang } from '../shop/i18n';
-import { cardHref, go, img, load, LOGO, save, wa } from './api';
+import { cardHref, go, img, load, LOGO, matches, rs, save, wa } from './api';
 import { PhotoSearch, useAiSearch } from '../shopai/widgets';
 import { ChatBubble } from '../shopai/Support';
 import { cardsFor } from '../shopai/api';
 import { aiT } from '../shopai/text';
 import { setPhotoHit } from './Listing';
 import { useStore } from './store';
-import { Grid, Icon, QuickView, Sheet } from './ui';
+import { Grid, Icon, mixed, Pic, QuickView, Sheet } from './ui';
 import Home from './Home';
 import Listing from './Listing';
 import ProductPage from './Product';
@@ -38,7 +38,6 @@ export default function App() {
   const s = useStore();
   const [route, setRoute] = useState<Route>(parse());
   const [menu, setMenu] = useState(false);
-  const [search, setSearch] = useState(false);
   const [pin, setPin] = useState(() => { try { return localStorage.getItem('shop.pin') ?? ''; } catch { return ''; } });
   const [pinOpen, setPinOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -51,7 +50,7 @@ export default function App() {
     const tap = () => { tapped = Date.now(); };
     const on = () => {
       const from = at; at = location.hash;
-      setRoute(parse()); setMenu(false); setSearch(false);
+      setRoute(parse()); setMenu(false);
       if (page(from) !== page(at)) { const y = Date.now() - tapped < 1000 ? 0 : spots.get(at) ?? 0; requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y))); }
     };
     const sc = () => { setScrolled(scrollY > 40); if (location.hash === at) spots.set(at, scrollY); };
@@ -79,7 +78,7 @@ export default function App() {
     : <Wish shared={route.a} />;
 
   return (
-    <div className={`b-shop ${route.page === 'home' ? 'is-home' : ''}`}>
+    <div className={`b-shop is-${route.page}`}>
       <div className="b-strip" aria-label="Announcements"><div className="b-strip-track"><span>{strip}</span><span aria-hidden>{strip}</span></div></div>
       <header className={`b-head ${scrolled ? 'scrolled' : ''}`}>
         <div className="m-top">
@@ -89,25 +88,16 @@ export default function App() {
             <span><b>Sri Lashmi Narayana</b><i>Silks &amp; Readymades</i></span>
           </a>
           <button className="m-pin" onClick={() => setPinOpen(true)}>{s.t('deliverTo')}<b>{pin || s.t('setPin')}</b></button>
-          <button className="m-find" onClick={() => setSearch(true)}><span>{s.t('search')}</span><i><Icon name="search" /></i></button>
+          <SearchBar />
           <div className="m-acts">
             <a className="only-d" href="#/account"><Icon name="user" />{s.t('account')}</a>
             <a className="only-d" href="#/wish"><Icon name="heart" />{s.t('wishlist')}{s.wish.length > 0 && <em>{s.wish.length}</em>}</a>
             <a href="#/cart" aria-label={s.t('bag')}><Icon name="bag" /><span>{s.t('bag')}</span>{n > 0 && <em>{n}</em>}</a>
           </div>
         </div>
-        <nav className="m-cats only-d" aria-label={s.t('categories')}><div>
-          <a href="#/new">{s.t('newArrivals')}</a>
-          {s.groups.map((g) => { const subs = [...new Set(s.cards.filter((c) => c.product.group === g).map((c) => c.product.category))];
-            return <span key={g} className="b-drop"><a href={`#/c/${encodeURIComponent(g)}`}>{g}</a>
-              {subs.length > 1 && <span className="b-drop-menu">{subs.map((c) => <a key={c} href={`#/k/${encodeURIComponent(c)}`}>{c}</a>)}</span>}</span>; })}
-          {s.siteX.occasions.length > 0 && <span className="b-drop"><a href={`#/o/${encodeURIComponent(s.siteX.occasions[0].name)}`}>{s.t('occasion')}</a>
-            <span className="b-drop-menu">{s.siteX.occasions.map((o) => <a key={o.name} href={`#/o/${encodeURIComponent(o.name)}`}>{o.name}</a>)}</span></span>}
-          <a href="#/sale">{s.t('offers')}</a>
-          <Lang />
-        </div></nav>
       </header>
 
+      {s.products && s.site?.open && <CatStrip onMenu={() => setMenu(true)} />}
       <main className="b-main">{page}</main>
 
       <footer className="b-foot">
@@ -163,10 +153,9 @@ export default function App() {
         </div>
       </Sheet>
       {pinOpen && <PinSheet pin={pin} onSave={(v) => { setPin(v); setPinOpen(false); }} onClose={() => setPinOpen(false)} />}
-      {search && <SearchOverlay onClose={() => setSearch(false)} />}
       <QuickView />
       {s.site && <a className="b-wa" href={wa(s.site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
-      {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} phone={s.site?.shop?.phone} logo={LOGO} side="left" bottom={route.page === 'product' ? 150 : 84} productId={route.page === 'product' ? route.a : undefined} />}
+      {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} phone={s.site?.shop?.phone} logo={LOGO} side="left" bottom={84} productId={route.page === 'product' ? route.a : undefined} />}
       {s.toastMsg && <div className="b-toast" role="status">{s.toastMsg}</div>}
     </div>
   );
@@ -196,44 +185,67 @@ function Skeleton() {
   return <div className="b-skel"><div className="sk hero" /><div className="b-grid">{Array.from({ length: 8 }, (_, i) => <div key={i} className="sk card" />)}</div></div>;
 }
 
-function SearchOverlay({ onClose }: { onClose: () => void }) {
+/** Pictures of every category under the header. */
+function CatStrip({ onMenu }: { onMenu: () => void }) {
+  const s = useStore();
+  const cats = [...new Set(s.cards.map((c) => c.product.category))].map((k) => { const l = s.cards.filter((c) => c.product.category === k); return { k, c: l.find((c) => c.photo) ?? l[0] }; });
+  return (
+    <nav className="f-cats" aria-label={s.t('categories')}><div>
+      <button onClick={onMenu}><span><Icon name="menu" /></span>{s.t('all')}</button>
+      <a href="#/sale"><span className="pc">%</span>{s.t('offers')}</a>
+      <a href="#/new"><span className="pc">★</span>{s.t('newArrivals')}</a>
+      {cats.map(({ k, c }) => <a key={k} href={`#/k/${encodeURIComponent(k)}`}><span><Pic c={c} /></span>{k}</a>)}
+      <Lang />
+    </div></nav>
+  );
+}
+
+/** Search box in the header: type, speak or use a photo; results drop down under it. */
+function SearchBar() {
   const s = useStore();
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
   const [hearing, setHearing] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const out = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const hash = () => { setOpen(false); const m = location.hash.match(/^#\/s\/(.+)/); try { setQ(m ? decodeURIComponent(m[1]) : ''); } catch { setQ(''); } };
+    hash(); addEventListener('pointerdown', out); addEventListener('focusin', out); addEventListener('keydown', esc); addEventListener('hashchange', hash);
+    return () => { removeEventListener('pointerdown', out); removeEventListener('focusin', out); removeEventListener('keydown', esc); removeEventListener('hashchange', hash); };
+  }, []);
   const recent = load<string[]>('shop.searches', []);
   const submit = (v: string) => {
     const x = v.trim(); if (!x) return;
     save('shop.searches', [x, ...recent.filter((r) => r !== x)].slice(0, 6));
-    onClose(); go(`#/s/${encodeURIComponent(x)}`);
+    setQ(x); setOpen(false); (document.activeElement as HTMLElement | null)?.blur(); go(`#/s/${encodeURIComponent(x)}`);
   };
-  const local = q.trim().length > 1 ? s.cards.filter((c) => `${c.product.name} ${c.product.brand ?? ''} ${c.colour.name} ${c.product.category}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [];
-  const ai = useAiSearch(q, local.length);
+  const typed = open ? q : '';
+  const local = typed.trim().length > 1 ? mixed(s.cards.filter((c) => matches(c, typed, s.extra.get(c.product.id)))).slice(0, 6) : [];
+  const ai = useAiSearch(typed, local.length);
   const live = local.length ? local : cardsFor(ai.res?.ids, s.cards).slice(0, 6);
   return (
-    <div className="b-search" role="dialog" aria-modal="true">
-      <form onSubmit={(e) => { e.preventDefault(); submit(q); }}>
-        <input autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={s.t('search')} aria-label={s.t('search')} />
-        {speechSupported() && <button type="button" className={`b-mic ${hearing ? 'on' : ''}`} aria-label={s.t('voiceSearch')} onClick={async () => {
-          if (hearing) return; setHearing(true);
-          try { const said = (await listen(s.lang === 'ta' ? 'ta-IN' : 'en-IN').done).trim(); if (said) { setQ(said); submit(said); } } catch { /* mic blocked */ }
-          setHearing(false);
-        }}>🎤</button>}
-        <button type="button" className="b-x" onClick={onClose} aria-label="Close">✕</button>
-      </form>
-      <p className="b-search-photo"><PhotoSearch lang={s.lang} onResult={(ids, seen) => { setPhotoHit(ids, seen); onClose(); go(`#/photo/${Date.now()}`); }} />
-        {!local.length && ai.res?.understood && <small> ✨ {aiT(s.lang)('youMeant')}: {ai.res.understood}</small>}</p>
-      {live.length > 0 ? <div className="b-search-live">{live.map((c) => (
-        <a key={c.key} href={cardHref(c)} onClick={onClose}>
-          {c.photo ? <img src={img(c.photo)} alt="" /> : <img src={LOGO} alt="" />}
-          <span>{c.product.name}<small>{c.colour.name}</small></span>
-        </a>))}</div> : (
-        <div className="b-search-hints">
-          {recent.length > 0 && <><h4>{s.t('recentSearches')}</h4><p>{recent.map((r) => <button key={r} onClick={() => submit(r)}>{r}</button>)}</p></>}
-          <h4>{s.t('searchHint')}</h4>
-          <p>{[...s.groups, ...s.siteX.occasions.map((o) => o.name)].slice(0, 10).map((g) => <button key={g} onClick={() => submit(g)}>{g}</button>)}</p>
+    <form ref={box} className="m-find" role="search" onSubmit={(e) => { e.preventDefault(); submit(q); }}>
+      <input type="search" value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} placeholder={s.t('search')} aria-label={s.t('search')} autoComplete="off" enterKeyHint="search" />
+      {speechSupported() && <button type="button" className={`b-mic ${hearing ? 'on' : ''}`} aria-label={s.t('voiceSearch')} onClick={async () => {
+        if (hearing) return; setHearing(true);
+        try { const said = (await listen(s.lang === 'ta' ? 'ta-IN' : 'en-IN').done).trim(); if (said) submit(said); } catch { /* mic blocked */ }
+        setHearing(false);
+      }}>🎤</button>}
+      <button className="go" aria-label={s.t('search')}><Icon name="search" /></button>
+      {open && s.products && (
+        <div className="f-drop">
+          {live.length > 0 ? live.map((c) => (
+            <a key={c.key} href={cardHref(c)} onClick={() => setOpen(false)}><span><Pic c={c} /></span><b>{c.product.name}{c.colour.name ? ` · ${c.colour.name}` : ''}<small>{c.product.category}</small></b><i>{rs(c.price)}</i></a>)) : <>
+            {recent.length > 0 && <><h4>{s.t('recentSearches')}</h4><p>{recent.map((r) => <button type="button" key={r} onClick={() => submit(r)}>{r}</button>)}</p></>}
+            <h4>{s.t('searchHint')}</h4>
+            <p>{[...new Set([...s.cards.map((c) => c.product.category), ...s.cards.map((c) => c.product.name)])].slice(0, 8).map((g) => <button type="button" key={g} onClick={() => submit(g)}>{g}</button>)}</p>
+          </>}
+          {!local.length && ai.res?.understood && <small>{aiT(s.lang)('youMeant')}: {ai.res.understood}</small>}
+          <div className="ph"><PhotoSearch lang={s.lang} onResult={(ids, seen) => { setPhotoHit(ids, seen); setOpen(false); go(`#/photo/${Date.now()}`); }} /></div>
         </div>
       )}
-    </div>
+    </form>
   );
 }
 

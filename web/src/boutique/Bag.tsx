@@ -70,7 +70,9 @@ function Totals({ items, mrpTotal, fee, cod, d }: { items: number; mrpTotal: num
   const saved = mrpTotal - items + disc + (d.free && !d.error && fee ? fee : 0);
   return (
     <div className="b-totals">
-      <p><span>{s.t('items')}</span><b>{rs(items)}</b></p>
+      <h4>{s.t('priceDetails')}</h4>
+      {mrpTotal > items ? <><p><span>{s.t('mrpTotal')}</span><b>{rs(mrpTotal)}</b></p><p className="green"><span>{s.t('mrpOff')}</span><b>− {rs(mrpTotal - items)}</b></p></>
+        : <p><span>{s.t('items')}</span><b>{rs(items)}</b></p>}
       {disc > 0 && <p className="green"><span>{s.t('discount')}{d.title ? ` · ${d.title}` : ''}</span><b>− {rs(disc)}</b></p>}
       <p><span>{s.t('deliveryFee')}</span><b>{f == null ? '—' : f === 0 ? <span className="green">{s.t('free')}</span> : rs(f)}</b></p>
       {cod > 0 && <p><span>{s.t('codFee')}</span><b>{rs(cod)}</b></p>}
@@ -103,7 +105,7 @@ export function CartPage() {
       )}
       {next && <p className="b-note">✨ {next.err === 'min_qty' ? `Add ${next.need} more piece${next.need > 1 ? 's' : ''}` : `Add ${rs(next.need)} more`} → {next.offer.title}</p>}
       <div className="b-bag">
-        <div>
+        <div className="f-lines">
           {s.cart.map((l) => <BagLine key={lineId(l)} l={l} />)}
         </div>
         <aside className="b-bag-side">

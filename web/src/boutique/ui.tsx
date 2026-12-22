@@ -43,7 +43,7 @@ export function ProductCard({ c }: { c: Card }) {
         <span className="b-name">{c.product.name}{c.colour.name ? ` · ${c.colour.name}` : ''}{c.design ? ` · ${s.t('design')} ${c.design}` : ''}</span>
         {live.some((z) => z.size) && <span className="m-sizes">{[...new Set(live.map((z) => z.size).filter(Boolean))].join(' · ')}</span>}
         {x?.rating ? <span className="b-rate"><Stars value={x.rating} size={12} /> <small>({x.reviews})</small></span> : null}
-        <span className="b-price"><b>{rs(c.price)}</b>{c.mrp > c.price && <><s>{rs(c.mrp)}</s><em>{off}% off</em></>}</span>
+        <span className="b-price"><b>{rs(c.price)}</b>{c.mrp > c.price && <><s>{rs(c.mrp)}</s><em>{off}% {s.t('off')}</em></>}</span>
         {c.product.colours.length > 1 && <span className="b-swatch">{c.product.colours.slice(0, 5).map((k) => <i key={k.colour_id ?? '-'} style={{ background: k.hex ?? '#ccc' }} title={k.name} />)}
           {c.product.colours.length > 5 && <small>{s.t('moreColours', { n: c.product.colours.length - 5 })}</small>}</span>}
       </a>
@@ -51,6 +51,15 @@ export function ProductCard({ c }: { c: Card }) {
     </article>
   );
 }
+
+/** Different products first, then their other colours, so one product in 24 colours does not fill a whole row. */
+export function mixed(list: Card[]): Card[] {
+  const n = new Map<string, number>();
+  return list.map((c, i) => { const k = n.get(c.product.id) ?? 0; n.set(c.product.id, k + 1); return { c, k, i }; }).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.c);
+}
+
+/** Photo of a card, or the drawing until a photo is added. */
+export const Pic = ({ c }: { c: Card }) => (c.photo ? <img src={img(c.photo)} alt="" loading="lazy" /> : <Drawn text={cardText(c)} hex={c.colour.hex} />);
 
 export function Grid({ list }: { list: Card[] }) {
   return <div className="b-grid">{list.map((c) => <ProductCard key={c.key} c={c} />)}</div>;

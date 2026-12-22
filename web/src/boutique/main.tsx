@@ -4,6 +4,7 @@ import App from './App';
 import { StoreProvider } from './store';
 import './boutique.css';
 import './market.css';
+import './flip.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><StoreProvider><App /></StoreProvider></React.StrictMode>);
 

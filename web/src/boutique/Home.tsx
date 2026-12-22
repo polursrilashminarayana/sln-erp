@@ -3,15 +3,9 @@ import { countdownParts, offPct, type Card } from '../shop/cart';
 import { cardHref, img, LOGO, rs, wa } from './api';
 import { offerBadge } from './offers';
 import { useStore } from './store';
-import { cardText, Drawn, Scene } from './art';
+import { cardText, Scene } from './art';
 import { forYou, VideoBand } from './Textile';
-import { Carousel, Grid, ProductCard, Reveal, Stars } from './ui';
-
-/** Different products first, then their other colours, so one product in 24 colours does not fill a whole row. */
-function mixed(list: Card[]): Card[] {
-  const n = new Map<string, number>();
-  return list.map((c, i) => { const k = n.get(c.product.id) ?? 0; n.set(c.product.id, k + 1); return { c, k, i }; }).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.c);
-}
+import { Carousel, Grid, mixed, Pic, ProductCard, Reveal, Stars } from './ui';
 
 export default function Home() {
   const s = useStore();
@@ -27,8 +21,14 @@ export default function Home() {
   const trustIcons = ['❖', '↺', '🔒', '🚚'];
 
   const deals = mixed([...s.cards].filter((c) => c.anyInStock && offPct(c.mrp, c.price) > 0).sort((a, b) => offPct(b.mrp, b.price) - offPct(a.mrp, a.price))).slice(0, 14);
-  const cats = [...new Map(s.cards.map((c) => [c.product.category, c])).keys()].map((k) => ({ k, c: s.cards.find((c) => c.product.category === k && c.photo) ?? s.cards.find((c) => c.product.category === k)! }));
-  const panels = s.groups.map((g) => ({ g, list: [...new Map(s.cards.filter((c) => c.product.group === g && c.anyInStock).map((c) => [c.product.id, c])).values()].slice(0, 4) })).filter((x) => x.list.length === 4).slice(0, 4);
+  // one tile per product, biggest discount first
+  const tiles = [...new Set(deals.map((c) => c.product.id))].map((id) => { const l = s.cards.filter((c) => c.product.id === id && c.anyInStock);
+    return { c: l.find((c) => c.photo) ?? l[0], low: Math.min(...l.map((c) => c.price)), off: Math.max(...l.map((c) => offPct(c.mrp, c.price))) }; });
+  // four-picture panels: a category with 4 products, or a product with 4 colours
+  const live = s.cards.filter((c) => c.anyInStock);
+  const byCat = [...new Set(live.map((c) => c.product.category))].map((k) => ({ k, href: `#/k/${encodeURIComponent(k)}`, all: [...new Map(live.filter((c) => c.product.category === k).map((c) => [c.product.id, c])).values()], colour: false }));
+  const byProduct = [...new Set(live.map((c) => c.product.id))].map((id) => { const all = live.filter((c) => c.product.id === id && c.colour.name); return { k: all[0]?.product.name ?? '', href: `#/s/${encodeURIComponent(all[0]?.product.name ?? '')}`, all, colour: true }; });
+  const panels = [...byCat, ...byProduct].filter((p) => p.all.length >= 4).slice(0, 4);
   const budgets = [29900, 49900, 99900, 199900].filter((b, i, all) => s.cards.some((c) => c.price <= b && c.price > (all[i - 1] ?? 0)));
 
   return (
@@ -44,20 +44,16 @@ export default function Home() {
         </div>
       )}
 
-      <section className="b-sec">
-        <h2 className="b-h2">{s.t('categories')}</h2>
-        <div className="m-circ">{cats.slice(0, 16).map(({ k, c }) => (
-          <a key={k} href={`#/k/${encodeURIComponent(k)}`}><span>{c.photo ? <img src={img(c.photo)} alt="" loading="lazy" /> : <Drawn text={cardText(c)} hex={c.colour.hex} />}</span>{k}</a>))}</div>
-      </section>
-
       <Countdown />
-      {deals.length > 3 && <div className="m-band m-deal"><Carousel title={s.t('deals')} link="#/sale">{deals.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel></div>}
-      {mine.length >= 3 && <Carousel title={s.t('forYou')}>{mine.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
+      {tiles.length > 2 && <Carousel title={s.t('deals')} link="#/sale">{tiles.map(({ c, low, off }) => (
+        <a key={c.key} className="f-tile" href={cardHref(c)}><span><Pic c={c} /></span>{c.product.name}<b>{s.t('from', { x: rs(low) })}</b><em>{s.t('upTo', { n: off })}</em></a>))}</Carousel>}
 
-      {panels.length > 1 && <div className="m-band m-soft"><div className={`m-quad n${panels.length}`}>{panels.map(({ g, list }) => (
-        <div key={g}><h3>{g}</h3><div className="q">{list.map((c) => (
-          <a key={c.key} href={cardHref(c)}><span>{c.photo ? <img src={img(c.photo)} alt="" loading="lazy" /> : <Drawn text={cardText(c)} hex={c.colour.hex} />}</span>{c.product.name}</a>))}</div>
-          <a className="b-link" href={`#/c/${encodeURIComponent(g)}`}>{s.t('seeMore')}</a></div>))}</div></div>}
+      {panels.length > 1 && <div className={`m-quad n${panels.length}`}>{panels.map((p) => (
+        <div key={p.k + p.href}><h3>{p.k}<small>{p.colour ? `${s.t('nColours', { n: new Set(p.all.map((c) => c.colour.colour_id)).size })} · ` : ''}{s.t('from', { x: rs(Math.min(...p.all.map((c) => c.price))) })}</small></h3>
+          <div className="q">{p.all.slice(0, 4).map((c) => <a key={c.key} href={cardHref(c)}><span><Pic c={c} /></span>{p.colour ? c.colour.name : c.product.name}</a>)}</div>
+          <a className="b-link" href={p.href}>{s.t('seeMore')}</a></div>))}</div>}
+
+      {mine.length >= 3 && <Carousel title={s.t('forYou')}>{mine.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
 
       {budgets.length > 1 && <section className="b-sec"><h2 className="b-h2">{s.t('budget')}</h2>
         <div className="m-budget">{budgets.map((b) => <a key={b} href={`#/under/${b}`}><span>{s.t('under')}</span>{rs(b)}</a>)}</div></section>}
