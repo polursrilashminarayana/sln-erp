@@ -7,20 +7,26 @@ import { cardText, Drawn, Scene } from './art';
 import { forYou, VideoBand } from './Textile';
 import { Carousel, Grid, ProductCard, Reveal, Stars } from './ui';
 
+/** Different products first, then their other colours, so one product in 24 colours does not fill a whole row. */
+function mixed(list: Card[]): Card[] {
+  const n = new Map<string, number>();
+  return list.map((c, i) => { const k = n.get(c.product.id) ?? 0; n.set(c.product.id, k + 1); return { c, k, i }; }).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.c);
+}
+
 export default function Home() {
   const s = useStore();
   const site = s.site!;
   const byId = (id: string) => s.cards.find((c) => c.product.id === id);
   const newIn = s.cards.filter((c) => s.extra.get(c.product.id)?.is_new);
-  const newList = (newIn.length >= 4 ? newIn : s.cards).slice(0, 16);
-  const best = [...s.cards].sort((a, b) => (s.extra.get(b.product.id)?.sold ?? 0) - (s.extra.get(a.product.id)?.sold ?? 0)).filter((c) => c.anyInStock).slice(0, 16);
+  const newList = mixed((newIn.length >= 4 ? newIn : s.cards).filter((c) => c.anyInStock)).slice(0, 16);
+  const best = mixed([...s.cards].sort((a, b) => (s.extra.get(b.product.id)?.sold ?? 0) - (s.extra.get(a.product.id)?.sold ?? 0)).filter((c) => c.anyInStock)).slice(0, 16);
   const picks = s.cards.filter((c) => c.product.featured);
   const mine = forYou(s.cards, s.recent, s.wish);
   const area = site.delivery.areas[0];
   const trust = s.siteX.trust ?? ['Genuine silks & quality fabrics', 'Easy exchange in 7 days', 'Secure UPI & cash on delivery', 'Fast courier across India'];
   const trustIcons = ['❖', '↺', '🔒', '🚚'];
 
-  const deals = [...s.cards].filter((c) => c.anyInStock && offPct(c.mrp, c.price) > 0).sort((a, b) => offPct(b.mrp, b.price) - offPct(a.mrp, a.price)).slice(0, 14);
+  const deals = mixed([...s.cards].filter((c) => c.anyInStock && offPct(c.mrp, c.price) > 0).sort((a, b) => offPct(b.mrp, b.price) - offPct(a.mrp, a.price))).slice(0, 14);
   const cats = [...new Map(s.cards.map((c) => [c.product.category, c])).keys()].map((k) => ({ k, c: s.cards.find((c) => c.product.category === k && c.photo) ?? s.cards.find((c) => c.product.category === k)! }));
   const panels = s.groups.map((g) => ({ g, list: [...new Map(s.cards.filter((c) => c.product.group === g && c.anyInStock).map((c) => [c.product.id, c])).values()].slice(0, 4) })).filter((x) => x.list.length === 4).slice(0, 4);
   const budgets = [29900, 49900, 99900, 199900].filter((b, i, all) => s.cards.some((c) => c.price <= b && c.price > (all[i - 1] ?? 0)));
@@ -116,7 +122,7 @@ export default function Home() {
         </section>
       )}
 
-      <Reveal><section className="b-sec"><h2 className="b-h2 center">{s.t('exploreAll')}</h2><Grid list={s.cards.slice(0, 24)} />
+      <Reveal><section className="b-sec"><h2 className="b-h2 center">{s.t('exploreAll')}</h2><Grid list={mixed(s.cards).slice(0, 24)} />
         {s.cards.length > 24 && <p className="b-center-row"><a className="b-btn ghost" href="#/all">{s.t('viewAll')} ({s.cards.length})</a></p>}</section></Reveal>
 
       <Reveal><section className="b-visit">
@@ -143,25 +149,26 @@ export default function Home() {
 function Hero() {
   const s = useStore();
   const h = s.siteX.hero;
-  const find = (re: RegExp) => { const g = s.cards.find((c) => re.test(cardText(c).toLowerCase())); return g ? `#/k/${encodeURIComponent(g.product.category)}` : '#/all'; };
+  const find = (re: RegExp): string => { const g = s.cards.find((c) => re.test(cardText(c).toLowerCase())); return g ? `#/k/${encodeURIComponent(g.product.category)}` : '#/all'; };
   const own = [
-    ...(h?.on && h.title ? [{ title: h.title, sub: h.subtitle ?? '', cta: h.cta, link: h.link || '#/all', photo: h.fg ?? h.bg ?? null }] : []),
-    ...(s.site!.banners ?? []).map((b) => ({ title: b.title ?? '', sub: '', cta: undefined, link: b.link || '#/all', photo: b.path as string | null })),
+    ...(h?.on && h.title ? [{ title: h.title, sub: h.subtitle ?? '', cta: h.cta, link: h.link || '#/all', photo: h.fg ?? h.bg ?? null, scene: 0 }] : []),
+    ...(s.site!.banners ?? []).map((b) => ({ title: b.title ?? '', sub: '', cta: undefined, link: b.link || '#/all', photo: b.path as string | null, scene: 0 })),
   ];
+  const has = (re: RegExp) => s.cards.some((c) => re.test(cardText(c).toLowerCase()));
   const drawn = [
-    { title: s.t('heroSarees'), sub: s.t('heroSareesSub'), cta: undefined, link: find(/saree|sari|pattu/), photo: null },
-    { title: s.t('heroWear'), sub: s.t('heroWearSub'), cta: undefined, link: find(/kurti|top|chudi|legging/), photo: null },
-    { title: s.t('heroFamily'), sub: s.t('heroFamilySub'), cta: undefined, link: '#/all', photo: null },
-  ];
+    { title: s.t('heroSarees'), sub: s.t('heroSareesSub'), cta: undefined, link: find(/saree|sari|pattu/), photo: null, scene: 0, show: has(/saree|sari|pattu/) },
+    { title: s.t('heroWear'), sub: s.t('heroWearSub'), cta: undefined, link: '#/all', photo: null, scene: 1, show: true },
+    { title: s.t('heroFamily'), sub: s.t('heroFamilySub'), cta: undefined, link: '#/all', photo: null, scene: 2, show: has(/\bmen|shirt|dhoti|veshti/) && has(/kid|boy|girl|frock/) },
+  ].filter((x) => x.show);   // a banner never promises something that is not in the shop
   const slides = own.length ? own : drawn;
   const box = useRef<HTMLDivElement>(null);
   const move = (d: number) => { const el = box.current; if (!el) return; const i = Math.round(el.scrollLeft / el.clientWidth); el.scrollTo({ left: ((i + d + slides.length) % slides.length) * el.clientWidth, behavior: 'smooth' }); };
   return (
     <section className="m-hero" aria-label="Sri Lashmi Narayana Silks & Readymades">
       <div className="m-slides" ref={box}>{slides.map((x, i) => (
-        <div key={i} className={`m-slide c${i % 3} ${x.title ? '' : 'full'}`}>
+        <div key={i} className={`m-slide c${x.photo ? i % 3 : x.scene} ${x.title ? '' : 'full'}`}>
           {x.title && <div>{i ? <h2>{x.title}</h2> : <h1>{x.title}</h1>}{x.sub && <p>{x.sub}</p>}<a className="b-btn gold" href={x.link}>{x.cta || s.t('shopNow')}</a></div>}
-          {x.photo ? <a className="m-shot" href={x.link}><img src={img(x.photo)} alt={x.title} /></a> : <Scene kind={i} />}
+          {x.photo ? <a className="m-shot" href={x.link}><img src={img(x.photo)} alt={x.title} /></a> : <Scene kind={x.scene} />}
         </div>))}</div>
       {slides.length > 1 && <div className="m-move"><button aria-label="Previous" onClick={() => move(-1)}>‹</button><button aria-label="Next" onClick={() => move(1)}>›</button></div>}
     </section>
