@@ -315,3 +315,7 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 - **Reports → Stock** has two new reports: *Product-wise stock* (items, pieces by size, low / out of stock, value at cost and selling price) and *Stock of every item* (size, colour, card number, SKU, stock, status). Both download to Excel like every report.
 - Database: `report()` gained `stock_product` and `stock_items` (migration 0031).
 - **Show all / only designs (22 Dec 2026)**: at each price the owner picks *Show all* (designs plus one common item with its own photos) or *Only designs with photo* (`product_variant.web_designs_only`, migration 0034). Common photos are `product_photo` rows with `design` below 0. Applied by `forWebsite` on the preview website; the live page is unchanged.
+
+## Loyalty card (added 26 Dec 2026)
+- Visit card on top of points: one stamp per day for a bill of ₹500 or more; the 4th stamp adds 100 points (₹100) and a new card starts. Change it in Customers → Points setup.
+- Customers open their card from the link in the WhatsApp bill (`#/card/<key>`, no login; Tamil + English), or the owner sends it from Customers. Shows first name, points, tier and stamps only.
