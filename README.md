@@ -328,6 +328,13 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 - **Sales**: find a bill by number or customer mobile, any date. A bill the server refuses can be corrected at the counter.
 - Database: migration `0036_advanced_billing.sql` (apply before publishing the app); tests in `supabase/tests/`.
 
+## Offers, tailoring, credit limit (26 Dec 2026)
+- **Offers** (owner): % off, ₹ off above an amount, buy N get M free (cheapest free), any N pieces for one price; by category and dates. Applied by themselves at billing, best one wins, shared over the pieces so GST and returns use the price really paid. Rules are in `web/src/lib/offers.ts` and `offer_amount()`; the database checks every bill.
+- **Tailoring**: jobs with measurements (remembered per customer), ready date, tailor, status and WhatsApp message. The charge is a note; take the money on a bill.
+- **Credit**: billing shows what a customer owes; credit limit in Shop details (cashiers only; 0 = no limit).
+- **Payment correction** (owner): Sales → change cash / UPI / card on a bill; kept in the activity log.
+- Database: migration `0038_offers_tailoring_credit.sql` (apply before publishing the app).
+
 ## Website: marketplace extras (added 26 Dec 2026)
 - Compare up to 4 items, save for later, delivery dates by pincode, brand and discount filters, saved addresses, help centre, buy again, price-drop note on the wishlist, order many colours at once, order slip.
 - The bag is checked against live prices and stock when the site opens; sold-out items stop checkout.
