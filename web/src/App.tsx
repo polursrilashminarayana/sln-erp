@@ -39,11 +39,13 @@ import Transfers from './screens/Transfers';
 import Marketplaces from './screens/Marketplaces';
 import Bookings from './screens/Bookings';
 import DayClose from './screens/DayClose';
+import Offers from './screens/Offers';
+import Tailoring from './screens/Tailoring';
 import OrderAlerts from './components/OrderAlerts';
 import StockHub from './screens/StockHub';
 import WebExtras from './screens/WebExtras';
 
-type Page = 'dashboard' | 'bookings' | 'dayclose' | 'hub' | 'webextras' | 'transfers' | 'marketplaces' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
+type Page = 'dashboard' | 'bookings' | 'dayclose' | 'offers' | 'tailoring' | 'hub' | 'webextras' | 'transfers' | 'marketplaces' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 interface NavItem { page: Page; label: Key; ownerOnly: boolean }
 // Related pages sit together: one heading in the menu, and a tab strip on top of each page.
 const GROUPS: { id: string; label: Key; icon: string; items: NavItem[] }[] = [
@@ -55,8 +57,10 @@ const GROUPS: { id: string; label: Key; icon: string; items: NavItem[] }[] = [
   { id: 'sales', label: 'grpSales', icon: '🧾', items: [
     { page: 'pos', label: 'billing', ownerOnly: false },
     { page: 'bookings', label: 'bookings', ownerOnly: false },
+    { page: 'tailoring', label: 'tailoring', ownerOnly: false },
     { page: 'sales', label: 'sales', ownerOnly: false },
     { page: 'dayclose', label: 'dayClose', ownerOnly: false },
+    { page: 'offers', label: 'offers', ownerOnly: true },
     { page: 'customers', label: 'customers', ownerOnly: true },
   ] },
   { id: 'online', label: 'grpOnline', icon: '🌐', items: [
@@ -203,6 +207,8 @@ export default function App() {
         {current === 'sales' && <Sales />}
         {current === 'bookings' && <Bookings />}
         {current === 'dayclose' && <DayClose />}
+        {current === 'offers' && <Offers />}
+        {current === 'tailoring' && <Tailoring />}
         {current === 'staff' && <StaffScreen />}
         {current === 'hub' && <StockHub />}
         {current === 'webextras' && <WebExtras />}

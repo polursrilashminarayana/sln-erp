@@ -13,6 +13,7 @@ import { balanceDue, calcBill, changeDue, upiLink, type CartLine, type PayMode, 
 import ReturnPicker from '../components/ReturnPicker';
 import SaveOrder from '../components/SaveOrder';
 import { gstinOk, takeForBilling, withAdvance, type ReturnBill, type ReturnLine } from '../lib/orders';
+import { applyOffer, bestOffer, type CounterOffer } from '../lib/offers';
 import {
   cacheGet, cacheSet, discardRefused, localBills, mergeSeries, peekBillNo, retryBill, saveLocalBill, syncOutbox, takeBillNo,
   type LocalBill, type SalePayload,
@@ -24,6 +25,7 @@ interface Counter { id: string; code: string; name: string; is_active: boolean }
 interface PosData {
   catalogue: CatalogueRow[]; rules: Rule[]; staff: Staff[]; counters: Counter[];
   settings: Record<string, unknown>; shop: ShopInfo; loaded_at: string;
+  offers?: CounterOffer[];
   kept?: Record<string, number>;   // pieces kept aside for bookings
 }
 interface Buyer { gstin: string; name: string; address: string }
@@ -37,7 +39,7 @@ interface CustInfo { id: string; name: string | null; points: number; tier: stri
 interface Loyalty { enabled?: boolean; point_value_paise?: number; min_redeem?: number }
 
 async function loadOnline(): Promise<PosData> {
-  const [cat, rules, staff, counters, settings, company, kept] = await Promise.all([
+  const [cat, rules, staff, counters, settings, company, kept, offers] = await Promise.all([
     fetchAll((a, b) => supabase.from('catalogue').select('*').eq('is_active', true).order('variant_id').range(a, b)),
     supabase.from('tax_rule').select('*'),
     supabase.from('staff').select('*').eq('is_active', true).order('sort_order').order('name'),
@@ -45,6 +47,7 @@ async function loadOnline(): Promise<PosData> {
     supabase.from('setting').select('key,value'),
     supabase.from('company').select('*').eq('id', 1).single(),
     supabase.rpc('booked_pieces'),
+    supabase.from('counter_offer').select('*').eq('is_active', true),
   ]);
   const err = cat.error || rules.error || staff.error || counters.error || company.error;
   if (err) throw new Error(err.message);
@@ -55,6 +58,7 @@ async function loadOnline(): Promise<PosData> {
     settings: Object.fromEntries((settings.data ?? []).map((s) => [s.key, s.value])),
     shop: { ...(company.data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png?v=2` },
     loaded_at: new Date().toISOString(),
+    offers: (offers.data ?? []) as CounterOffer[],
     kept: Object.fromEntries(((kept.data ?? []) as { variant_id: string; qty: number }[]).map((x) => [x.variant_id, Number(x.qty)])),
   };
 }
@@ -72,6 +76,8 @@ export default function Pos() {
   const [returnMode, setReturnMode] = useState(false);
   const [buyer, setBuyer] = useState<Buyer | null>(null);
   const [order, setOrder] = useState<OrderRef | null>(null);
+  const [noOffer, setNoOffer] = useState(false);
+  const [credit, setCredit] = useState<{ due: number; limit: number } | null>(null);
   const [saveAs, setSaveAs] = useState<'booking' | 'estimate' | null>(null);
   const [staffId, setStaffId] = useState('');
   const [mobile, setMobile] = useState('');
@@ -153,13 +159,18 @@ export default function Pos() {
     return searchItems(data.catalogue, s, 8);
   }, [scan, data]);
 
+  // the best running offer; a booking keeps the price it was made at
+  const catOf = useMemo(() => { const m = new Map((data?.catalogue ?? []).map((r) => [r.variant_id, r.category_id])); return (v: string) => m.get(v); }, [data]);
+  const found = useMemo(() => (order ? null : bestOffer(data?.offers ?? [], cart, catOf, new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10))), [data, cart, catOf, order]);
+  const offer = noOffer ? null : found;
+  const priced = useMemo(() => (offer ? applyOffer(cart, offer.offer, offer.amount, catOf) : cart), [cart, offer, catOf]);
   const billDisc = useMemo(() => {
-    const gross = cart.filter((l) => l.qty > 0).reduce((a, l) => a + l.unit_price * l.qty, 0);
+    const gross = priced.filter((l) => l.qty > 0).reduce((a, l) => a + l.unit_price * l.qty, 0);
     if (!billDiscText.trim()) return 0;
     if (billDiscPct) { const p = parseFloat(billDiscText); return Number.isNaN(p) ? 0 : Math.round((gross * p) / 100 / 100) * 100; }
     const v = toPaise(billDiscText); return Number.isNaN(v) ? 0 : v;
-  }, [billDiscText, billDiscPct, cart]);
-  const calc = useMemo(() => calcBill(cart, billDisc), [cart, billDisc]);
+  }, [billDiscText, billDiscPct, priced]);
+  const calc = useMemo(() => calcBill(priced, billDisc), [priced, billDisc]);
   const maxPct = Number(data?.settings.cashier_max_discount_pct ?? 10);
   const overLimit = !isOwner && calc.extra_discount_pct > maxPct + 0.001;
   const due = calc.net > 0 ? balanceDue(calc.net, pays) : 0;
@@ -270,15 +281,16 @@ export default function Pos() {
 
   function reset() {
     setCart([]); setPays([]); setTendered(''); setBillDiscText(''); setMobile(''); setCustName(''); setCust(null); setStaffId('');
-    setReturnMode(false); setBuyer(null); setOrder(null); setMsg(''); setDone(null); setScan('');
+    setReturnMode(false); setBuyer(null); setOrder(null); setNoOffer(false); setMsg(''); setDone(null); setScan('');
     setTimeout(() => scanRef.current?.focus(), 50);
   }
 
   // customer name from mobile (online only)
   useEffect(() => {
     const m = mobile.replace(/\D/g, '');
-    setCust(null);
+    setCust(null); setCredit(null);
     if (m.length !== 10 || !navigator.onLine) return;
+    supabase.rpc('customer_credit', { p_mobile: m }).then(({ data: c }) => setCredit((c as { due: number; limit: number } | null) ?? null));
     supabase.rpc('customer_lookup', { p_mobile: m }).then(({ data: c }) => {
       const ci = c as CustInfo | null; setCust(ci);
       if (ci?.name && !custName) setCustName(ci.name);
@@ -305,6 +317,8 @@ export default function Pos() {
       if (due !== 0) return `${t('paymentsMismatch')} ${rs(Math.abs(due))}`;
       if (pays.some((p) => p.amount <= 0)) return t('paymentsMismatch');
       if (pays.some((p) => p.mode === 'credit') && !m) return t('creditNeedsMobile');
+      const onCredit = pays.filter((p) => p.mode === 'credit').reduce((a, p) => a + p.amount, 0);
+      if (!isOwner && onCredit > 0 && credit && credit.limit > 0 && credit.due + onCredit > credit.limit) return `${t('creditOver')} ${rs(credit.limit)} (${t('owes')} ${rs(credit.due)})`;
       if (pays.some((p) => p.mode === 'staff_credit' && !p.staff_id)) return t('chooseStaffCredit');
       if (pays.some((p) => p.mode === 'credit_note' && !p.ref?.trim())) return t('enterCnNo');
       if (pays.some((p) => p.mode === 'points') && (!online || !cust)) return t('pointsNeedOnline');
@@ -322,7 +336,8 @@ export default function Pos() {
     const payload: SalePayload = {
       client_uuid: uuid(), counter_id: counterId, bill_no: billNo, billed_at: new Date().toISOString(), staff_id: staffId,
       customer: m ? { mobile: m, name: custName.trim() } : null,
-      lines: cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, return_of_bill: l.return_of_bill })),
+      lines: priced.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, return_of_bill: l.return_of_bill, ...(offer ? { offer_disc: (l as { offer_disc?: number }).offer_disc ?? 0 } : {}) })),
+      offer: offer ? { id: offer.offer.id, title: offer.offer.title, amount: offer.amount } : undefined,
       bill_discount_paise: calc.bill_discount,
       payments: calc.net > 0 ? pays.map((p) => ({ mode: p.mode, amount: p.amount, ref: p.ref?.trim() || undefined, staff_id: p.staff_id })) : [],
       buyer: buyer ? { gstin: buyer.gstin.trim().toUpperCase(), name: buyer.name.trim(), address: buyer.address.trim() || undefined } : undefined,
@@ -490,6 +505,7 @@ export default function Pos() {
               <label className="grow">{t('mobile')}<input inputMode="tel" value={mobile} maxLength={14} onChange={(e) => setMobile(e.target.value)} placeholder="98765 43210" /></label>
               <label className="grow">{t('name')}<input value={custName} onChange={(e) => setCustName(e.target.value)} /></label>
             </div>
+            {!!credit?.due && credit.due > 0 && <p className="small warn-text">⚠ {t('owes')} <b>{rs(credit.due)}</b>{credit.limit > 0 && ` · ${t('limit')} ${rs(credit.limit)}`}</p>}
             {buyer ? (
               <div className="buyer-box">
                 <div className="row between"><b className="small">🏢 {t('bizBill')}</b><button className="link small" onClick={() => setBuyer(null)}>✕ {t('remove')}</button></div>
@@ -514,6 +530,7 @@ export default function Pos() {
           <div className="card totals">
             <div className="tl"><span>{t('items')}</span><span>{calc.items_qty}</span></div>
             <div className="tl"><span>{t('mrp')}</span><span className="muted">{rs(calc.mrp_total)}</span></div>
+            {found && <div className={`tl offer-row ${noOffer ? 'off' : ''}`}><span>🎁 {found.offer.title}</span><span>− {rs(found.amount)} <button className="link small" onClick={() => { setNoOffer(!noOffer); setPays([]); }}>{t(noOffer ? 'offUse' : 'offSkip')}</button></span></div>}
             <div className="tl"><span>{t('billDiscount')}</span>
               <span className="row">
                 <input className="tiny" inputMode="decimal" value={billDiscText} onChange={(e) => { setBillDiscText(e.target.value); setPays([]); }} placeholder="0" />
@@ -578,7 +595,7 @@ export default function Pos() {
         </div>
       </div>
 
-      {saveAs && <SaveOrder kind={saveAs} cart={cart} discount={calc.bill_discount} net={calc.net} mobile={mobile.replace(/\D/g, '')} name={custName.trim()} staffId={staffId} counterId={counterId}
+      {saveAs && <SaveOrder kind={saveAs} cart={priced} offerId={offer?.offer.id} discount={calc.bill_discount} net={calc.net} mobile={mobile.replace(/\D/g, '')} name={custName.trim()} staffId={staffId} counterId={counterId}
         onClose={() => setSaveAs(null)} onSaved={(id) => { sessionStorage.setItem('sln.openOrder', id); reset(); location.hash = '#/bookings'; }} />}
       {camera && <CameraScan onClose={() => setCamera(false)} onCode={(code) => {
         const hit = bySku.get(code.trim().toUpperCase());

@@ -327,3 +327,10 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 - **Day close**: count notes; short / excess, cash taken out, cash left. A cashier sees the expected cash only after closing. Differences are recorded, not posted to the books. Cash–bank contra entries are left out of the drawer (use *Taken out*).
 - **Sales**: find a bill by number or customer mobile, any date. A bill the server refuses can be corrected at the counter.
 - Database: migration `0036_advanced_billing.sql` (apply before publishing the app); tests in `supabase/tests/`.
+
+## Offers, tailoring, credit limit (26 Dec 2026)
+- **Offers** (owner): % off, ₹ off above an amount, buy N get M free (cheapest free), any N pieces for one price; by category and dates. Applied by themselves at billing, best one wins, shared over the pieces so GST and returns use the price really paid. Rules are in `web/src/lib/offers.ts` and `offer_amount()`; the database checks every bill.
+- **Tailoring**: jobs with measurements (remembered per customer), ready date, tailor, status and WhatsApp message. The charge is a note; take the money on a bill.
+- **Credit**: billing shows what a customer owes; credit limit in Shop details (cashiers only; 0 = no limit).
+- **Payment correction** (owner): Sales → change cash / UPI / card on a bill; kept in the activity log.
+- Database: migration `0037_offers_tailoring_credit.sql` (apply before publishing the app).
