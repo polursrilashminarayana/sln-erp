@@ -9,6 +9,7 @@ import { Drawn } from './art';
 import { Carousel, ProductCard, Sheet, Stars } from './ui';
 import Spin360 from '../components/Spin360';
 import SetBuilder from './SetBuilder';
+import { GetBy, Promises } from './More';
 import { Approx, AskChips, ReviewSummary, ServicesBox, SizeFinder, SpecTable } from './Textile';
 
 export default function ProductPage({ id, colourId, price: wanted, design: wantedDesign }: { id: string; colourId: string; price: number; design: number | null }) {
@@ -145,11 +146,14 @@ export default function ProductPage({ id, colourId, price: wanted, design: wante
             <div className="b-pin"><input inputMode="numeric" maxLength={6} placeholder={s.t('enterPincode')} value={pin} onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); setPin(v); if (v.length === 6) localStorage.setItem('shop.pin', v); }} /></div>
             {pin.length === 6 && (area
               ? <p className="b-ok small">✓ {s.t('deliverTo')} {area.name}{area.days ? ` · ${s.t('deliveryDays')} ${area.days}` : ''} · {s.t('deliveryFee')} {deliveryFee(price * qty, area, false) ? rs(deliveryFee(price * qty, area, false)) : s.t('free')}
-                  {s.site!.payments.cod && <><br />✓ {s.t('codAvailable')}</>}</p>
+                  <br /><GetBy days={area.days} />{s.site!.payments.cod && <><br />✓ {s.t('codAvailable')}</>}</p>
               : <p className="b-bad small">{s.t('notDeliver')}</p>)}
           </div>
 
+          <Promises />
           <div className="b-pdp-actions">
+            <button className="b-link" aria-pressed={s.compare.includes(wishKey)} onClick={() => s.toggleCompare(wishKey)}>⇄ {s.compare.includes(wishKey) ? s.t('comparing') : s.t('compare')}</button>
+            {s.compare.length > 1 && <a className="b-link" href="#/compare">{s.t('compare')} ({s.compare.length}) →</a>}
             <button className="b-link" onClick={() => void share()}>↗ {s.t('share')}</button>
             {s.siteX.booking?.on !== false && s.siteX.booking?.video !== false && <a className="b-link" href={`#/book/${p.id}`}>📹 {s.t('seeOnVideo')}</a>}
             <a className="b-link" href={wa(s.site!.whatsapp, `Hello, I want to know about ${p.name}${colour.name ? ` (${colour.name})` : ''}${sz ? ` size ${sz.size}` : ''}. ${url}`)} target="_blank" rel="noreferrer">💬 {s.t('askWhatsapp')}</a>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SKey } from '../shop/i18n';
 import { call, rs, wa, type Me, type Session } from './api';
 import { useStore } from './store';
+import { KeptOrders } from './More';
 
 export default function Account() {
   const s = useStore();
@@ -43,6 +44,7 @@ export default function Account() {
         <div className="b-card-box">
           <h3>{s.t('savedAddress')}</h3>
           {me?.address ? <p>{me.address.address}<br />{me.address.city} {me.address.pincode}</p> : <p className="b-muted">—</p>}
+          <p><a className="b-link" href="#/help">{s.t('help')}</a></p>
           <p><a className="b-link" href="#/wish">♡ {s.t('wishlist')} ({s.wish.length})</a></p>
           <p><a className="b-link" href={wa(s.site!.whatsapp, 'Hello')} target="_blank" rel="noreferrer">💬 WhatsApp</a></p>
         </div>
@@ -84,6 +86,7 @@ function Login() {
         <p className="b-muted small">{mode === 'login' ? <>{s.t('noAccount')} <button className="b-link" onClick={() => setMode('signup')}>{s.t('signup')}</button></> : <>{s.t('haveAccount')} <button className="b-link" onClick={() => setMode('login')}>{s.t('login')}</button></>}</p>
         <p className="b-muted small"><a href={wa(s.site!.whatsapp, 'Hello, I forgot my website PIN')} target="_blank" rel="noreferrer">{s.t('forgotPin')}</a></p>
       </div>
+      <KeptOrders />
     </section>
   );
 }
