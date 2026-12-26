@@ -10,6 +10,8 @@ export interface SalePayload {
   customer: { mobile: string; name: string } | null;
   lines: { variant_id: string; qty: number; unit_price: number; return_of_bill?: string }[];
   bill_discount_paise: number; payments: Payment[]; note?: string;
+  buyer?: { gstin: string; name: string; address?: string };   // GST bill for a business
+  order_id?: string;                                           // booking / estimate this bill completes
 }
 
 /** A bill as the device remembers it: for printing straight away, even offline. */
@@ -108,6 +110,16 @@ export async function syncOutbox(rpc: Rpc, onChange?: (b: LocalBill) => void): P
   }
   await pruneLocalBills();
   return { sent, failed, offline: false };
+}
+
+/** A bill the server refused goes back to the counter to be corrected: forget this copy and reuse its number when it was the last one. */
+export async function discardRefused(b: LocalBill): Promise<boolean> {
+  const cur = await get<LocalBill>(billKey(b.client_uuid), store);
+  if (cur?.status !== 'error') return false;
+  await del(billKey(b.client_uuid), store);
+  const s = await get<Series>(seriesKey(b.payload.counter_id), store);
+  if (s && s.prefix + String(s.next - 1).padStart(s.pad, '0') === b.local_bill_no) await set(seriesKey(b.payload.counter_id), { ...s, next: s.next - 1 }, store);
+  return true;
 }
 
 /** Retry a bill that the server refused, after it was fixed (e.g. staff made active again). */

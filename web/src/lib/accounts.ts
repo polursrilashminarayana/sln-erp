@@ -62,6 +62,7 @@ export function profitLoss(rows: LedgerTotal[], openingStock: number, closingSto
 export interface SaleLineG {
   bill_no: string; bill_status: string; counter: string; hsn_code: string | null; qty: number; gst_rate: number; taxable: number;
   cgst: number; sgst: number; igst?: number; line_total: number; pos_state?: string; channel?: string | null;
+  buyer_gstin?: string | null; buyer_name?: string | null; bill_date?: string; bill_total?: number; cn_no?: string;
 }
 export interface PurchaseG { kind: 'purchase' | 'return'; status: string; taxable_total: number; cgst_total: number; sgst_total: number; igst_total: number }
 export type EcoGstins = Partial<Record<string, string>>;
@@ -80,13 +81,28 @@ export const posLabel = (code = '33') => `${code}-${STATE_LABEL[code] ?? ''}`;
  *  Returns reduce the figures; cancelled bills are left out. */
 export function gstr1B2cs(lines: SaleLineG[], eco: EcoGstins = {}) {
   const m = new Map<string, { rate: number; pos: string; type: 'OE' | 'E'; eco_gstin: string; taxable: number; igst: number; cgst: number; sgst: number }>();
-  for (const l of lines.filter((x) => x.bill_status === 'final')) {
+  for (const l of lines.filter((x) => x.bill_status === 'final' && !x.buyer_gstin)) {
     const g = (l.channel && eco[l.channel]) || '';
     const k = `${l.pos_state ?? '33'}|${l.gst_rate}|${g}`;
     const r = m.get(k) ?? { rate: l.gst_rate, pos: posLabel(l.pos_state ?? '33'), type: g ? 'E' as const : 'OE' as const, eco_gstin: g, taxable: 0, igst: 0, cgst: 0, sgst: 0 };
     r.taxable += l.taxable; r.igst += l.igst ?? 0; r.cgst += l.cgst; r.sgst += l.sgst; m.set(k, r);
   }
   return [...m.values()].sort((a, b) => a.pos.localeCompare(b.pos) || a.rate - b.rate || a.eco_gstin.localeCompare(b.eco_gstin));
+}
+
+export interface B2bRow { gstin: string; name: string; doc_no: string; date: string; value: number; pos: string; rate: number; taxable: number; igst: number; cgst: number; sgst: number }
+/** GSTR-1 bills to businesses (buyer GSTIN on the bill), one row per bill and rate.
+ *  sales = Table 4A invoices; returns = Table 9B credit notes (amounts shown as plus figures). */
+export function gstr1B2b(lines: SaleLineG[]): { sales: B2bRow[]; returns: B2bRow[] } {
+  const m = new Map<string, B2bRow>();
+  for (const l of lines.filter((x) => x.bill_status === 'final' && x.buyer_gstin)) {
+    const back = l.qty < 0, s = back ? -1 : 1, k = `${back ? 'R' : 'S'}|${l.bill_no}|${l.gst_rate}`;
+    const r = m.get(k) ?? { gstin: l.buyer_gstin!, name: l.buyer_name ?? '', doc_no: back ? l.cn_no ?? l.bill_no : l.bill_no, date: l.bill_date ?? '', value: Math.abs(l.bill_total ?? 0),
+      pos: posLabel(l.pos_state ?? '33'), rate: l.gst_rate, taxable: 0, igst: 0, cgst: 0, sgst: 0 };
+    r.taxable += s * l.taxable; r.igst += s * (l.igst ?? 0); r.cgst += s * l.cgst; r.sgst += s * l.sgst; m.set(k, r);
+  }
+  const pick = (p: string) => [...m.entries()].filter(([k]) => k.startsWith(p)).map(([, r]) => r).sort((a, b) => a.doc_no.localeCompare(b.doc_no) || a.rate - b.rate);
+  return { sales: pick('S'), returns: pick('R') };
 }
 
 /** GSTR-1 Table 12 (HSN summary), unit PCS. */
@@ -127,7 +143,7 @@ export function gstr1Docs(bills: { bill_no: string; status: string }[]) {
 /** GSTR-3B: 3.1(a) outward taxable supplies and 4(A)(5) input tax credit; net tax to pay.
  *  Set-off order: IGST credit → IGST, CGST, SGST; then CGST credit → CGST, IGST; SGST credit → SGST, IGST (the portal does the final set-off). */
 export function gstr3b(lines: SaleLineG[], purchases: PurchaseG[]) {
-  const out = gstr1B2cs(lines).reduce((a, r) => ({ taxable: a.taxable + r.taxable, igst: a.igst + r.igst, cgst: a.cgst + r.cgst, sgst: a.sgst + r.sgst }),
+  const out = gstr1B2cs(lines.map((l) => ({ ...l, buyer_gstin: null }))).reduce((a, r) => ({ taxable: a.taxable + r.taxable, igst: a.igst + r.igst, cgst: a.cgst + r.cgst, sgst: a.sgst + r.sgst }),
     { taxable: 0, igst: 0, cgst: 0, sgst: 0 });
   const itc = purchases.filter((p) => p.status === 'final').reduce((a, p) => {
     const s = p.kind === 'purchase' ? 1 : -1;

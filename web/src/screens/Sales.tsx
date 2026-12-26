@@ -11,7 +11,7 @@ import { billText, Receipt, whatsappUrl, type PaperSize, type ShopInfo } from '.
 interface BillRow {
   id: string; bill_no: string; billed_at: string; bill_date: string; status: string; net_total: number; items_qty: number;
   bill_discount: number; round_off: number; mrp_total: number; gross_total: number; taxable_total: number; cgst_total: number; sgst_total: number;
-  void_reason: string | null; client_uuid: string;
+  void_reason: string | null; client_uuid: string; buyer_gstin: string | null; buyer_name: string | null; buyer_address: string | null;
   staff: { name: string } | null; customer: { mobile: string; name: string | null } | null; counter: { name: string } | null;
   sale_payment: { mode: string; amount: number; ref: string | null; staff_id: string | null }[];
 }
@@ -21,6 +21,8 @@ const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 1
 export default function Sales() {
   const { t, isOwner } = useSession();
   const [date, setDate] = useState(today());
+  const [find, setFind] = useState('');
+  const [q, setQ] = useState('');
   const [rows, setRows] = useState<BillRow[]>([]);
   const [deviceBills, setDeviceBills] = useState<LocalBill[]>([]);
   const [shop, setShop] = useState<ShopInfo | null>(null);
@@ -31,13 +33,20 @@ export default function Sales() {
   const [msg, setMsg] = useState('');
 
   async function load() {
-    const { data } = await supabase.from('sale_bill')
-      .select('id,bill_no,billed_at,bill_date,status,net_total,items_qty,bill_discount,round_off,mrp_total,gross_total,taxable_total,cgst_total,sgst_total,void_reason,client_uuid,staff(name),customer(mobile,name),counter(name),sale_payment(mode,amount,ref,staff_id)')
-      .eq('bill_date', date).order('billed_at', { ascending: false });
+    let sel = supabase.from('sale_bill')
+      .select('id,bill_no,billed_at,bill_date,status,net_total,items_qty,bill_discount,round_off,mrp_total,gross_total,taxable_total,cgst_total,sgst_total,void_reason,client_uuid,buyer_gstin,buyer_name,buyer_address,staff(name),customer(mobile,name),counter(name),sale_payment(mode,amount,ref,staff_id)')
+      .order('billed_at', { ascending: false });
+    const s = q.replace(/[^\w/ -]/g, '').trim();
+    if (!s) sel = sel.eq('bill_date', date);
+    else if (/^[6-9]\d{9}$/.test(s)) {
+      const { data: c } = await supabase.from('customer').select('id').eq('mobile', s).maybeSingle();
+      sel = sel.eq('customer_id', c?.id ?? '00000000-0000-0000-0000-000000000000').limit(100);
+    } else sel = sel.ilike('bill_no', `%${s}%`).limit(100);
+    const { data } = await sel;
     setRows((data as unknown as BillRow[]) ?? []);
     setDeviceBills((await localBills()).filter((b) => b.status !== 'synced'));
   }
-  useEffect(() => { void load(); }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [date, q]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     supabase.from('company').select('*').eq('id', 1).single().then(({ data }) => data && setShop({ ...(data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png?v=2` }));
     supabase.from('setting').select('value').eq('key', 'printer').maybeSingle().then(({ data }) => setPaper(((data?.value as { mode?: string })?.mode ?? 'a4') as PaperSize));
@@ -76,6 +85,7 @@ export default function Sales() {
       client_uuid: r.client_uuid, bill_no: r.bill_no, local_bill_no: r.bill_no, status: 'synced', credit_note_no: cn?.ref ?? null,
       payload: {
         client_uuid: r.client_uuid, counter_id: '', bill_no: r.bill_no, billed_at: r.billed_at, staff_id: '',
+        buyer: r.buyer_gstin ? { gstin: r.buyer_gstin, name: r.buyer_name ?? '', address: r.buyer_address ?? undefined } : undefined,
         customer: r.customer ? { mobile: r.customer.mobile, name: r.customer.name ?? '' } : null, lines: [], bill_discount_paise: r.bill_discount,
         payments: r.sale_payment.filter((p) => p.mode !== 'credit_note_issued').map((p) => ({ mode: p.mode as PayMode, amount: p.amount, ref: p.ref ?? undefined })),
       },
@@ -106,7 +116,12 @@ export default function Sales() {
     <section>
       <div className="row between wrap">
         <h1>{t('sales')}</h1>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 'auto' }} />
+        <div className="row wrap">
+          <input className="small-input" value={find} placeholder={t('findBillOrMobile')} aria-label={t('findBillOrMobile')} onChange={(e) => { setFind(e.target.value); if (!e.target.value) setQ(''); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') setQ(find); }} />
+          <button className="btn" onClick={() => setQ(find)}>{t('findBill')}</button>
+          <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setFind(''); setQ(''); }} style={{ width: 'auto' }} />
+        </div>
       </div>
       {deviceBills.length > 0 && (
         <div className="card warn-card">
@@ -128,8 +143,8 @@ export default function Sales() {
             {rows.map((r) => (
               <tr key={r.id} className={r.status === 'void' ? 'voided click' : 'click'} onClick={() => openBill(r)}>
                 <td className="mono"><b>{r.bill_no}</b>{r.status === 'void' && <div className="bad-text small">{t('cancelled')}: {r.void_reason}</div>}</td>
-                <td className="small nowrap">{inDateTime(r.billed_at).slice(-8)}</td>
-                <td className="small">{r.customer ? `${r.customer.name ?? ''} ${r.customer.mobile}` : '—'}</td>
+                <td className="small nowrap">{q ? inDateTime(r.billed_at) : inDateTime(r.billed_at).slice(-8)}</td>
+                <td className="small">{r.buyer_name && <div><b>{r.buyer_name}</b> <span className="mono">{r.buyer_gstin}</span></div>}{r.customer ? `${r.customer.name ?? ''} ${r.customer.mobile}` : '—'}</td>
                 <td>{r.staff?.name}</td>
                 <td className="num">{r.items_qty}</td>
                 <td className="num"><b>{rs(r.net_total)}</b></td>

@@ -16,6 +16,9 @@ export interface CartLine {
   qty: number;                 // negative = returned for exchange
   rule: TaxRule | null;
   return_of_bill?: string;
+  max_back?: number;           // returned against a bill: pieces that can still come back
+  max_price?: number;          // … and the price the customer really paid
+  ret_gstin?: string | null;   // … and that bill's business GSTIN
 }
 
 export interface LineCalc extends CartLine {
@@ -97,7 +100,7 @@ export function calcBill(cart: CartLine[], billDiscount: number): BillCalc {
   };
 }
 
-export type PayMode = 'cash' | 'upi' | 'card' | 'credit' | 'staff_credit' | 'credit_note' | 'points';
+export type PayMode = 'cash' | 'upi' | 'card' | 'credit' | 'staff_credit' | 'credit_note' | 'points' | 'advance';
 export interface Payment { mode: PayMode; amount: number; ref?: string; staff_id?: string }
 
 /** Cash change to give back when the customer hands over more than the cash part. */
