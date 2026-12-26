@@ -10,8 +10,11 @@ import { useSession } from '../lib/session';
 import type { CatalogueRow, Rule } from '../lib/catalogue';
 import { rs, toPaise } from '../lib/gst';
 import { balanceDue, calcBill, changeDue, upiLink, type CartLine, type PayMode, type Payment } from '../lib/billing';
+import ReturnPicker from '../components/ReturnPicker';
+import SaveOrder from '../components/SaveOrder';
+import { gstinOk, takeForBilling, withAdvance, type ReturnBill, type ReturnLine } from '../lib/orders';
 import {
-  cacheGet, cacheSet, localBills, mergeSeries, peekBillNo, retryBill, saveLocalBill, syncOutbox, takeBillNo,
+  cacheGet, cacheSet, discardRefused, localBills, mergeSeries, peekBillNo, retryBill, saveLocalBill, syncOutbox, takeBillNo,
   type LocalBill, type SalePayload,
 } from '../lib/offline';
 import { billText, Receipt, whatsappUrl, type PaperSize, type ShopInfo } from '../components/Receipt';
@@ -21,8 +24,11 @@ interface Counter { id: string; code: string; name: string; is_active: boolean }
 interface PosData {
   catalogue: CatalogueRow[]; rules: Rule[]; staff: Staff[]; counters: Counter[];
   settings: Record<string, unknown>; shop: ShopInfo; loaded_at: string;
+  kept?: Record<string, number>;   // pieces kept aside for bookings
 }
-interface Held { id: string; at: string; cart: CartLine[]; mobile: string; name: string; staffId: string; billDisc: number }
+interface Buyer { gstin: string; name: string; address: string }
+interface OrderRef { id: string; no: string; kind: 'booking' | 'estimate'; left: number }
+interface Held { id: string; at: string; cart: CartLine[]; mobile: string; name: string; staffId: string; billDisc: number; buyer?: Buyer | null; order?: OrderRef | null }
 
 const uuid = () => crypto.randomUUID();
 const PAY_MODES: PayMode[] = ['cash', 'upi', 'card', 'credit', 'staff_credit', 'credit_note', 'points'];
@@ -31,13 +37,14 @@ interface CustInfo { id: string; name: string | null; points: number; tier: stri
 interface Loyalty { enabled?: boolean; point_value_paise?: number; min_redeem?: number }
 
 async function loadOnline(): Promise<PosData> {
-  const [cat, rules, staff, counters, settings, company] = await Promise.all([
+  const [cat, rules, staff, counters, settings, company, kept] = await Promise.all([
     fetchAll((a, b) => supabase.from('catalogue').select('*').eq('is_active', true).order('variant_id').range(a, b)),
     supabase.from('tax_rule').select('*'),
     supabase.from('staff').select('*').eq('is_active', true).order('sort_order').order('name'),
     supabase.from('counter').select('*').eq('is_active', true).order('code'),
     supabase.from('setting').select('key,value'),
     supabase.from('company').select('*').eq('id', 1).single(),
+    supabase.rpc('booked_pieces'),
   ]);
   const err = cat.error || rules.error || staff.error || counters.error || company.error;
   if (err) throw new Error(err.message);
@@ -48,6 +55,7 @@ async function loadOnline(): Promise<PosData> {
     settings: Object.fromEntries((settings.data ?? []).map((s) => [s.key, s.value])),
     shop: { ...(company.data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png?v=2` },
     loaded_at: new Date().toISOString(),
+    kept: Object.fromEntries(((kept.data ?? []) as { variant_id: string; qty: number }[]).map((x) => [x.variant_id, Number(x.qty)])),
   };
 }
 
@@ -62,7 +70,9 @@ export default function Pos() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [scan, setScan] = useState('');
   const [returnMode, setReturnMode] = useState(false);
-  const [returnBill, setReturnBill] = useState('');
+  const [buyer, setBuyer] = useState<Buyer | null>(null);
+  const [order, setOrder] = useState<OrderRef | null>(null);
+  const [saveAs, setSaveAs] = useState<'booking' | 'estimate' | null>(null);
   const [staffId, setStaffId] = useState('');
   const [mobile, setMobile] = useState('');
   const [custName, setCustName] = useState('');
@@ -96,7 +106,7 @@ export default function Pos() {
   const refreshPending = useCallback(async () => setPending((await localBills()).filter((b) => b.status !== 'synced')), []);
 
   const sync = useCallback(async () => {
-    const r = await syncOutbox((p) => supabase.rpc('create_sale', { p }) as unknown as Promise<{ data: unknown; error: { message: string } | null }>,
+    const r = await syncOutbox((p) => supabase.rpc('create_sale_v2', { p }) as unknown as Promise<{ data: unknown; error: { message: string } | null }>,
       (b) => setDone((cur) => (cur && cur.client_uuid === b.client_uuid ? b : cur)));
     await refreshPending();
     if (counterId) setNextNo(await peekBillNo(counterId));
@@ -170,17 +180,52 @@ export default function Pos() {
     const qty = returnMode ? -1 : 1;
     setCart((c) => {
       const i = c.findIndex((l) => l.variant_id === r.variant_id && Math.sign(l.qty) === Math.sign(qty) && l.unit_price === r.price_paise && !l.return_of_bill);
-      if (i >= 0 && !returnBill) return c.map((l, j) => (j === i ? { ...l, qty: l.qty + qty } : l));
+      if (i >= 0) return c.map((l, j) => (j === i ? { ...l, qty: l.qty + qty } : l));
       return [...c, {
         key: uuid(), variant_id: r.variant_id, sku: r.sku, name: [r.brand, r.product_name].filter(Boolean).join(' '),
         size: r.size, colour: r.colour, hsn: r.hsn_code, mrp: r.mrp_paise, list_price: r.price_paise, unit_price: r.price_paise,
-        qty, rule: r.tax_rule_id ? rules.get(r.tax_rule_id) ?? null : null, return_of_bill: returnMode && returnBill ? returnBill.trim() : undefined,
+        qty, rule: r.tax_rule_id ? rules.get(r.tax_rule_id) ?? null : null,
       }];
     });
-    setScan(''); setPays([]); setMsg('');
-    if (returnMode) { setReturnMode(false); setReturnBill(''); }
+    setScan(''); setPays([]);
+    const kept = data?.kept?.[r.variant_id] ?? 0;
+    const inCart = cart.filter((l) => l.variant_id === r.variant_id && l.qty > 0).reduce((a, l) => a + l.qty, 0);
+    setMsg(qty > 0 && kept > 0 && !order && r.stock_qty - kept - inCart <= 0 ? `📌 ${r.sku}: ${kept} ${t('keptForBooking')}` : '');
+    if (returnMode) setReturnMode(false);
     scanRef.current?.focus();
   }
+  // a piece coming back on its own bill: the price really paid, never more than was sold
+  const takenBack = (no: string, v: string) => -cart.filter((l) => l.return_of_bill === no && l.variant_id === v).reduce((a, l) => a + l.qty, 0);
+  function addReturn(b: ReturnBill, l: ReturnLine) {
+    const r = data?.catalogue.find((x) => x.variant_id === l.variant_id);
+    if (!r) { setMsg(`${t('notFound')}: ${l.sku}`); return; }
+    const paid = Math.min(l.paid, r.mrp_paise);
+    setCart((c) => c.some((x) => x.return_of_bill === b.bill_no && x.variant_id === l.variant_id)
+      ? c.map((x) => (x.return_of_bill === b.bill_no && x.variant_id === l.variant_id && -x.qty < l.left ? { ...x, qty: x.qty - 1 } : x))
+      : [...c, { key: uuid(), variant_id: r.variant_id, sku: r.sku, name: [r.brand, r.product_name].filter(Boolean).join(' '), size: r.size, colour: r.colour, hsn: r.hsn_code,
+          mrp: r.mrp_paise, list_price: r.price_paise, unit_price: paid, qty: -1, rule: r.tax_rule_id ? rules.get(r.tax_rule_id) ?? null : null,
+          return_of_bill: b.bill_no, max_back: l.left, max_price: paid, ret_gstin: b.buyer_gstin }]);
+    if (b.buyer_gstin) setBuyer({ gstin: b.buyer_gstin, name: b.buyer_name ?? '', address: b.buyer_address ?? '' });
+    if (!mobile && b.customer?.mobile) setMobile(b.customer.mobile);
+    setPays([]); setMsg('');
+  }
+  // "Make bill" on the Bookings page brings its items here
+  useEffect(() => {
+    if (!data) return;
+    const o = takeForBilling();
+    if (!o) return;
+    const missing: string[] = [];
+    const lines = o.lines.flatMap((l): CartLine[] => {
+      const r = data.catalogue.find((x) => x.variant_id === l.variant_id);
+      if (!r) { missing.push(l.sku); return []; }
+      return [{ key: uuid(), variant_id: r.variant_id, sku: r.sku, name: [r.brand, r.product_name].filter(Boolean).join(' '), size: r.size, colour: r.colour, hsn: r.hsn_code,
+        mrp: r.mrp_paise, list_price: r.price_paise, unit_price: Math.min(l.unit_price, r.mrp_paise), qty: l.qty, rule: r.tax_rule_id ? rules.get(r.tax_rule_id) ?? null : null }];
+    });
+    setCart(lines); setPays([]); setMobile(o.customer?.mobile ?? ''); setCustName(o.customer?.name ?? '');
+    setStaffId(data.staff.some((s) => s.id === o.staff_id) ? o.staff_id! : ''); setBillDiscText(o.discount ? String(o.discount / 100) : ''); setBillDiscPct(false);
+    setOrder({ id: o.id, no: o.order_no, kind: o.kind, left: o.advance_left });
+    setMsg(missing.length ? `${t('notFound')}: ${missing.join(', ')}` : '');
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const [voiceHits, setVoiceHits] = useState<CatalogueRow[]>([]);
   function onSpoken(s: Spoken) {
     if (!data) return;
@@ -199,14 +244,14 @@ export default function Pos() {
     else if (suggestions.length === 1) addItem(suggestions[0]);
     else setMsg(suggestions.length ? '' : `${t('notFound')}: ${scan}`);
   }
-  const setQty = (key: string, q: number) => { setCart((c) => c.map((l) => (l.key === key ? { ...l, qty: q } : l)).filter((l) => l.qty !== 0)); setPays([]); };
+  const setQty = (key: string, q: number) => { setCart((c) => c.map((l) => (l.key === key ? { ...l, qty: l.max_back ? Math.max(q, -l.max_back) : q } : l)).filter((l) => l.qty !== 0)); setPays([]); };
   const setPrice = (key: string, v: string) => {
     const p = toPaise(v); if (Number.isNaN(p)) return;
-    setCart((c) => c.map((l) => (l.key === key ? { ...l, unit_price: Math.min(p, l.mrp) } : l))); setPays([]);
+    setCart((c) => c.map((l) => (l.key === key ? { ...l, unit_price: Math.min(p, l.max_price ?? l.mrp) } : l))); setPays([]);
   };
 
   // ---------- payments ----------
-  function payAll(mode: PayMode) { if (calc.net > 0) setPays([{ mode, amount: calc.net }]); setTendered(''); }
+  function payAll(mode: PayMode) { if (calc.net > 0) setPays(withAdvance(calc.net, order?.left ?? 0, order?.no ?? null, mode)); setTendered(''); }
   function setPay(i: number, patch: Partial<Payment>) { setPays((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p))); }
   const loyalty = (data?.settings.loyalty ?? {}) as Loyalty;
   const pointValue = Math.max(1, Number(loyalty.point_value_paise ?? 100));
@@ -214,16 +259,18 @@ export default function Pos() {
     && calc.net > 0 && !pays.some((p) => p.mode === 'points');
   function usePoints() {
     if (!cust) return;
-    const amt = Math.min(cust.points, Math.floor(calc.net / pointValue)) * pointValue;
+    const adv = withAdvance(calc.net, order?.left ?? 0, order?.no ?? null, 'cash').filter((p) => p.mode === 'advance');
+    const toPay = calc.net - adv.reduce((a, p) => a + p.amount, 0);
+    const amt = Math.min(cust.points, Math.floor(toPay / pointValue)) * pointValue;
     if (amt <= 0) return;
-    const rest = calc.net - amt;
-    setPays(rest > 0 ? [{ mode: 'points', amount: amt }, { mode: 'cash', amount: rest }] : [{ mode: 'points', amount: amt }]);
+    const rest = toPay - amt;
+    setPays([...adv, { mode: 'points', amount: amt }, ...(rest > 0 ? [{ mode: 'cash' as const, amount: rest }] : [])]);
   }
   function addPay(mode: PayMode) { setPays((ps) => [...ps, { mode, amount: Math.max(0, due) }]); }
 
   function reset() {
     setCart([]); setPays([]); setTendered(''); setBillDiscText(''); setMobile(''); setCustName(''); setCust(null); setStaffId('');
-    setReturnMode(false); setReturnBill(''); setMsg(''); setDone(null); setScan('');
+    setReturnMode(false); setBuyer(null); setOrder(null); setMsg(''); setDone(null); setScan('');
     setTimeout(() => scanRef.current?.focus(), 50);
   }
 
@@ -244,6 +291,14 @@ export default function Pos() {
     if (!staffId) return t('chooseStaff');
     const m = mobile.replace(/\D/g, '');
     if (m && !/^[6-9][0-9]{9}$/.test(m)) return t('badMobile');
+    if (buyer) {
+      if (!gstinOk(buyer.gstin)) return t('gstinWrong');
+      if (!buyer.name.trim()) return t('businessNameAsk');
+      if (cart.some((l) => l.qty < 0) && cart.some((l) => l.qty > 0)) return t('bizReturnSeparate');
+    }
+    if (cart.some((l) => l.return_of_bill && (l.ret_gstin ?? '') !== (buyer?.gstin.trim().toUpperCase() ?? ''))) return t('bizReturnMix');
+    if ((order || cart.some((l) => l.return_of_bill)) && !online) return t('needsInternet');
+    if (order && order.left > 0 && calc.net > 0 && pays.length > 0 && !pays.some((p) => p.mode === 'advance')) return t('useAdvance');
     if (overLimit) return `${t('overLimit')} (${maxPct}%)`;
     if (calc.net > 0) {
       if (pays.length === 0) return t('choosePayment');
@@ -270,6 +325,8 @@ export default function Pos() {
       lines: cart.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, return_of_bill: l.return_of_bill })),
       bill_discount_paise: calc.bill_discount,
       payments: calc.net > 0 ? pays.map((p) => ({ mode: p.mode, amount: p.amount, ref: p.ref?.trim() || undefined, staff_id: p.staff_id })) : [],
+      buyer: buyer ? { gstin: buyer.gstin.trim().toUpperCase(), name: buyer.name.trim(), address: buyer.address.trim() || undefined } : undefined,
+      order_id: order?.id,
     };
     const bill: LocalBill = {
       client_uuid: payload.client_uuid, bill_no: billNo, local_bill_no: billNo, status: 'pending', payload, calc,
@@ -293,12 +350,12 @@ export default function Pos() {
   // ---------- hold / recall ----------
   function hold() {
     if (!cart.length) return;
-    const h: Held[] = [...held, { id: uuid(), at: new Date().toISOString(), cart, mobile, name: custName, staffId, billDisc: billDisc }];
+    const h: Held[] = [...held, { id: uuid(), at: new Date().toISOString(), cart, mobile, name: custName, staffId, billDisc: billDisc, buyer, order }];
     setHeld(h); try { localStorage.setItem('sln.held', JSON.stringify(h)); } catch { /* ignore */ }
     reset();
   }
   function recall(h: Held) {
-    setCart(h.cart); setMobile(h.mobile); setCustName(h.name); setStaffId(h.staffId);
+    setCart(h.cart); setMobile(h.mobile); setCustName(h.name); setStaffId(h.staffId); setBuyer(h.buyer ?? null); setOrder(h.order ?? null); setPays([]);
     setBillDiscText(h.billDisc ? String(h.billDisc / 100) : ''); setBillDiscPct(false);
     const rest = held.filter((x) => x.id !== h.id);
     setHeld(rest); try { localStorage.setItem('sln.held', JSON.stringify(rest)); } catch { /* ignore */ }
@@ -333,6 +390,8 @@ export default function Pos() {
             <button className="btn primary" onClick={() => window.print()}>🖨 {t('print')}</button>
             <a className="btn" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>
             <button className="btn primary" onClick={reset} autoFocus>+ {t('newBill')}</button>
+            {done.status === 'error' && cart.length > 0 && <button className="btn warn" onClick={async () => {
+              if (await discardRefused(done)) { setDone(null); setMsg(done.error ?? ''); await refreshPending(); setNextNo(await peekBillNo(counterId)); } }}>✎ {t('fixBill')}</button>}
           </div>
         </div>
         <div className="print-area receipt-preview"><Receipt bill={done} shop={data.shop} paper={paper} customerName={custName} /></div>
@@ -359,6 +418,8 @@ export default function Pos() {
         </select>}
       </div>
 
+      {order && <div className="card order-strip">📌 {t(order.kind)} <b className="mono">{order.no}</b>{order.left > 0 && <> · {t('advance')} <b>{rs(order.left)}</b></>}
+        <button className="link" onClick={reset}>{t('cancel')}</button></div>}
       <div className="pos-grid">
         <div className="pos-left">
           <div className="scanbox card">
@@ -369,13 +430,13 @@ export default function Pos() {
               {'BarcodeDetector' in window && <button className="btn" onClick={() => setCamera(true)} title={t('camera')}>📷</button>}
               <button className={returnMode ? 'btn warn' : 'btn'} onClick={() => setReturnMode(!returnMode)}>↩ {t('returnItem')}</button>
             </div>
-            {returnMode && <input className="small-input" placeholder={t('originalBill')} value={returnBill} onChange={(e) => setReturnBill(e.target.value)} />}
+            {returnMode && <ReturnPicker nextNo={nextNo} online={online} taken={takenBack} onPick={addReturn} />}
             {voiceHits.length > 0 && suggestions.length === 0 && (
               <div className="suggest">
                 {voiceHits.map((r) => (
                   <button key={r.variant_id} onClick={() => { addItem(r); setVoiceHits([]); }}>
                     🎤 <b className="mono">{r.sku}</b> {r.brand} {r.product_name} · {r.size} {r.colour} · <b>{rs(r.price_paise)}</b>
-                    <span className={`stock ${r.stock_qty <= 0 ? 'out' : ''}`}>{r.stock_qty}</span>
+                    {!!data.kept?.[r.variant_id] && <span className="kept">📌{data.kept[r.variant_id]}</span>}<span className={`stock ${r.stock_qty <= 0 ? 'out' : ''}`}>{r.stock_qty}</span>
                   </button>
                 ))}
               </div>
@@ -385,7 +446,7 @@ export default function Pos() {
                 {suggestions.map((r) => (
                   <button key={r.variant_id} onClick={() => addItem(r)}>
                     <b className="mono">{r.sku}</b> {r.brand} {r.product_name} · {r.size} {r.colour} · <b>{rs(r.price_paise)}</b>
-                    <span className={`stock ${r.stock_qty <= 0 ? 'out' : ''}`}>{r.stock_qty}</span>
+                    {!!data.kept?.[r.variant_id] && <span className="kept">📌{data.kept[r.variant_id]}</span>}<span className={`stock ${r.stock_qty <= 0 ? 'out' : ''}`}>{r.stock_qty}</span>
                   </button>
                 ))}
               </div>
@@ -399,7 +460,7 @@ export default function Pos() {
                 {cart.length === 0 && <tr><td colSpan={5} className="muted pad">{t('emptyBill')}</td></tr>}
                 {cart.map((l) => (
                   <tr key={l.key} className={l.qty < 0 ? 'ret' : ''}>
-                    <td>{l.qty < 0 && <b className="ret-tag">{t('returnItem')}</b>} {l.name}
+                    <td>{l.qty < 0 && <b className="ret-tag">{t('returnItem')}{l.return_of_bill ? ` · ${l.return_of_bill}` : ''}</b>} {l.name}
                       <div className="muted small">{[l.size, l.colour].filter(Boolean).join(' / ')} · <span className="mono">{l.sku}</span>{l.mrp > l.unit_price && <> · <s>{rs(l.mrp)}</s></>}</div></td>
                     <td className="num"><input className="price" inputMode="decimal" defaultValue={l.unit_price / 100} key={l.unit_price}
                       onBlur={(e) => setPrice(l.key, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /></td>
@@ -429,6 +490,15 @@ export default function Pos() {
               <label className="grow">{t('mobile')}<input inputMode="tel" value={mobile} maxLength={14} onChange={(e) => setMobile(e.target.value)} placeholder="98765 43210" /></label>
               <label className="grow">{t('name')}<input value={custName} onChange={(e) => setCustName(e.target.value)} /></label>
             </div>
+            {buyer ? (
+              <div className="buyer-box">
+                <div className="row between"><b className="small">🏢 {t('bizBill')}</b><button className="link small" onClick={() => setBuyer(null)}>✕ {t('remove')}</button></div>
+                <input className="mono" value={buyer.gstin} maxLength={15} placeholder="GSTIN 33ABCDE1234F1Z5" aria-label="GSTIN" onChange={(e) => setBuyer({ ...buyer, gstin: e.target.value.toUpperCase() })} />
+                {buyer.gstin.length === 15 && !gstinOk(buyer.gstin) && <p className="bad-text small">{t('gstinWrong')}</p>}
+                <input value={buyer.name} placeholder={`${t('businessName')} *`} aria-label={t('businessName')} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} />
+                <input value={buyer.address} placeholder={t('address')} aria-label={t('address')} onChange={(e) => setBuyer({ ...buyer, address: e.target.value })} />
+              </div>
+            ) : <button className="link small" onClick={() => setBuyer({ gstin: '', name: custName, address: '' })}>🏢 + {t('bizBill')}</button>}
             {cust && (
               <div className="cust-badge">
                 {cust.tier && <span className={`tier t-${cust.tier.toLowerCase()}`}>{cust.tier}</span>}
@@ -468,7 +538,7 @@ export default function Pos() {
               {pays.map((p, i) => (
                 <div key={i} className="pay-row">
                   <select value={p.mode} onChange={(e) => setPay(i, { mode: e.target.value as PayMode })}>
-                    {PAY_MODES.filter((m) => m !== 'points' || p.mode === 'points').map((m) => <option key={m} value={m}>{t(`pay_${m}` as never)}</option>)}
+                    {[...PAY_MODES.filter((m) => m !== 'points' || p.mode === 'points'), ...(p.mode === 'advance' ? ['advance' as const] : [])].map((m) => <option key={m} value={m}>{t(`pay_${m}` as never)}</option>)}
                   </select>
                   <input className="price" inputMode="decimal" value={p.amount / 100} onChange={(e) => { const v = toPaise(e.target.value); setPay(i, { amount: Number.isNaN(v) ? 0 : v }); }} />
                   {p.mode === 'staff_credit' && <select value={p.staff_id ?? ''} onChange={(e) => setPay(i, { staff_id: e.target.value })}>
@@ -497,9 +567,19 @@ export default function Pos() {
             <button className="btn" disabled={!cart.length} onClick={hold}>{t('hold')}</button>
             <button className="btn ghost" disabled={!cart.length} onClick={reset}>{t('clear')}</button>
           </div>
+          {!order && <div className="row wrap">
+            {(['booking', 'estimate'] as const).map((k) => <button key={k} className="btn" disabled={!cart.length || !online} onClick={() => {
+              const m = mobile.replace(/\D/g, '');
+              const p = cart.some((l) => l.qty < 0) ? t('noReturnsInBooking') : !staffId ? t('chooseStaff') : k === 'booking' && !m ? t('bookingNeedsMobile')
+                : m && !/^[6-9][0-9]{9}$/.test(m) ? t('badMobile') : overLimit ? `${t('overLimit')} (${maxPct}%)` : '';
+              setMsg(p); if (!p) setSaveAs(k);
+            }}>{k === 'booking' ? '📌' : '📝'} {t(k === 'booking' ? 'saveBooking' : 'saveEstimate')}</button>)}
+          </div>}
         </div>
       </div>
 
+      {saveAs && <SaveOrder kind={saveAs} cart={cart} discount={calc.bill_discount} net={calc.net} mobile={mobile.replace(/\D/g, '')} name={custName.trim()} staffId={staffId} counterId={counterId}
+        onClose={() => setSaveAs(null)} onSaved={(id) => { sessionStorage.setItem('sln.openOrder', id); reset(); location.hash = '#/bookings'; }} />}
       {camera && <CameraScan onClose={() => setCamera(false)} onCode={(code) => {
         const hit = bySku.get(code.trim().toUpperCase());
         if (hit) { addItem(hit); setCamera(false); } else setMsg(`${t('notFound')}: ${code}`);

@@ -654,3 +654,25 @@ label.chip.check { display: inline-flex; align-items: center; gap: 4px; margin: 
 .lc-how h2 { font-size: 1.05rem; color: var(--maroon); margin-bottom: 8px; } .lc-how ul { padding-left: 20px; display: grid; gap: 10px; line-height: 1.45; } .lc-how li > span:last-child { color: var(--muted); }
 @media (max-width: 400px) { .lc-stamps span { width: 62px; height: 62px; } .lc-stamps img { width: 47px; height: 47px; } .lc-stamps { gap: 8px; } .lc-card { padding: 18px 14px; } }
 .card-set { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; width: 100%; }
+
+/* ---------- Advanced billing: exchange, bookings, business bill, day close ---------- */
+.return-box { border: 1px dashed var(--gold); border-radius: 10px; padding: 10px; margin-top: 8px; }
+.return-box p { margin: 6px 0; }
+.ret-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; width: 100%; font: inherit; text-align: left; background: #fff8e1; border: 1px solid #f2d27a; border-radius: 8px; padding: 10px; margin-top: 6px; cursor: pointer; }
+.ret-line:disabled { opacity: .5; cursor: default; }
+.kept { color: #7a5600; font-size: .85em; margin-left: 6px; }
+.buyer-box { display: grid; gap: 6px; background: #f6f1f9; border-radius: 10px; padding: 10px; margin-top: 8px; }
+.buyer-box p { margin: 0; }
+.order-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #fff8e1; border-color: var(--gold); padding: 10px 14px; }
+.order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.order { display: grid; gap: 8px; align-content: start; margin: 0; }
+.order ul { margin: 0; padding-left: 18px; } .order p { margin: 0; }
+.order .tl { display: flex; justify-content: space-between; }
+.order.late { border-color: #a1122b; } .order.soon { border-color: var(--gold); }
+.day-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: start; }
+.day-grid .card { display: grid; gap: 10px; margin: 0; } .day-grid h3, .day-grid p { margin: 0; }
+.day-grid .tl { display: flex; justify-content: space-between; gap: 12px; }
+.note-row { display: grid; grid-template-columns: 84px 1fr 96px; align-items: center; gap: 10px; }
+.note-row .num { text-align: right; }
+.r-buyer { border: 1px solid #000; padding: 4px 6px; margin: 4px 0; }
+@media (max-width: 600px) { .scanbox > .row { flex-wrap: wrap; } .scanbox > .row > .scan { flex: 1 0 100%; } }

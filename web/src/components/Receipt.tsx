@@ -10,7 +10,7 @@ export interface ShopInfo {
 export type PaperSize = 'a4' | '80mm' | '58mm';
 
 const MODE: Record<string, string> = {
-  cash: 'Cash', upi: 'UPI', card: 'Card', credit: 'Credit (to pay later)', staff_credit: 'Staff credit', credit_note: 'Credit note',
+  cash: 'Cash', upi: 'UPI', card: 'Card', credit: 'Credit (to pay later)', staff_credit: 'Staff credit', credit_note: 'Credit note', points: 'Loyalty points', advance: 'Advance paid earlier',
 };
 
 export function Receipt({ bill, shop, paper, customerName }: { bill: LocalBill; shop: ShopInfo; paper: PaperSize; customerName?: string | null }) {
@@ -36,6 +36,7 @@ export function Receipt({ bill, shop, paper, customerName }: { bill: LocalBill; 
         <div><b>Bill: {bill.bill_no}</b>{bill.status !== 'synced' && <span> (saved on device)</span>}</div>
         <div>{inDateTime(p.billed_at)}</div>
         <div>{bill.counter_name} · Served by {bill.staff_name}</div>
+        {p.buyer && <div className="r-buyer"><b>Bill to: {p.buyer.name}</b>{p.buyer.address && <div>{p.buyer.address}</div>}<div>GSTIN: {p.buyer.gstin} · Place of supply: Tamil Nadu (33)</div></div>}
         {p.customer?.mobile && <div>Customer: {customerName || p.customer.name || ''} {p.customer.mobile}</div>}
       </div>
       <table className="r-items">

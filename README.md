@@ -319,3 +319,11 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 ## Loyalty card (added 26 Dec 2026)
 - Visit card on top of points: one stamp per day for a bill of ₹500 or more; the 4th stamp adds 100 points (₹100) and a new card starts. Change it in Customers → Points setup.
 - Customers open their card from the link in the WhatsApp bill (`#/card/<key>`, no login; Tamil + English), or the owner sends it from Customers. Shows first name, points, tier and stamps only.
+
+## Advanced billing (26 Dec 2026)
+- **Exchange from the original bill**: Billing → Return → type the bill number (or just `12`). Shows each item, the price really paid after discount, and how many can still come back. The database refuses more pieces or a higher price. A bill whose items were exchanged cannot be cancelled.
+- **Bookings and estimates**: *Save as booking* (needed-on date, cash / UPI / card advance, booking slip) or *Save as estimate*. Booked pieces show 📌 at billing. *Make bill* brings the items back and uses the advance. Only the owner can give an advance back. Advances are in the ledger *Customer advances (bookings)*.
+- **GST bill for a business**: GSTIN (check character verified), name and address on the bill; GSTR-1 tables 4A and 9B, HSN split into B2B and B2C. Goods are handed over in the shop, so CGST + SGST apply.
+- **Day close**: count notes; short / excess, cash taken out, cash left. A cashier sees the expected cash only after closing. Differences are recorded, not posted to the books. Cash–bank contra entries are left out of the drawer (use *Taken out*).
+- **Sales**: find a bill by number or customer mobile, any date. A bill the server refuses can be corrected at the counter.
+- Database: migration `0036_advanced_billing.sql` (apply before publishing the app); tests in `supabase/tests/`.
