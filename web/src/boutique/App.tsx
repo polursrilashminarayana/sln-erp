@@ -17,8 +17,9 @@ import { BookPage, CurrencyPicker } from './Textile';
 import { listen, speechSupported } from '../lib/voice';
 import { CartPage, Checkout, Done, Track } from './Bag';
 import Account from './Account';
+import { CompareBar, ComparePage, HelpPage, ToTop } from './More';
 
-export type Route = { page: 'home' | 'look' | 'book' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account'; a?: string; b?: string; c?: string; d?: string };
+export type Route = { page: 'home' | 'look' | 'book' | 'list' | 'product' | 'cart' | 'checkout' | 'done' | 'track' | 'policy' | 'wish' | 'account' | 'compare' | 'help'; a?: string; b?: string; c?: string; d?: string };
 function parse(): Route {
   const [p, a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   if (p === 'c' || p === 'k' || p === 'under' || p === 's' || p === 'o') return { page: 'list', a: p, b: a };
@@ -28,7 +29,7 @@ function parse(): Route {
   if (p === 'book') return { page: 'book', a };
   if (p === 'wish' && a) return { page: 'wish', a };
   if (p === 'photo') return { page: 'list', a: 'photo' };
-  if (p === 'cart' || p === 'checkout' || p === 'wish' || p === 'account') return { page: p };
+  if (p === 'cart' || p === 'checkout' || p === 'wish' || p === 'account' || p === 'compare' || p === 'help') return { page: p };
   if (p === 'done' || p === 'track') return { page: p, a };
   if (p === 'page') return { page: 'policy', a };
   return { page: 'home' };
@@ -74,6 +75,8 @@ export default function App() {
     : route.page === 'done' ? <Done keyId={route.a!} />
     : route.page === 'track' ? <Track keyId={route.a!} />
     : route.page === 'account' ? <Account />
+    : route.page === 'compare' ? <ComparePage />
+    : route.page === 'help' ? <HelpPage />
     : route.page === 'policy' ? <Policy which={route.a!} />
     : <Wish shared={route.a} />;
 
@@ -113,7 +116,7 @@ export default function App() {
         </div>
         <div>
           <h4>{s.t('policies')}</h4>
-          <a href="#/page/about">{s.t('about')}</a><a href="#/page/shipping">{s.t('shipping')}</a><a href="#/page/returns">{s.t('returns')}</a>
+          <a href="#/help">{s.t('help')}</a>          <a href="#/page/about">{s.t('about')}</a><a href="#/page/shipping">{s.t('shipping')}</a><a href="#/page/returns">{s.t('returns')}</a>
           <a href="#/page/privacy">{s.t('privacy')}</a><a href="#/page/terms">{s.t('terms')}</a><a href="#/page/contact">{s.t('contact')}</a><a href="#/account">{s.t('account')}</a>
         </div>
         <div>
@@ -148,12 +151,15 @@ export default function App() {
           <a href="#/account">{s.session ? `${s.t('hello')}, ${s.session.name}` : s.t('login')}</a><a href="#/wish">{s.t('wishlist')}</a>
           {s.site && <a href={wa(s.site.whatsapp, 'Hello')} target="_blank" rel="noreferrer">💬 WhatsApp</a>}
           <a href="#/book">📹 {s.t('bookVideo')}</a>
+          <a href="#/help">{s.t('help')}</a>{s.compare.length > 0 && <a href="#/compare">{s.t('compare')} ({s.compare.length})</a>}
           <Lang />
           <CurrencyPicker />
         </div>
       </Sheet>
       {pinOpen && <PinSheet pin={pin} onSave={(v) => { setPin(v); setPinOpen(false); }} onClose={() => setPinOpen(false)} />}
       <QuickView />
+      <CompareBar hidden={!['home', 'list', 'wish'].includes(route.page)} />
+      <ToTop hidden={s.compare.length > 0 || route.page === 'product' || route.page === 'checkout'} />
       {s.site && <a className="b-wa" href={wa(s.site.whatsapp, 'Hello, I have a question')} target="_blank" rel="noreferrer" aria-label="WhatsApp">💬</a>}
       {s.products && <ChatBubble cards={s.cards} lang={s.lang} img={img} whatsapp={s.site?.whatsapp} phone={s.site?.shop?.phone} logo={LOGO} side="left" bottom={84} productId={route.page === 'product' ? route.a : undefined} />}
       {s.toastMsg && <div className="b-toast" role="status">{s.toastMsg}</div>}

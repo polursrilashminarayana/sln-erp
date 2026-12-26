@@ -38,6 +38,7 @@ export function ProductCard({ c }: { c: Card }) {
       </a>
       <button className={`b-heart ${wished ? 'on' : ''}`} aria-label={s.t('wishlist')} aria-pressed={wished}
         onClick={() => { s.toggleWish(c.key); if (!wished) s.toast(s.t('saved') + ' ♥'); }}>{wished ? '♥' : '♡'}</button>
+      <button className={`x-cmp ${s.compare.includes(c.key) ? 'on' : ''}`} aria-label={`${s.t('compare')}: ${c.product.name} ${c.colour.name}`} title={s.t('compare')} aria-pressed={s.compare.includes(c.key)} onClick={() => s.toggleCompare(c.key)}><Icon name="compare" size={18} /></button>
       <a href={href} className="b-info">
         {c.product.brand && <span className="b-brand">{c.product.brand}</span>}
         <span className="b-name">{c.product.name}{c.colour.name ? ` · ${c.colour.name}` : ''}{c.design ? ` · ${s.t('design')} ${c.design}` : ''}</span>
@@ -155,6 +156,7 @@ const PATHS: Record<string, string> = {
   bag: 'M5 8h14l-1 12.5H6L5 8Zm3.5 0V6.5a3.5 3.5 0 0 1 7 0V8',
   home: 'M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  compare: 'M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7',
   menu: 'M3.5 7h17M3.5 12h17M3.5 17h17',
 };
 export function Icon({ name, size = 22 }: { name: keyof typeof PATHS | string; size?: number }) {

@@ -5,6 +5,7 @@ import type { SLang } from '../shop/i18n';
 import { call, getSession, load, loadExtras, save, setSession, type Extra, type Review, type Session, type SiteExtra } from './api';
 import { DICT, fill, type Key } from './i18n';
 import type { Offer } from './offers';
+import { checkCart, MAX_COMPARE, toggleIn } from './extras';
 
 export interface Store {
   t: (k: Key, v?: Record<string, string | number>) => string; lang: SLang; setLang: (l: SLang) => void;
@@ -13,6 +14,9 @@ export interface Store {
   cart: CartLine[]; setCart: (f: (c: CartLine[]) => CartLine[]) => void;
   wish: string[]; toggleWish: (k: string) => void;
   coupon: string; setCoupon: (c: string) => void;
+  /** put aside from the bag */ later: CartLine[]; setLater: (f: (c: CartLine[]) => CartLine[]) => void;
+  /** bag lines sold out since they were added */ gone: string[]; /** old price of lines whose price changed */ changed: Record<string, number>;
+  compare: string[]; toggleCompare: (k: string) => void; clearCompare: () => void;
   session: Session | null; setLogin: (s: Session | null) => void;
   recent: string[]; seen: (productId: string) => void;
   toast: (s: string) => void; toastMsg: string;
@@ -36,6 +40,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [cart, setCartS] = useState<CartLine[]>(() => load('shop.cart', []));
   const [wish, setWish] = useState<string[]>(() => load('shop.wish', []));
   const [coupon, setCouponS] = useState<string>(() => load('shop.coupon', ''));
+  const [later, setLater] = useState<CartLine[]>(() => load('shop.later', []));
+  const [compare, setCompare] = useState<string[]>(() => load('shop.compare', []));
+  const [changed, setChanged] = useState<Record<string, number>>({});
   const [session, setS] = useState<Session | null>(getSession());
   const [recent, setRecent] = useState<string[]>(() => load('shop.recent', []));
   const [toastMsg, setToast] = useState('');
@@ -46,25 +53,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const extras = loadExtras();
       const [s, c] = await Promise.all([call<Site>('site_public'), call<Product[]>('shop_catalogue')]);
       if (!s.data || !c.data) { setFailed(true); return; }
-      setSite(s.data); setProducts(forWebsite(c.data));
+      const list = forWebsite(c.data);
+      setSite(s.data); setProducts(list);
+      const bag = checkCart(load('shop.cart', []), list);
+      setCartS(bag.cart); setChanged(bag.changed); setLater((l) => checkCart(l, list).cart);
       const x = await extras;
       setExtra(x.extra); setSiteX(x.site); setOffers(x.offers); setTop(x.top); setReady(true);
     })();
   }, []);
   useEffect(() => { save('shop.cart', cart); }, [cart]);
   useEffect(() => { save('shop.wish', wish); }, [wish]);
+  useEffect(() => { save('shop.later', later); }, [later]);
+  useEffect(() => { save('shop.compare', compare); }, [compare]);
   useEffect(() => { save('shop.coupon', coupon); }, [coupon]);
   useEffect(() => { localStorage.setItem('shop.lang', lang); document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (toastMsg) { const id = setTimeout(() => setToast(''), 2400); return () => clearTimeout(id); } }, [toastMsg]);
 
   const cards = useMemo(() => cardsByPrice(products ?? []), [products]);
   const groups = useMemo(() => [...new Set((products ?? []).map((p) => p.group))], [products]);
+  const gone = useMemo(() => (products ? checkCart(cart, products).gone : []), [cart, products]);
   const value: Store = {
     t: (k, v) => (v ? fill(DICT[lang][k] ?? DICT.en[k], v) : DICT[lang][k] ?? DICT.en[k]), lang, setLang,
     site, products, cards, groups, extra, siteX, offers, topReviews,
     cart, setCart: (f) => setCartS(f),
     wish, toggleWish: (k) => setWish((w) => (w.includes(k) ? w.filter((x) => x !== k) : [...w, k])),
     coupon, setCoupon: setCouponS,
+    later, setLater, gone, changed,
+    compare, clearCompare: () => setCompare([]),
+    toggleCompare: (k) => {
+      const live = compare.filter((x) => cards.some((c) => c.key === x));   // items no longer on the website do not fill the list
+      if (!live.includes(k) && live.length >= MAX_COMPARE) { setToast(fill(DICT[lang].compareFull, { n: MAX_COMPARE })); return; }
+      setCompare(toggleIn(live, k));
+    },
     session, setLogin: (s) => { setSession(s); setS(s); },
     recent, seen: (id) => setRecent((r) => { const n = [id, ...r.filter((x) => x !== id)].slice(0, 12); save('shop.recent', n); return n; }),
     toast: setToast, toastMsg, quick, setQuick, failed, ready,

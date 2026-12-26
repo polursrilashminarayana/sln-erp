@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { areaFor, deliveryFee, itemsCount, itemsTotal, lineId, orderMessage, setQty, type CartLine } from '../shop/cart';
+import { addLine, areaFor, deliveryFee, itemsCount, itemsTotal, lineId, orderMessage, setQty, type CartLine } from '../shop/cart';
 import type { SKey } from '../shop/i18n';
 import { call, go, img, load, LOGO, rs, save, wa, type Me } from './api';
 import { bestAuto, freeGap, nextAuto, offerBadge } from './offers';
 import { getServices, servicesNote } from './Textile';
 import { useStore } from './store';
 import { Carousel, ProductCard } from './ui';
+import { GetBy, keptOrders, savedArea } from './More';
+import { checkCart, rememberAddress, type Address } from './extras';
 
 interface Disc { discount: number; free: boolean; title: string | null; code: string | null; error: string | null }
 
@@ -84,11 +86,12 @@ function Totals({ items, mrpTotal, fee, cod, d }: { items: number; mrpTotal: num
 
 export function CartPage() {
   const s = useStore();
-  const area = s.site!.delivery.areas[0];
+  const mine = savedArea(s.site!.delivery.areas);
+  const area = mine ?? s.site!.delivery.areas[0];
   const items = itemsTotal(s.cart);
   const fee = area ? deliveryFee(items, area, false) : 0;
   const d = useDiscount(fee);
-  if (!s.cart.length) return <div className="b-empty"><p>👜</p><p>{s.t('emptyCart')}</p><a className="b-btn" href="#/">{s.t('continueShopping')}</a></div>;
+  if (!s.cart.length) return <><div className="b-empty"><p>👜</p><p>{s.t('emptyCart')}</p><a className="b-btn" href="#/">{s.t('continueShopping')}</a></div><Later /></>;
   const gap = freeGap(items, area);
   const next = !s.coupon ? nextAuto(s.offers, items, itemsCount(s.cart)) : null;
   const mrpTotal = s.cart.reduce((a, l) => a + Math.max(l.mrp, l.price) * l.qty, 0);
@@ -104,6 +107,7 @@ export function CartPage() {
         </div>
       )}
       {next && <p className="b-note">✨ {next.err === 'min_qty' ? `Add ${next.need} more piece${next.need > 1 ? 's' : ''}` : `Add ${rs(next.need)} more`} → {next.offer.title}</p>}
+      {s.gone.length > 0 && <p className="b-note b-bad">{s.t('goneNote')}</p>}
       <div className="b-bag">
         <div className="f-lines">
           {s.cart.map((l) => <BagLine key={lineId(l)} l={l} />)}
@@ -111,28 +115,54 @@ export function CartPage() {
         <aside className="b-bag-side">
           <CouponBox d={d} />
           <Totals items={items} mrpTotal={mrpTotal} fee={fee} cod={0} d={d} />
-          <a className="b-btn wide" href="#/checkout">{s.t('checkout')} →</a>
+          {mine && <p className="small"><GetBy days={mine.days} /></p>}
+          {s.gone.length ? <button className="b-btn wide" disabled>{s.t('checkout')} →</button> : <a className="b-btn wide" href="#/checkout">{s.t('checkout')} →</a>}
           <a className="b-link center" href="#/">{s.t('continueShopping')}</a>
         </aside>
       </div>
+      <Later />
       {more.length > 0 && <Carousel title={s.t('similar')}>{more.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
+    </section>
+  );
+}
+
+/** Items put aside; one tap brings them back to the bag. */
+function Later() {
+  const s = useStore();
+  if (!s.later.length) return null;
+  const off = checkCart(s.later, s.products ?? []).gone;
+  return (
+    <section className="x-later"><h2 className="b-h2">{s.t('savedLater')} ({s.later.length})</h2>
+      {s.later.map((l) => { const id = lineId(l), out = off.includes(id); return (
+        <div key={id} className={`b-line ${out ? 'gone' : ''}`}>
+          <a href={`#/p/${l.product_id}/${l.colour_id ?? '-'}/${l.price}${l.design ? `/${l.design}` : ''}`}>{l.photo ? <img src={img(l.photo)} alt="" /> : <img src={LOGO} alt="" className="ph" />}</a>
+          <div><b>{l.name}</b><span className="b-muted">{[l.colour, l.size, l.design && `${s.t('design')} ${l.design}`].filter(Boolean).join(' · ')}</span><span className="b-price"><b>{rs(l.price)}</b></span>
+            {out && <span className="b-bad small">{s.t('outOfStock')}</span>}
+            <div className="x-links">{!out && <button className="b-link" onClick={() => { s.setCart((x) => addLine(x, l)); s.setLater((x) => x.filter((y) => lineId(y) !== id)); s.toast(s.t('added')); }}>{s.t('moveToBag')}</button>}
+              <button className="b-link" onClick={() => s.setLater((x) => x.filter((y) => lineId(y) !== id))}>{s.t('remove')}</button></div></div>
+        </div>); })}
     </section>
   );
 }
 
 function BagLine({ l }: { l: CartLine }) {
   const s = useStore();
+  const id = lineId(l), gone = s.gone.includes(id), was = s.changed[id];
   return (
-    <div className="b-line">
+    <div className={`b-line ${gone ? 'gone' : ''}`}>
       <a href={`#/p/${l.product_id}/${l.colour_id ?? '-'}/${l.price}${l.design ? `/${l.design}` : ''}`}>{l.photo ? <img src={img(l.photo)} alt="" /> : <img src={LOGO} alt="" className="ph" />}</a>
       <div>
         <b>{l.name}</b>
         <span className="b-muted">{[l.colour, l.size, l.design && `${s.t('design')} ${l.design}`].filter(Boolean).join(' · ')}</span>
         <span className="b-price"><b>{rs(l.price)}</b>{l.mrp > l.price && <s>{rs(l.mrp)}</s>}</span>
+        {gone ? <span className="b-bad small">{s.t('outOfStock')}</span> : was ? <span className={`small ${was > l.price ? 'b-ok' : 'b-bad'}`}>{s.t(was > l.price ? 'priceDown' : 'priceUp', { a: rs(was), b: rs(l.price) })}</span> : null}
         <div className="b-qty small">
           <button onClick={() => s.setCart((x) => setQty(x, lineId(l), l.qty - 1))} aria-label="−">−</button><b>{l.qty}</b>
           <button onClick={() => s.setCart((x) => setQty(x, lineId(l), l.qty + 1))} aria-label="+">+</button>
-          <button className="b-link" onClick={() => s.setCart((x) => setQty(x, lineId(l), 0))}>{s.t('remove')}</button>
+        </div>
+        <div className="x-links">
+          <button className="b-link" onClick={() => { s.setLater((x) => [l, ...x.filter((y) => lineId(y) !== id)].slice(0, 30)); s.setCart((x) => setQty(x, id, 0)); s.toast(s.t('savedLater')); }}>{s.t('saveLater')}</button>
+          <button className="b-link" onClick={() => s.setCart((x) => setQty(x, id, 0))}>{s.t('remove')}</button>
         </div>
       </div>
       <b className="b-line-total">{rs(l.price * l.qty)}</b>
@@ -144,6 +174,7 @@ export function Checkout() {
   const s = useStore();
   const site = s.site!;
   const [f, setF] = useState(() => load('shop.me', { name: '', mobile: '', address: '', city: '', pincode: '' }));
+  const [book, setBook] = useState<Address[]>(() => load('shop.addresses', []));
   const abroadOn = !!site.delivery.abroad?.on && (site.delivery.abroad?.countries.length ?? 0) > 0;
   const [country, setCountry] = useState('');
   const intl = abroadOn && country !== '';
@@ -186,6 +217,7 @@ export function Checkout() {
     if (r.missing) r = await call('place_order', { p: base });   // database not updated yet: order without coupon
     setBusy(false);
     if (r.error || !r.data) { setErr(r.error ?? 'Error'); return; }
+    if (how === 'courier' && !intl) save('shop.addresses', rememberAddress(book, { name: f.name, mobile: f.mobile, address: f.address, city: f.city, pincode: f.pincode }));
     save(`shop.order.${r.data.track_key}`, { ...r.data, payment: pay, name: f.name, lines: s.cart });
     s.setCart(() => []); s.setCoupon(''); save('shop.services', []);
     go(`#/done/${r.data.track_key}`);
@@ -198,6 +230,9 @@ export function Checkout() {
       {!s.session && <a className="b-note link" href="#/account">👤 {s.t('loginNudge')} →</a>}
       <div className="b-bag">
         <div className="b-form">
+          {book.length > 0 && !intl && <><h3>{s.t('savedAddresses')}</h3><div className="x-addr">{book.map((a, i) => (
+            <div key={`${a.name}${a.address}${a.pincode}`}><button type="button" className={a.address === f.address && a.pincode === f.pincode && a.name === f.name ? 'on' : ''} onClick={() => { setF({ ...a }); setHow('courier'); }}><b>{a.name}</b>{a.address}, {a.city} {a.pincode}</button>
+              <button type="button" className="b-x" aria-label={`${s.t('remove')} ${a.name}, ${a.address}`} onClick={() => { const n = book.filter((_, j) => j !== i); setBook(n); save('shop.addresses', n); }}>✕</button></div>))}</div></>}
           <h3>{s.t('yourDetails')}</h3>
           <label className="b-field">{s.t('name')}<input value={f.name} autoComplete="name" onChange={(e) => set('name', e.target.value)} /></label>
           {abroadOn && <label className="b-field">{s.t('country')}<select value={country} onChange={(e) => { setCountry(e.target.value); if (e.target.value) setHow('courier'); }}>
@@ -218,7 +253,7 @@ export function Checkout() {
             </div>
             {!intl && f.pincode.length === 6 && !area && <p className="b-bad small">{s.t('notDeliver')}</p>}
             {intl && ctry?.fee == null && <p className="b-muted small">{s.t('feeLater')}</p>}
-            {area?.days && <p className="b-muted small">🕒 {s.t('deliveryDays')} {area.days}</p>}
+            {area?.days && <p className="b-muted small">🕒 {intl ? <>{s.t('deliveryDays')} {area.days}</> : <GetBy days={area.days} />}</p>}
           </>)}
           <h3>{s.t('payment')}</h3>
           <div className="b-radios">
@@ -236,8 +271,9 @@ export function Checkout() {
           {s.cart.map((l) => <p key={lineId(l)} className="b-mini"><span>{l.name} {[l.colour, l.size, l.design && `${s.t('design')} ${l.design}`].filter(Boolean).join(' / ')} × {l.qty}</span><b>{rs(l.price * l.qty)}</b></p>)}
           <CouponBox d={d} />
           <Totals items={items} mrpTotal={mrpTotal} fee={fee} cod={cod} d={d} />
+          {s.gone.length > 0 && <p className="b-bad small">{s.t('goneNote')} <a className="b-link" href="#/cart">{s.t('bag')} →</a></p>}
           {err && <p className="b-bad">{err}</p>}
-          <button className="b-btn wide" disabled={busy || codTooHigh || (how === 'courier' && !area) || (!!s.coupon && !!d.error)} onClick={() => void place()}>
+          <button className="b-btn wide" disabled={busy || s.gone.length > 0 || codTooHigh || (how === 'courier' && !area) || (!!s.coupon && !!d.error)} onClick={() => void place()}>
             {busy ? s.t('placing') : `🔒 ${s.t('placeOrderSecure')} · ${rs(total)}`}</button>
           <p className="b-muted small center"><a href="#/page/terms">{s.t('terms')}</a> · <a href="#/page/returns">{s.t('returns')}</a> · <a href="#/page/privacy">{s.t('privacy')}</a></p>
         </aside>
@@ -293,6 +329,14 @@ export function Track({ keyId }: { keyId: string }) {
   if (d === undefined) return <p className="b-center">{s.t('loading')}</p>;
   if (!d) return <p className="b-center">{s.t('notFound')}</p>;
   const at = STEPS.indexOf(d.status);
+  const mine = keptOrders().find((o) => o.key === keyId)?.lines ?? [];
+  const again = () => {
+    const now = checkCart(mine, s.products ?? []);
+    const ok = now.cart.filter((l) => !now.gone.includes(lineId(l)));
+    if (!ok.length) { s.toast(s.t('outOfStock')); return; }
+    s.setCart((c) => ok.reduce(addLine, c)); go('#/cart');
+  };
+  const ask = (t: string) => wa(s.site!.whatsapp, `Hello, ${t} my order ${d.order_no}`);
   return (
     <section className="b-page">
       <div className="b-card-box">
@@ -306,7 +350,13 @@ export function Track({ keyId }: { keyId: string }) {
         <p className="b-mini"><span>{s.t('deliveryFee')}</span><b>{d.delivery_fee ? rs(d.delivery_fee) : s.t('free')}</b></p>
         <p className="b-mini grand"><span>{s.t('total')}</span><b>{rs(d.total)}</b></p>
         <ul className="b-timeline">{d.timeline.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} — {s.t(`status_${e.status}` as SKey) ?? e.status}</li>)}</ul>
-        <a className="b-btn wa" target="_blank" rel="noreferrer" href={wa(s.site!.whatsapp, `Hello, about my order ${d.order_no}`)}>💬 WhatsApp</a>
+        <div className="x-acts">
+          <a className="b-btn wa" target="_blank" rel="noreferrer" href={wa(s.site!.whatsapp, `Hello, about my order ${d.order_no}`)}>💬 WhatsApp</a>
+          {mine.length > 0 && <button className="b-btn ghost" onClick={again}>{s.t('buyAgain')}</button>}
+          {['new', 'confirmed', 'packed'].includes(d.status) && <a className="b-btn ghost" target="_blank" rel="noreferrer" href={ask('please cancel')}>{s.t('askCancel')}</a>}
+          {d.status === 'delivered' && <a className="b-btn ghost" target="_blank" rel="noreferrer" href={ask('I want to exchange an item from')}>{s.t('askExchange')}</a>}
+          {d.bill_no && <a className="b-btn ghost" target="_blank" rel="noreferrer" href={ask(`please send the GST bill (${d.bill_no}) for`)}>{s.t('askBill')}</a>}
+        </div>
       </div>
     </section>
   );
