@@ -20,6 +20,7 @@ export interface Store {
   /** bag lines sold out since they were added */ gone: string[]; /** old price of lines whose price changed */ changed: Record<string, number>;
   compare: string[]; toggleCompare: (k: string) => void; clearCompare: () => void;
   session: Session | null; setLogin: (s: Session | null) => void;
+  /** only some items are new, so the New label means something */ fewNew: boolean;
   recent: string[]; seen: (productId: string) => void;
   toast: (s: string) => void; toastMsg: string;
   quick: Card | null; setQuick: (c: Card | null) => void;
@@ -86,6 +87,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     cart, setCart: (f) => setCartS(f),
     wish, toggleWish: (k) => setWish((w) => (w.includes(k) ? w.filter((x) => x !== k) : [...w, k])),
     coupon, setCoupon: setCouponS,
+    fewNew: [...extra.values()].filter((e) => e.is_new).length * 2 < extra.size,
     later, setLater, gone, changed,
     compare, clearCompare: () => setCompare([]),
     toggleCompare: (k) => {

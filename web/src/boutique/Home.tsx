@@ -7,7 +7,7 @@ import { Scene } from './art';
 import { forYou, VideoBand } from './Textile';
 import { richOf } from './richCfg';
 import { RichAsk, RichCollections, RichHero, RichShop } from './Rich';
-import { Carousel, Grid, mixed, Pic, ProductCard, Reveal, Stars } from './ui';
+import { Carousel, Grid, mixed, Pic, ProductCard, Reveal, Stars, Tabs } from './ui';
 
 export default function Home() {
   const s = useStore();
@@ -124,11 +124,25 @@ export default function Home() {
         </section>
       )}
 
-      <Reveal><section className="b-sec"><h2 className="b-h2 center">{s.t('exploreAll')}</h2><Grid list={mixed(s.cards).slice(0, 24)} />
-        {s.cards.length > 24 && <p className="b-center-row"><a className="b-btn ghost" href="#/all">{s.t('viewAll')} ({s.cards.length})</a></p>}</section></Reveal>
+      <Explore />
 
       {s.ready && <><RichAsk /><RichShop /></>}
     </>
+  );
+}
+
+/** All products under category tabs. */
+function Explore() {
+  const s = useStore();
+  const [k, setK] = useState('');
+  const cats = [...new Set(s.cards.map((c) => c.product.category))];
+  const list = k ? s.cards.filter((c) => c.product.category === k) : s.cards;
+  return (
+    <section className="b-sec"><h2 className="b-h2">{s.t('exploreAll')}</h2>
+      {cats.length > 1 && <Tabs label={s.t('categories')} on={k} pick={setK} all={[['', s.t('all')], ...cats.map((c): [string, string] => [c, c])]} />}
+      <Grid list={mixed(list).sort((a, b) => Number(b.anyInStock) - Number(a.anyInStock)).slice(0, 12)} />
+      {list.length > 12 && <p className="b-center-row"><a className="b-btn ghost" href={k ? `#/k/${encodeURIComponent(k)}` : '#/all'}>{s.t('viewAll')} ({list.length})</a></p>}
+    </section>
   );
 }
 

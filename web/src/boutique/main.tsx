@@ -6,6 +6,7 @@ import './boutique.css';
 import './market.css';
 import './flip.css';
 import './more.css';
+import './trend.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><StoreProvider><App /></StoreProvider></React.StrictMode>);
 
