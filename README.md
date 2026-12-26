@@ -327,3 +327,9 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 - **Day close**: count notes; short / excess, cash taken out, cash left. A cashier sees the expected cash only after closing. Differences are recorded, not posted to the books. Cash–bank contra entries are left out of the drawer (use *Taken out*).
 - **Sales**: find a bill by number or customer mobile, any date. A bill the server refuses can be corrected at the counter.
 - Database: migration `0036_advanced_billing.sql` (apply before publishing the app); tests in `supabase/tests/`.
+
+## Website: marketplace extras (added 26 Dec 2026)
+- Compare up to 4 items, save for later, delivery dates by pincode, brand and discount filters, saved addresses, help centre, buy again, price-drop note on the wishlist, order many colours at once, order slip.
+- The bag is checked against live prices and stock when the site opens; sold-out items stop checkout.
+- Languages: English, Tamil, and everyday shopping words in Hindi, Telugu, Kannada and Malayalam (`web/src/boutique/langs.ts`).
+- Cancel (before dispatch) and exchange (within 7 days of delivery) requests: `order_request`, shown to the owner under Online orders → Requests, closed with `close_order_request`.
