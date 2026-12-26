@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { calcPay, daysBetween, grossPay, nextMark, previousPeriod, salaryPeriod, shiftPeriod, weekday } from './payroll';
+import { calcPay, daysBetween, grossPay, monthOf, nextMark, weekday } from './payroll';
 
-describe('salary month', () => {
-  it('runs from the 16th to the 15th', () => {
-    expect(salaryPeriod('2026-12-18')).toEqual({ start: '2026-12-16', end: '2027-01-15' });
-    expect(salaryPeriod('2026-12-15')).toEqual({ start: '2026-11-16', end: '2026-12-15' });
-    expect(salaryPeriod('2026-01-05')).toEqual({ start: '2025-12-16', end: '2026-01-15' });
-    expect(salaryPeriod('2027-02-20')).toEqual({ start: '2027-02-16', end: '2027-03-15' });
-  });
-  it('finds the month to pay and moves between months', () => {
-    expect(previousPeriod('2026-12-18')).toEqual({ start: '2026-11-16', end: '2026-12-15' });
-    expect(shiftPeriod('2026-11-16', 1).start).toBe('2026-12-16');
-    expect(shiftPeriod('2026-01-16', -1).start).toBe('2025-12-16');
+describe('attendance month', () => {
+  it('is the calendar month and moves over the year end', () => {
+    expect(monthOf('2026-12-18')).toEqual({ start: '2026-12-01', end: '2026-12-31' });
+    expect(monthOf('2026-12-31', 2)).toEqual({ start: '2027-02-01', end: '2027-02-28' });
+    expect(monthOf('2027-01-05', -1).start).toBe('2026-12-01');
   });
   it('lists days', () => {
     const d = daysBetween('2026-11-16', '2026-12-15');

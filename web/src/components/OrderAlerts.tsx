@@ -75,7 +75,7 @@ export default function OrderAlerts({ onCount, page }: { onCount: (n: number) =>
   const onHere = page === 'online';
   return (
     <>
-      {perm === 'default' && (
+      {perm === 'default' && (onHere || page === 'dashboard') && (
         <div className="order-alert setup">
           🔔 {t('alertsAsk')} <button className="btn primary mini" onClick={() => void turnOn()}>{t('alertsTurnOn')}</button>
         </div>

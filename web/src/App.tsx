@@ -1,60 +1,64 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import Icon from './components/Icon';
+import PageGuard from './components/PageGuard';
 import { useSession } from './lib/session';
 import { supabase } from './lib/supabase';
 import type { Key } from './lib/i18n';
 import Login from './screens/Login';
-import Dashboard from './screens/Dashboard';
-import ShopDetails from './screens/ShopDetails';
-import Branches from './screens/Branches';
-import YearSeries from './screens/YearSeries';
-import Users from './screens/Users';
-import Activity from './screens/Activity';
-import Backup from './screens/Backup';
-import Products from './screens/Products';
-import MastersScreen from './screens/MastersScreen';
-import ImportScreen from './screens/ImportScreen';
-import Tags from './screens/Tags';
 import Pos from './screens/Pos';
-import Sales from './screens/Sales';
-import StaffScreen from './screens/StaffScreen';
-import Stock from './screens/Stock';
-import Purchases from './screens/Purchases';
-import PurchaseOrders from './screens/PurchaseOrders';
-import Suppliers from './screens/Suppliers';
-import Money from './screens/Money';
-import Books from './screens/Books';
-import GstScreen from './screens/GstScreen';
-import Attendance from './screens/Attendance';
-import Payroll from './screens/Payroll';
-import Customers from './screens/Customers';
-import FeedbackPage from './screens/FeedbackPage';
-import CardPage from './screens/CardPage';
-import AttendancePunch from './screens/AttendancePunch';
-import Reports from './screens/Reports';
-import OnlineOrders from './screens/OnlineOrders';
-import WebsiteAdmin from './screens/WebsiteAdmin';
-import AppsPage from './screens/AppsPage';
-import Smart from './screens/Smart';
-import Transfers from './screens/Transfers';
-import Marketplaces from './screens/Marketplaces';
-import Bookings from './screens/Bookings';
-import DayClose from './screens/DayClose';
-import Offers from './screens/Offers';
-import Tailoring from './screens/Tailoring';
 import OrderAlerts from './components/OrderAlerts';
-import StockHub from './screens/StockHub';
-import WebExtras from './screens/WebExtras';
+
+// Each page is its own small file, fetched when first opened (and kept for offline use, see main.tsx)
+const Dashboard = lazy(() => import('./screens/Dashboard'));
+const ShopDetails = lazy(() => import('./screens/ShopDetails'));
+const Branches = lazy(() => import('./screens/Branches'));
+const YearSeries = lazy(() => import('./screens/YearSeries'));
+const Users = lazy(() => import('./screens/Users'));
+const Activity = lazy(() => import('./screens/Activity'));
+const Backup = lazy(() => import('./screens/Backup'));
+const Products = lazy(() => import('./screens/Products'));
+const MastersScreen = lazy(() => import('./screens/MastersScreen'));
+const ImportScreen = lazy(() => import('./screens/ImportScreen'));
+const Tags = lazy(() => import('./screens/Tags'));
+const Sales = lazy(() => import('./screens/Sales'));
+const StaffScreen = lazy(() => import('./screens/StaffScreen'));
+const Stock = lazy(() => import('./screens/Stock'));
+const Purchases = lazy(() => import('./screens/Purchases'));
+const PurchaseOrders = lazy(() => import('./screens/PurchaseOrders'));
+const Suppliers = lazy(() => import('./screens/Suppliers'));
+const Money = lazy(() => import('./screens/Money'));
+const Books = lazy(() => import('./screens/Books'));
+const GstScreen = lazy(() => import('./screens/GstScreen'));
+const Attendance = lazy(() => import('./screens/Attendance'));
+const Payroll = lazy(() => import('./screens/Payroll'));
+const Customers = lazy(() => import('./screens/Customers'));
+const FeedbackPage = lazy(() => import('./screens/FeedbackPage'));
+const CardPage = lazy(() => import('./screens/CardPage'));
+const AttendancePunch = lazy(() => import('./screens/AttendancePunch'));
+const Reports = lazy(() => import('./screens/Reports'));
+const OnlineOrders = lazy(() => import('./screens/OnlineOrders'));
+const WebsiteAdmin = lazy(() => import('./screens/WebsiteAdmin'));
+const AppsPage = lazy(() => import('./screens/AppsPage'));
+const Smart = lazy(() => import('./screens/Smart'));
+const Transfers = lazy(() => import('./screens/Transfers'));
+const Marketplaces = lazy(() => import('./screens/Marketplaces'));
+const Bookings = lazy(() => import('./screens/Bookings'));
+const DayClose = lazy(() => import('./screens/DayClose'));
+const Offers = lazy(() => import('./screens/Offers'));
+const Tailoring = lazy(() => import('./screens/Tailoring'));
+const StockHub = lazy(() => import('./screens/StockHub'));
+const WebExtras = lazy(() => import('./screens/WebExtras'));
 
 type Page = 'dashboard' | 'bookings' | 'dayclose' | 'offers' | 'tailoring' | 'hub' | 'webextras' | 'transfers' | 'marketplaces' | 'smart' | 'apps' | 'reports' | 'online' | 'website' | 'pos' | 'sales' | 'customers' | 'attendance' | 'payroll' | 'money' | 'books' | 'gst' | 'stock' | 'purchases' | 'orders' | 'suppliers' | 'staff' | 'products' | 'tags' | 'masters' | 'import' | 'shop' | 'branches' | 'years' | 'users' | 'activity' | 'backup';
 interface NavItem { page: Page; label: Key; ownerOnly: boolean }
 // Related pages sit together: one heading in the menu, and a tab strip on top of each page.
-const GROUPS: { id: string; label: Key; icon: string; items: NavItem[] }[] = [
-  { id: 'home', label: 'dashboard', icon: '🏠', items: [
+const GROUPS: { id: string; label: Key; items: NavItem[] }[] = [
+  { id: 'home', label: 'dashboard', items: [
     { page: 'dashboard', label: 'dashboard', ownerOnly: false },
     { page: 'reports', label: 'reports', ownerOnly: true },
     { page: 'smart', label: 'smartHelpers', ownerOnly: true },
   ] },
-  { id: 'sales', label: 'grpSales', icon: '🧾', items: [
+  { id: 'sales', label: 'grpSales', items: [
     { page: 'pos', label: 'billing', ownerOnly: false },
     { page: 'bookings', label: 'bookings', ownerOnly: false },
     { page: 'tailoring', label: 'tailoring', ownerOnly: false },
@@ -63,13 +67,13 @@ const GROUPS: { id: string; label: Key; icon: string; items: NavItem[] }[] = [
     { page: 'offers', label: 'offers', ownerOnly: true },
     { page: 'customers', label: 'customers', ownerOnly: true },
   ] },
-  { id: 'online', label: 'grpOnline', icon: '🌐', items: [
+  { id: 'online', label: 'grpOnline', items: [
     { page: 'online', label: 'onlineOrders', ownerOnly: true },
     { page: 'website', label: 'website', ownerOnly: true },
     { page: 'webextras', label: 'webExtras', ownerOnly: true },
     { page: 'marketplaces', label: 'marketplaces', ownerOnly: true },
   ] },
-  { id: 'stock', label: 'grpStock', icon: '👗', items: [
+  { id: 'stock', label: 'grpStock', items: [
     { page: 'hub', label: 'stockHub', ownerOnly: false },
     { page: 'products', label: 'products', ownerOnly: false },
     { page: 'stock', label: 'stockTitle', ownerOnly: true },
@@ -78,22 +82,22 @@ const GROUPS: { id: string; label: Key; icon: string; items: NavItem[] }[] = [
     { page: 'import', label: 'importItems', ownerOnly: true },
     { page: 'masters', label: 'masters', ownerOnly: true },
   ] },
-  { id: 'purchase', label: 'grpPurchase', icon: '📦', items: [
+  { id: 'purchase', label: 'grpPurchase', items: [
     { page: 'purchases', label: 'purchases', ownerOnly: true },
     { page: 'orders', label: 'purchaseOrders', ownerOnly: true },
     { page: 'suppliers', label: 'suppliers', ownerOnly: true },
   ] },
-  { id: 'staff', label: 'grpStaff', icon: '👥', items: [
+  { id: 'staff', label: 'grpStaff', items: [
     { page: 'attendance', label: 'attendance', ownerOnly: false },
     { page: 'staff', label: 'salesStaff', ownerOnly: true },
     { page: 'payroll', label: 'grpSalaryIncentive', ownerOnly: true },
   ] },
-  { id: 'accounts', label: 'grpAccounts', icon: '📒', items: [
+  { id: 'accounts', label: 'grpAccounts', items: [
     { page: 'money', label: 'moneyTitle', ownerOnly: true },
     { page: 'books', label: 'books', ownerOnly: true },
     { page: 'gst', label: 'gstReturns', ownerOnly: true },
   ] },
-  { id: 'settings', label: 'grpSettings', icon: '⚙️', items: [
+  { id: 'settings', label: 'grpSettings', items: [
     { page: 'shop', label: 'shop', ownerOnly: true },
     { page: 'branches', label: 'branches', ownerOnly: true },
     { page: 'years', label: 'years', ownerOnly: true },
@@ -116,6 +120,13 @@ export default function App() {
   const [online, setOnline] = useState(navigator.onLine);
   const [menuOpen, setMenuOpen] = useState(false);
   const [newOrders, setNewOrders] = useState(0);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // the open page's tab is always in view, and a new page starts at its top
+  useEffect(() => {
+    const box = tabsRef.current, on = box?.querySelector<HTMLElement>('.on');
+    if (box && on) box.scrollTo({ left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2 });
+    scrollTo(0, 0);
+  }, [page, me, lang]);
   const [openGroups, setOpenGroups] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('sln.navOpen') ?? '[]') as string[]; } catch { return []; } });
   const toggleGroup = (id: string) => {
     const next = openGroups.includes(id) ? openGroups.filter((x) => x !== id) : [...openGroups, id];
@@ -130,11 +141,11 @@ export default function App() {
   }, []);
 
   const fb = location.hash.match(/^#\/f\/([0-9a-fA-F-]{36})/);
-  if (fb) return <FeedbackPage billKey={fb[1]} />;
+  if (fb) return <Suspense fallback={<div className="center muted">…</div>}><FeedbackPage billKey={fb[1]} /></Suspense>;
   const lc = location.hash.match(/^#\/card\/([0-9a-fA-F-]{36})/);
-  if (lc) return <CardPage cardKey={lc[1]} />;
+  if (lc) return <Suspense fallback={<div className="center muted">…</div>}><CardPage cardKey={lc[1]} /></Suspense>;
   const qa = location.hash.match(/^#\/qa\/([0-9]+\.[0-9a-f]{20})/);
-  if (qa) return <AttendancePunch token={qa[1]} />;
+  if (qa) return <Suspense fallback={<div className="center muted">…</div>}><AttendancePunch token={qa[1]} /></Suspense>;
   if (!ready) return <div className="center muted">{t('loading')}</div>;
   if (!session) return <Login />;
   if (!me || !me.is_active) {
@@ -173,14 +184,14 @@ export default function App() {
         {groups.map((g) => {
           if (g.items.length === 1) {
             const n = g.items[0];
-            return <a key={g.id} href={`#/${n.page}`} className={current === n.page ? 'active' : ''} onClick={() => setMenuOpen(false)}>{g.icon} {t(n.label)}</a>;
+            return <a key={g.id} href={`#/${n.page}`} className={current === n.page ? 'active' : ''} onClick={() => setMenuOpen(false)}><Icon name={g.id} /> {t(n.label)}</a>;
           }
           const isOpen = openGroups.includes(g.id) || g === currentGroup;
           const badge = g.id === 'online' && newOrders > 0;
           return (
             <div key={g.id} className="nav-group">
               <button className={`nav-head ${g === currentGroup ? 'here' : ''}`} aria-expanded={isOpen} onClick={() => toggleGroup(g.id)}>
-                <span>{g.icon} {t(g.label)}{badge && !isOpen && <span className="nav-badge">{newOrders}</span>}</span><span className="caret">{isOpen ? '▾' : '▸'}</span>
+                <span><Icon name={g.id} /> {t(g.label)}{badge && !isOpen && <span className="nav-badge">{newOrders}</span>}</span><span className="caret">{isOpen ? '▾' : '▸'}</span>
               </button>
               {isOpen && g.items.map((n) => (
                 <a key={n.page} href={`#/${n.page}`} className={`sub ${current === n.page ? 'active' : ''}`} onClick={() => setMenuOpen(false)}>
@@ -194,7 +205,7 @@ export default function App() {
       <main className="content">
         {isOwner && <OrderAlerts page={current} onCount={setNewOrders} />}
         {currentGroup && currentGroup.items.length > 1 && (
-          <div className="group-tabs no-print" role="tablist">
+          <div className="group-tabs no-print" role="tablist" ref={tabsRef}>
             {currentGroup.items.map((n) => (
               <a key={n.page} role="tab" aria-selected={current === n.page} href={`#/${n.page}`} className={current === n.page ? 'on' : ''}>
                 {t(n.label)}{n.page === 'online' && newOrders > 0 && <span className="nav-badge">{newOrders}</span>}
@@ -202,6 +213,7 @@ export default function App() {
             ))}
           </div>
         )}
+        <PageGuard page={current} text={t('pageBroke')} button={t('reload')}><Suspense fallback={<div className="skeleton" aria-label={t('loading')}><i /><i /><i /></div>}>
         {current === 'dashboard' && <Dashboard />}
         {current === 'pos' && <Pos />}
         {current === 'sales' && <Sales />}
@@ -239,7 +251,14 @@ export default function App() {
         {current === 'users' && <Users />}
         {current === 'activity' && <Activity />}
         {current === 'backup' && <Backup />}
+        </Suspense></PageGuard>
       </main>
+      {menuOpen && <div className="side-back" onClick={() => setMenuOpen(false)} />}
+      <nav className="phone-bar no-print" aria-label="Quick menu">
+        {([['dashboard', 'home', 'dashboard'], ['pos', 'bill', 'billing'], ['sales', 'sales', 'sales'], ['hub', 'stock', 'stockHub']] as const).map(([p, ic, l]) =>
+          <a key={p} href={`#/${p}`} className={current === p ? 'on' : ''} aria-current={current === p ? 'page' : undefined} onClick={() => setMenuOpen(false)}><Icon name={ic} size={22} /><span>{t(l)}</span></a>)}
+        <button className={menuOpen ? 'on' : ''} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Icon name="menu" size={22} /><span>{t('menu')}</span>{newOrders > 0 && <span className="nav-badge">{newOrders}</span>}</button>
+      </nav>
     </div>
   );
 }

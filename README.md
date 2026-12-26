@@ -340,3 +340,11 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 - The bag is checked against live prices and stock when the site opens; sold-out items stop checkout.
 - Languages: English, Tamil, and everyday shopping words in Hindi, Telugu, Kannada and Malayalam (`web/src/boutique/langs.ts`).
 - Cancel (before dispatch) and exchange (within 7 days of delivery) requests: `order_request`, shown to the owner under Online orders → Requests, closed with `close_order_request`.
+
+## New look, salary months, speed (26 Dec 2026)
+- **Look**: `web/src/trend.css` (over `styles.css`): pill tabs, gradient main button, line icons, sticky top bar, phone bar at the bottom (Dashboard, Billing, Sales, Stock hub, Menu), 40 px+ buttons on phones, tables scroll inside their card.
+- **Salary month**: from each person's own joining date (joined on the 17th = 17th to 16th), pay day a week after it ends. `payroll_due(back)`, `run_payroll`; a paid salary locks only that person's attendance. Replaces the 16th–15th month.
+- **Speed**: each page is its own file (first load 1,048 KB → 293 KB of app code); owner / staff checks in the database rules run once per request, not per row; indexes for books, dues and reports.
+- **Offline**: all pages are kept on the device (`erp-files.json`, made by `vite.config.ts`); the ERP opens and bills after a restart without internet.
+- A page that fails shows a message instead of a blank screen.
+- Database: migration `0039_salary_month_speed.sql` (apply together with publishing).
