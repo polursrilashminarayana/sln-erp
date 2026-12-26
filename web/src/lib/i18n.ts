@@ -1557,6 +1557,20 @@ export const en = {
   owes: "Already owes",
   limit: "limit",
   payFixHint: "Typed wrongly? Change cash / UPI / card",
+  menu: "Menu",
+  reload: "Open again",
+  pageBroke: "This page could not open",
+  actAdded: "Added",
+  actChanged: "Changed",
+  actDeleted: "Deleted",
+  salaryMonthHelp: "Each person’s salary month starts on the day they joined. Pay it one week after it ends.",
+  salaryToPay: "To pay now",
+  salaryRunning: "Running month",
+  monthBefore: "Month before",
+  monthsBack: "month(s) before",
+  noJoining: "Add the joining date in Staff & salary",
+  payOn: "Pay on",
+  stillRunning: "Not over yet",
 } as const;
 
 export type Key = keyof typeof en;
@@ -3117,6 +3131,20 @@ export const ta: Record<Key, string> = {
   owes: "ஏற்கனவே பாக்கி",
   limit: "வரம்பு",
   payFixHint: "தவறாகப் பதிவா? ரொக்கம் / UPI / கார்டு மாற்றவும்",
+  menu: "மெனு",
+  reload: "மீண்டும் திற",
+  pageBroke: "இந்தப் பக்கம் திறக்கவில்லை",
+  actAdded: "சேர்த்தது",
+  actChanged: "மாற்றியது",
+  actDeleted: "நீக்கியது",
+  salaryMonthHelp: "ஒவ்வொருவரின் சம்பள மாதமும் அவர் சேர்ந்த தேதியில் தொடங்கும். முடிந்து ஒரு வாரம் கழித்து கொடுக்கவும்.",
+  salaryToPay: "இப்போது கொடுக்க",
+  salaryRunning: "நடக்கும் மாதம்",
+  monthBefore: "முந்தைய மாதம்",
+  monthsBack: "மாதம் முன்",
+  noJoining: "சேர்ந்த தேதியை ஊழியர் & சம்பளத்தில் சேர்க்கவும்",
+  payOn: "கொடுக்கும் நாள்",
+  stillRunning: "இன்னும் முடியவில்லை",
 };
 
 export const dict: Record<Lang, Record<Key, string>> = { en, ta };

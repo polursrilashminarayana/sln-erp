@@ -35,8 +35,8 @@ export default function Activity() {
               <tr key={r.id}>
                 <td className="small nowrap">{inDateTime(r.at)}</td>
                 <td>{r.user_id ? names[r.user_id] ?? '—' : 'System'}</td>
-                <td>{r.table_name.replace('_', ' ')}</td>
-                <td className="small">{r.action}{changed(r) ? ` · ${changed(r)}` : ''}</td>
+                <td>{r.table_name.replace(/_/g, ' ')}</td>
+                <td className="small"><b>{t(r.action === 'INSERT' ? 'actAdded' : r.action === 'DELETE' ? 'actDeleted' : 'actChanged')}</b>{changed(r) ? ` · ${changed(r)}` : ''}</td>
               </tr>
             ))}
           </tbody>

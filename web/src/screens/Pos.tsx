@@ -98,6 +98,8 @@ export default function Pos() {
 
   // ---------- load: online first, else the copy on this device ----------
   const refresh = useCallback(async () => {
+    // open at once with the copy on this device, then bring it up to date
+    void cacheGet<PosData>('posData').then((c) => { if (c) setData((cur) => cur ?? c); });
     try {
       const d = await loadOnline();
       await cacheSet('posData', d);

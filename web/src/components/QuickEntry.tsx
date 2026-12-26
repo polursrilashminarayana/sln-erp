@@ -59,7 +59,7 @@ export default function QuickEntry({ categories, colours, onCheck, onAddCategory
   const hasAi = !!cfg?.gemini_key;
 
   useEffect(() => { void loadCards().then(setSetup); }, []);
-  useEffect(() => { chatEnd.current?.scrollIntoView({ block: 'nearest' }); }, [chat, busy]);
+  useEffect(() => { const box = chatEnd.current?.parentElement; if (box) box.scrollTop = box.scrollHeight; }, [chat, busy]);
   const keepCommand = (v: string) => { setCommand(v); try { localStorage.setItem('sln.qeCommand', v); } catch { /* */ } };
   const tidy = (rs: QRow[], s = setup) => tidyRows(applyCards(rs, s), categories, colours);
 

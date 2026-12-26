@@ -47,7 +47,7 @@ function Ask({ cfg }: { cfg: AiCfg }) {
   const [busy, setBusy] = useState(false);
   const hist = useRef<Content[]>([]);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs]);
+  useEffect(() => { if (msgs.length > 1) end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [msgs]);
 
   async function run(name: string, args: Record<string, unknown>) {
     if (name === 'dashboard') {

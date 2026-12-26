@@ -25,9 +25,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   });
 
   const loadMe = useCallback(async (s: Session | null) => {
-    if (!s) { setMe(null); return; }
-    const { data } = await supabase.from('app_user').select('*').eq('id', s.user.id).maybeSingle();
+    if (!s) { setMe(null); try { localStorage.removeItem('sln.me'); } catch { /* blocked */ } return; }
+    const { data, error } = await supabase.from('app_user').select('*').eq('id', s.user.id).maybeSingle();
+    if (error) {
+      // no internet: use what this device knew about this login, so billing can go on (the database checks rights again when bills are sent)
+      try { const kept = JSON.parse(localStorage.getItem('sln.me') ?? 'null') as AppUser | null; setMe((cur) => cur ?? (kept?.id === s.user.id ? kept : null)); } catch { /* blocked */ }
+      return;
+    }
     setMe((data as AppUser) ?? null);
+    try { localStorage.setItem('sln.me', JSON.stringify(data ?? null)); } catch { /* blocked */ }
     if (data?.language) setLangState(data.language);
   }, []);
 
