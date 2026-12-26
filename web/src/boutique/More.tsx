@@ -1,18 +1,19 @@
 // Marketplace extras: compare, help centre, orders made on this phone, delivery date, service promises.
 import { useEffect, useState } from 'react';
 import { areaFor, offPct, type CartLine } from '../shop/cart';
-import { cardHref, img, load, LOGO, rs, wa } from './api';
+import { call, cardHref, img, load, LOGO, rs, wa } from './api';
 import { compareAttrs, dayText, deliveryDates } from './extras';
 import type { Key } from './i18n';
 import { useStore } from './store';
-import { Pic, Stars } from './ui';
+import { addLine, type Product } from '../shop/cart';
+import { Pic, Sheet, Stars } from './ui';
 
 /** "Get it by Wed 30 Dec – Fri 1 Jan" for a delivery area. */
 export function GetBy({ days }: { days?: string }) {
   const s = useStore();
   const d = deliveryDates(days);
   if (!d) return null;
-  const [a, b] = d.map((x) => dayText(x, s.lang));
+  const [a, b] = d.map((x) => dayText(x, s.ui));
   return <span className="x-by">{s.t('getBy')} <b>{a === b ? a : `${a} – ${b}`}</b></span>;
 }
 
@@ -112,6 +113,68 @@ export function HelpPage() {
       <div className="b-card-box">{faq.map(([q, a, h, l]) => <details key={q} className="b-acc"><summary>{q}</summary>{a.map((t) => <p key={t}>{t}</p>)}{h && <p><a className="b-link" href={h} {...(h[0] === '#' ? {} : { target: '_blank', rel: 'noreferrer' })}>{l} →</a></p>}</details>)}</div>
     </section>
   );
+}
+
+/** Every colour and size of a product with its own + and −, added to the bag together. */
+export function ManyColours({ p }: { p: Product }) {
+  const s = useStore();
+  const [open, setOpen] = useState(false);
+  const [n, setN] = useState<Record<string, number>>({});
+  const rows = p.colours.map((c) => ({ c, sizes: c.sizes.filter((z) => z.in_stock) })).filter((r) => r.sizes.length);
+  // items sold by numbered design are chosen on their own page, so the right design is packed
+  if (rows.length < 2 || p.colours.some((c) => c.item_photos?.length)) return null;
+  const all = rows.flatMap((r) => r.sizes.map((z) => ({ ...r, z })));
+  const pieces = all.reduce((a, r) => a + (n[r.z.variant_id] ?? 0), 0), money = all.reduce((a, r) => a + (n[r.z.variant_id] ?? 0) * r.z.price, 0);
+  const manyPrices = new Set(all.map((r) => r.z.price)).size > 1;
+  const max = (id: string) => Math.min(20, s.extra.get(p.id)?.left?.[id] ?? 20);
+  const step = (id: string, d: number) => setN((o) => ({ ...o, [id]: Math.max(0, Math.min(max(id), (o[id] ?? 0) + d)) }));
+  const add = () => {
+    s.setCart((cart) => all.filter((r) => n[r.z.variant_id]).reduce((x, r) => addLine(x, { variant_id: r.z.variant_id, product_id: p.id, colour_id: r.c.colour_id, name: p.name, colour: r.c.name,
+      size: r.z.size, price: r.z.price, mrp: r.z.mrp, photo: r.c.photos[0] ?? p.photos[0] ?? null, qty: n[r.z.variant_id] }), cart));
+    s.toast(`✓ ${s.t('added')}`); setN({}); setOpen(false);
+  };
+  return (<>
+    <button className="b-btn ghost x-many" onClick={() => setOpen(true)}>{s.t('manyTitle')}</button>
+    <Sheet open={open} onClose={() => setOpen(false)} title={`${p.name} · ${s.t('manyTitle')}`}>
+      <p className="b-muted small">{s.t('manyHelp')}</p>
+      <div className="x-rows">{rows.map(({ c, sizes }) => (
+        <div key={c.colour_id ?? '-'}><span className="nm">{c.photos[0] ? <img src={img(c.photos[0])} alt="" loading="lazy" /> : <i style={{ background: c.hex ?? '#ccc' }} />}{c.name}</span>
+          <span className="zs">{sizes.map((z) => { const q = n[z.variant_id] ?? 0, l = `${c.name} ${z.size}`; return (
+            <span key={z.variant_id} className={q ? 'on' : ''}><b>{z.size || '—'}{manyPrices && <small>{rs(z.price)}</small>}</b>
+              <button aria-label={`− ${l}`} disabled={!q} onClick={() => step(z.variant_id, -1)}>−</button><em>{q}</em><button aria-label={`+ ${l}`} disabled={q >= max(z.variant_id)} onClick={() => step(z.variant_id, 1)}>+</button></span>); })}</span></div>))}</div>
+      <div className="b-sheet-foot"><button className="b-btn wide" disabled={!pieces} onClick={add}>{pieces ? s.t('manyAdd', { n: pieces, x: rs(money) }) : s.t('manyPick')}</button></div>
+    </Sheet>
+  </>);
+}
+
+export interface Request { kind: 'cancel' | 'exchange'; reason: string; at: string; done?: boolean }
+/** Cancel / exchange: goes to the shop's Online orders screen; WhatsApp when the database does not have it yet. */
+export function AskShop({ kind, trackKey, orderNo, onDone }: { kind: 'cancel' | 'exchange'; trackKey: string; orderNo: string; onDone: (r: Request) => void }) {
+  const s = useStore();
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [chat, setChat] = useState(false);
+  const title = s.t(kind === 'cancel' ? 'askCancel' : 'askExchange');
+  const link = wa(s.site!.whatsapp, `Hello, I want to ${kind === 'cancel' ? 'cancel' : 'exchange an item from'} my order ${orderNo}. ${why}`);
+  async function send() {
+    setBusy(true); setErr('');
+    const r = await call<Request>('order_request', { p: { key: trackKey, kind, reason: why } });
+    setBusy(false);
+    if (r.missing) { setChat(true); return; }
+    if (r.error || !r.data) { setErr(r.error ?? 'Error'); return; }
+    setOpen(false); onDone(r.data);
+  }
+  return (<>
+    <button className="b-btn ghost" onClick={() => setOpen(true)}>{title}</button>
+    <Sheet open={open} onClose={() => setOpen(false)} title={`${title} · ${orderNo}`}>
+      <label className="b-field">{s.t(kind === 'cancel' ? 'reqWhy' : 'reqWhyExchange')}<textarea rows={3} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+      {err && <p className="b-bad small">{err}</p>}
+      {chat ? <a className="b-btn wa wide" href={link} target="_blank" rel="noreferrer">💬 {s.t('reqSend')} · WhatsApp</a>
+        : <button className="b-btn wide" disabled={busy || !why.trim()} onClick={() => void send()}>{s.t('reqSend')}</button>}
+    </Sheet>
+  </>);
 }
 
 export function ToTop({ hidden }: { hidden: boolean }) {

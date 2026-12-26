@@ -45,6 +45,7 @@ export function ProductCard({ c }: { c: Card }) {
         {live.some((z) => z.size) && <span className="m-sizes">{[...new Set(live.map((z) => z.size).filter(Boolean))].join(' · ')}</span>}
         {x?.rating ? <span className="b-rate"><Stars value={x.rating} size={12} /> <small>({x.reviews})</small></span> : null}
         <span className="b-price"><b>{rs(c.price)}</b>{c.mrp > c.price && <><s>{rs(c.mrp)}</s><em>{off}% {s.t('off')}</em></>}</span>
+        {wished && s.wishPrice[c.key] > c.price && <span className="x-less">{s.t('lessNow', { x: rs(s.wishPrice[c.key] - c.price) })}</span>}
         {c.product.colours.length > 1 && <span className="b-swatch">{c.product.colours.slice(0, 5).map((k) => <i key={k.colour_id ?? '-'} style={{ background: k.hex ?? '#ccc' }} title={k.name} />)}
           {c.product.colours.length > 5 && <small>{s.t('moreColours', { n: c.product.colours.length - 5 })}</small>}</span>}
       </a>

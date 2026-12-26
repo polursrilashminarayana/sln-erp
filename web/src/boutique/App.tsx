@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { areaFor, itemsCount } from '../shop/cart';
-import type { SLang } from '../shop/i18n';
+import { LANGS, localeOf, type UiLang } from './langs';
 import { cardHref, go, img, load, LOGO, matches, rs, save, wa } from './api';
 import { PhotoSearch, useAiSearch } from '../shopai/widgets';
 import { ChatBubble } from '../shopai/Support';
@@ -127,7 +127,7 @@ export default function App() {
           {s.site?.shop?.gstin && <p className="b-muted">GSTIN {s.site.shop.gstin}</p>}
           <a href="#/book">📹 {s.t('videoCall')} / 🏬 {s.t('storeVisit')}</a>
           <CurrencyPicker />
-          <label className="b-lang">🌐 <select value={s.lang} onChange={(e) => s.setLang(e.target.value as SLang)} aria-label="Language"><option value="en">English</option><option value="ta">தமிழ்</option></select></label>
+          <label className="b-lang">🌐 <select value={s.ui} onChange={(e) => s.setLang(e.target.value as UiLang)} aria-label="Language">{LANGS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
           {installEvt && <button className="b-btn ghost small" onClick={() => { installEvt.prompt?.(); setInstallEvt(null); }}>⬇ {s.t('install')}</button>}
         </div>
         <p className="b-foot-note">© {new Date().getFullYear()} Sri Lashmi Narayana Silks &amp; Readymades, Polur · {s.t('inclGst')}</p>
@@ -169,7 +169,7 @@ export default function App() {
 
 function Lang() {
   const s = useStore();
-  return <label className="m-lang">{s.t('language')} <select value={s.lang} onChange={(e) => s.setLang(e.target.value as SLang)}><option value="en">English</option><option value="ta">தமிழ்</option></select></label>;
+  return <label className="m-lang">{s.t('language')} <select value={s.ui} onChange={(e) => s.setLang(e.target.value as UiLang)}>{LANGS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>;
 }
 
 function PinSheet({ pin, onSave, onClose }: { pin: string; onSave: (v: string) => void; onClose: () => void }) {
@@ -235,7 +235,7 @@ function SearchBar() {
       <input type="search" value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} placeholder={s.t('search')} aria-label={s.t('search')} autoComplete="off" enterKeyHint="search" />
       {speechSupported() && <button type="button" className={`b-mic ${hearing ? 'on' : ''}`} aria-label={s.t('voiceSearch')} onClick={async () => {
         if (hearing) return; setHearing(true);
-        try { const said = (await listen(s.lang === 'ta' ? 'ta-IN' : 'en-IN').done).trim(); if (said) submit(said); } catch { /* mic blocked */ }
+        try { const said = (await listen(localeOf(s.ui)).done).trim(); if (said) submit(said); } catch { /* mic blocked */ }
         setHearing(false);
       }}>🎤</button>}
       <button className="go" aria-label={s.t('search')}><Icon name="search" /></button>

@@ -18,6 +18,7 @@ export default function Home() {
   const best = mixed([...s.cards].sort((a, b) => (s.extra.get(b.product.id)?.sold ?? 0) - (s.extra.get(a.product.id)?.sold ?? 0)).filter((c) => c.anyInStock)).slice(0, 16);
   const picks = s.cards.filter((c) => c.product.featured);
   const mine = forYou(s.cards, s.recent, s.wish);
+  const seen = s.recent.map(byId).filter((c) => !!c).slice(0, 12) as Card[];
   const area = site.delivery.areas[0];
   const trust = s.siteX.trust ?? ['Genuine silks & quality fabrics', 'Easy exchange in 7 days', 'Secure UPI & cash on delivery', 'Fast courier across India'];
   const trustIcons = ['❖', '↺', '🔒', '🚚'];
@@ -57,6 +58,8 @@ export default function Home() {
           <a className="b-link" href={p.href}>{s.t('seeMore')}</a></div>))}</div>}
 
       {mine.length >= 3 && <Carousel title={s.t('forYou')}>{mine.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
+
+      {seen.length >= 3 && <Carousel title={s.t('recentlyViewed')}>{seen.map((c) => <ProductCard key={c.key} c={c} />)}</Carousel>}
 
       {budgets.length > 1 && <section className="b-sec"><h2 className="b-h2">{s.t('budget')}</h2>
         <div className="m-budget">{budgets.map((b) => <a key={b} href={`#/under/${b}`}><span>{s.t('under')}</span>{rs(b)}</a>)}</div></section>}

@@ -334,3 +334,9 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 - **Credit**: billing shows what a customer owes; credit limit in Shop details (cashiers only; 0 = no limit).
 - **Payment correction** (owner): Sales → change cash / UPI / card on a bill; kept in the activity log.
 - Database: migration `0038_offers_tailoring_credit.sql` (apply before publishing the app).
+
+## Website: marketplace extras (added 26 Dec 2026)
+- Compare up to 4 items, save for later, delivery dates by pincode, brand and discount filters, saved addresses, help centre, buy again, price-drop note on the wishlist, order many colours at once, order slip.
+- The bag is checked against live prices and stock when the site opens; sold-out items stop checkout.
+- Languages: English, Tamil, and everyday shopping words in Hindi, Telugu, Kannada and Malayalam (`web/src/boutique/langs.ts`).
+- Cancel (before dispatch) and exchange (within 7 days of delivery) requests: `order_request`, shown to the owner under Online orders → Requests, closed with `close_order_request`.

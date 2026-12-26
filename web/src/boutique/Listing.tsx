@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { offPct, type Card } from '../shop/cart';
 import { matches } from './api';
 import { useStore } from './store';
@@ -42,6 +42,14 @@ export default function Listing({ mode, value }: { mode: string; value: string }
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(24);
   useEffect(() => { setSub([]); setSizes([]); setColours([]); setFabrics([]); setBrands([]); setOff(null); setMax(null); setLimit(24); setSort(mode === 'best' ? 'best' : mode === 'new' ? 'new' : mode === 'sale' ? 'disc' : 'f'); }, [mode, value]);
+
+  // the next items load by themselves near the end of the list; after 96 the button stays, so the footer can be reached
+  const more = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = more.current; if (!el || limit >= 96 || !('IntersectionObserver' in window)) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setLimit((n) => n + 24); }, { rootMargin: '0px 0px 500px 0px' });
+    io.observe(el); return () => io.disconnect();
+  });
 
   const x = (c: Card) => s.extra.get(c.product.id);
   const base = useMemo(() => s.cards.filter((c) => {
@@ -119,7 +127,7 @@ export default function Listing({ mode, value }: { mode: string; value: string }
           {mode === 'photo' && photoHit.seen && <p className="ai-understood">{aiT(s.lang)('photoSeen')}: {photoHit.seen}</p>}
           {list.length ? <Grid list={list.slice(0, limit)} /> : !aiCards.length && !ai.busy ? <p className="b-center">{mode === 'photo' ? aiT(s.lang)('photoNone') : s.t('noResults')}</p> : null}
           {aiCards.length > 0 && <div className="ai-strip"><h2>✨ {aiT(s.lang)('aiResults')}</h2>{ai.res?.understood && <p className="ai-understood">{aiT(s.lang)('youMeant')}: {ai.res.understood}</p>}<Grid list={aiCards} /></div>}
-          {list.length > limit && <p className="b-center-row"><button className="b-btn ghost" onClick={() => setLimit(limit + 24)}>{s.t('viewAll')} ({list.length - limit})</button></p>}
+          {list.length > limit && <p className="b-center-row"><button ref={more} className="b-btn ghost" onClick={() => setLimit(limit + 24)}>{s.t('viewAll')} ({list.length - limit})</button></p>}
         </div>
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title={s.t('filters')}>

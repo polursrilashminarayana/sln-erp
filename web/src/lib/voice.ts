@@ -52,7 +52,7 @@ export function speechSupported(): boolean {
   return !!(w.SpeechRecognition || w.webkitSpeechRecognition);
 }
 /** Listen once; resolves with what was said. */
-export function listen(lang: 'ta-IN' | 'en-IN'): { done: Promise<string>; stop: () => void } {
+export function listen(lang: string): { done: Promise<string>; stop: () => void } {
   const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
   const C = w.SpeechRecognition ?? w.webkitSpeechRecognition;
   if (!C) return { done: Promise.reject(new Error('This browser cannot listen. Use Chrome.')), stop: () => undefined };
