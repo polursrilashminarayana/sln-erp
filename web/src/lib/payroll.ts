@@ -7,10 +7,25 @@ export const MARKS: Mark[] = ['P', 'H', 'A', 'L', 'O'];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const utc = (s: string) => new Date(`${s}T00:00:00Z`);
 
-/** Calendar month that contains the day, moved by some months (attendance grid). */
-export function monthOf(day: string, move = 0): { start: string; end: string } {
-  const d = utc(day), y = d.getUTCFullYear(), m = d.getUTCMonth() + move;
-  return { start: iso(new Date(Date.UTC(y, m, 1))), end: iso(new Date(Date.UTC(y, m + 1, 0))) };
+/** Salary month (16th → 15th) that contains the day. */
+export function salaryPeriod(day: string): { start: string; end: string } {
+  const d = utc(day);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth();
+  const start = d.getUTCDate() >= 16 ? new Date(Date.UTC(y, m, 16)) : new Date(Date.UTC(y, m - 1, 16));
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 15));
+  return { start: iso(start), end: iso(end) };
+}
+
+/** The salary month before the one containing the day (the one usually being paid). */
+export function previousPeriod(day: string) {
+  const { start } = salaryPeriod(day);
+  const d = utc(start); d.setUTCDate(d.getUTCDate() - 1);
+  return salaryPeriod(iso(d));
+}
+
+export function shiftPeriod(start: string, months: number) {
+  const d = utc(start);
+  return salaryPeriod(iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 16))));
 }
 
 export function daysBetween(from: string, to: string): string[] {
@@ -33,7 +48,6 @@ export interface PayRow {
   half: number; absent: number; leave: number; extra_leave: number; unmarked: number;
   absent_days: number; paid_days: number; lates: number; late_free: number; gross: number; late_cut: number; due: number;
   from: string; to: string;
-  period_start: string; period_end: string; pay_on: string; over: boolean; no_joining: boolean; paid_run: string | null;   // this person's own salary month
   // automatic rules (older saved payslips may not have these)
   very_late?: number; perm_min?: number; early_min?: number; perm_free?: number; perm_extra?: number; perm_cut?: number;
   sales?: number; target?: number; inc_pct?: number; incentive?: number;

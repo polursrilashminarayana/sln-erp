@@ -3,13 +3,13 @@ import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { rs, toPaise } from '../lib/gst';
 import { inDate } from '../lib/format';
-import { calcPay, payslipText, type PayRow } from '../lib/payroll';
+import { calcPay, payslipText, previousPeriod, shiftPeriod, type PayRow } from '../lib/payroll';
 import { whatsappUrl } from '../components/Receipt';
 import PayRules from './PayRules';
 
-interface Preview { back: number; rows: PayRow[] }
+interface Preview { period_start: string; period_end: string; period_days: number; paid: boolean; rows: PayRow[] }
 interface Pick { on: boolean; bonus: string; recover: string; via: 'cash' | 'bank'; inc: boolean }
-interface Line { staff_id: string; period_start: string; period_end: string; incentive: number; perm_cut: number; bonus: number; earned: number; recovered: number; net: number; paid_from: string; detail: PayRow; staff: { name: string; phone: string | null } | null }
+interface Line { staff_id: string; incentive: number; perm_cut: number; bonus: number; earned: number; recovered: number; net: number; paid_from: string; detail: PayRow; staff: { name: string; phone: string | null } | null }
 interface Run { id: string; period_start: string; period_end: string; paid_on: string; status: string; payroll_line: Line[] }
 
 const SHOP = 'Sri Lashmi Narayana Silks & Readymades';
@@ -17,7 +17,7 @@ const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 1
 
 export default function Payroll() {
   const { t } = useSession();
-  const [back, setBack] = useState(0);   // 0 = the salary month that ended last, for each person
+  const [period, setPeriod] = useState(previousPeriod(today()));
   const [pv, setPv] = useState<Preview | null>(null);
   const [pick, setPick] = useState<Record<string, Pick>>({});
   const [paidOn, setPaidOn] = useState(today());
@@ -29,31 +29,32 @@ export default function Payroll() {
   async function load() {
     setMsg(''); setConfirm(false);
     const [p, r] = await Promise.all([
-      supabase.rpc('payroll_due', { p_back: back }),
-      supabase.from('payroll_run').select('id,period_start,period_end,paid_on,status,payroll_line(staff_id,period_start,period_end,incentive,perm_cut,bonus,earned,recovered,net,paid_from,detail,staff(name,phone))')
-        .order('paid_on', { ascending: false }).order('created_at', { ascending: false }).limit(40),
+      supabase.rpc('payroll_preview', { p_start: period.start }),
+      supabase.from('payroll_run').select('id,period_start,period_end,paid_on,status,payroll_line(staff_id,incentive,perm_cut,bonus,earned,recovered,net,paid_from,detail,staff(name,phone))')
+        .order('period_start', { ascending: false }).limit(24),
     ]);
     if (p.error) { setMsg(p.error.message); setPv(null); } else {
       const data = p.data as Preview; setPv(data);
       setPick(Object.fromEntries(data.rows.map((x) => {
         const e = x.gross - x.late_cut - (x.perm_cut ?? 0) + (x.incentive ?? 0);
-        return [x.staff_id, { on: x.over && !x.paid_run, bonus: '', recover: String(Math.max(0, Math.min(x.due, e)) / 100), via: 'cash' as const, inc: true }];
+        return [x.staff_id, { on: true, bonus: '', recover: String(Math.max(0, Math.min(x.due, e)) / 100), via: 'cash' as const, inc: true }];
       })));
     }
     setRuns((r.data as unknown as Run[]) ?? []);
   }
-  useEffect(() => { void load(); }, [back]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [period.start]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const paidRun = runs.find((r) => r.period_start === period.start && r.status === 'final');
   const payOf = (x: PayRow) => { const k = pick[x.staff_id]; return calcPay(x, toPaise(k?.bonus || '0'), toPaise(k?.recover || '0'), k?.inc !== false); };
-  const chosen = (pv?.rows ?? []).filter((x) => pick[x.staff_id]?.on && x.over && !x.paid_run);
+  const chosen = (pv?.rows ?? []).filter((x) => pick[x.staff_id]?.on);
   const total = chosen.reduce((s, x) => s + payOf(x).net, 0);
   const set = (id: string, patch: Partial<Pick>) => setPick({ ...pick, [id]: { ...pick[id], ...patch } });
 
   async function pay() {
     setBusy(true); setMsg('');
     const { error } = await supabase.rpc('run_payroll', { p: {
-      back, paid_on: paidOn,
-      lines: chosen.map((x) => ({ staff_id: x.staff_id, period_start: x.period_start, bonus: toPaise(pick[x.staff_id].bonus || '0'), recover: toPaise(pick[x.staff_id].recover || '0'), paid_from: pick[x.staff_id].via, incentive: pick[x.staff_id].inc !== false })),
+      period_start: period.start, paid_on: paidOn,
+      lines: chosen.map((x) => ({ staff_id: x.staff_id, bonus: toPaise(pick[x.staff_id].bonus || '0'), recover: toPaise(pick[x.staff_id].recover || '0'), paid_from: pick[x.staff_id].via, incentive: pick[x.staff_id].inc !== false })),
     } });
     setBusy(false);
     if (error) setMsg(error.message); else { setMsg(t('salaryPaid')); await load(); }
@@ -66,15 +67,34 @@ export default function Payroll() {
   return (
     <section>
       <h1>{t('payroll')}</h1>
-      <p className="small muted">{t('salaryMonthHelp')}</p>
-      <div className="tabs">
-        <button className="tab" aria-label={t('monthBefore')} onClick={() => setBack(back + 1)}>‹</button>
-        <button className={back === 0 ? 'tab on' : 'tab'} onClick={() => setBack(0)}>{t('salaryToPay')}</button>
-        <button className={back === -1 ? 'tab on' : 'tab'} onClick={() => setBack(-1)}>{t('salaryRunning')}</button>
-        {back > 0 && <span className="tab on">{back} {t('monthsBack')}</span>}
+      <div className="row gap">
+        <button className="btn ghost" onClick={() => setPeriod(shiftPeriod(period.start, -1))}>‹</button>
+        <b>{t('salaryMonth')}: {inDate(period.start)} – {inDate(period.end)}</b>
+        <button className="btn ghost" onClick={() => setPeriod(shiftPeriod(period.start, 1))}>›</button>
       </div>
 
-      {pv && (
+      {paidRun ? (
+        <div className="card">
+          <h3>{t('paidOn')} {inDate(paidRun.paid_on)}</h3>
+          <table>
+            <thead><tr><th>{t('name')}</th><th className="num">{t('daysPaid')}</th><th className="num">{t('earned')}</th><th className="num">{t('recovered')}</th><th className="num">{t('netPaid')}</th><th /></tr></thead>
+            <tbody>
+              {paidRun.payroll_line.map((l) => {
+                const text = payslipText(SHOP, l.detail, { bonus: l.bonus, recovered: l.recovered, net: l.net, earned: l.earned, incentive: l.incentive, perm_cut: l.perm_cut }, { start: paidRun.period_start, end: paidRun.period_end });
+                return (
+                  <tr key={l.staff_id}>
+                    <td>{l.staff?.name}</td><td className="num">{l.detail.paid_days} / {l.detail.period_days}</td>
+                    <td className="num">{rs(l.earned)}</td><td className="num">{rs(l.recovered)}</td><td className="num"><b>{rs(l.net)}</b> <span className="small muted">{t(l.paid_from === 'bank' ? 'bank' : 'cash')}</span></td>
+                    <td><a className="btn ghost mini" target="_blank" rel="noreferrer" href={whatsappUrl(l.staff?.phone ?? undefined, text)}>{t('payslipWhatsapp')}</a></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <button className="btn ghost danger" onClick={() => voidRun(paidRun.id)}>{t('voidSalary')}</button>
+          <p className="small muted">{t('voidSalaryHelp')}</p>
+        </div>
+      ) : pv && (
         <div className="card">
           {pv.rows.length === 0 ? <p className="muted pad">{t('noSalarySet')}</p> : (
             <>
@@ -87,11 +107,8 @@ export default function Payroll() {
                       const k = pick[x.staff_id]; const p = payOf(x);
                       return (
                         <tr key={x.staff_id} className={k?.on ? '' : 'dim'}>
-                          <td><input type="checkbox" aria-label={x.name} disabled={!x.over || !!x.paid_run} checked={!!k?.on && x.over && !x.paid_run} onChange={(e) => set(x.staff_id, { on: e.target.checked })} /></td>
-                          <td><b>{x.name}</b><div className="small muted nowrap">{inDate(x.period_start)} – {inDate(x.period_end)}</div>
-                            {x.no_joining && <div className="small warn">{t('noJoining')}</div>}
-                            {x.paid_run ? <span className="pill ok-pill">✔ {t('paid')}</span> : !x.over ? <span className="pill">{t('stillRunning')}</span>
-                              : <span className={x.pay_on <= today() ? 'pill warn' : 'pill'}>{t('payOn')} {inDate(x.pay_on)}</span>}</td>
+                          <td><input type="checkbox" checked={!!k?.on} onChange={(e) => set(x.staff_id, { on: e.target.checked })} /></td>
+                          <td><b>{x.name}</b>{x.from !== pv.period_start && <div className="small muted">{t('from')} {inDate(x.from)}</div>}</td>
                           <td className="num">{rs(x.monthly_salary)}</td>
                           <td><b>{x.paid_days}</b> / {x.period_days}
                             <div className="small muted">
@@ -123,11 +140,12 @@ export default function Payroll() {
                 <span className="grow" />
                 <b>{t('totalToPay')}: {rs(total)}</b>
                 {!confirm
-                  ? <button className="btn" disabled={chosen.length === 0} onClick={() => setConfirm(true)}>{t('paySalary')}</button>
+                  ? <button className="btn" disabled={chosen.length === 0 || period.end > today()} onClick={() => setConfirm(true)}>{t('paySalary')}</button>
                   : <><span>{t('payConfirm')} ({chosen.length})</span>
                     <button className="btn" disabled={busy} onClick={pay}>{t('yesPay')}</button>
                     <button className="btn ghost" onClick={() => setConfirm(false)}>{t('cancel')}</button></>}
               </div>
+              {period.end > today() && <p className="small muted">{t('monthNotOver')}</p>}
               <p className="small muted">{t('payrollHelp')}</p>
             </>
           )}
@@ -139,19 +157,17 @@ export default function Payroll() {
       <h3>{t('pastSalary')}</h3>
       <div className="card">
         <table>
-          <thead><tr><th>{t('paidOn')}</th><th>{t('name')}</th><th>{t('salaryMonth')}</th><th className="num">{t('earned')}</th><th className="num">{t('recovered')}</th><th className="num">{t('netPaid')}</th><th /></tr></thead>
+          <thead><tr><th>{t('salaryMonth')}</th><th>{t('paidOn')}</th><th className="num">{t('staffCount')}</th><th className="num">{t('netPaid')}</th><th /></tr></thead>
           <tbody>
-            {runs.flatMap((r) => r.payroll_line.map((l, i) => (
-              <tr key={`${r.id}${l.staff_id}`} className={r.status === 'void' ? 'dim' : ''}>
-                <td className="nowrap">{i === 0 && inDate(r.paid_on)}</td><td>{l.staff?.name}</td>
-                <td className="nowrap small">{inDate(l.period_start)} – {inDate(l.period_end)}</td>
-                <td className="num">{rs(l.earned)}</td><td className="num">{rs(l.recovered)}</td>
-                <td className="num"><b>{rs(l.net)}</b> <span className="small muted">{t(l.paid_from === 'bank' ? 'bank' : 'cash')}</span></td>
-                <td className="nowrap">{r.status === 'void' ? <span className="pill">{t('void')}</span> : <>
-                  <a className="btn mini" target="_blank" rel="noreferrer" href={whatsappUrl(l.staff?.phone ?? undefined, payslipText(SHOP, l.detail, { bonus: l.bonus, recovered: l.recovered, net: l.net, earned: l.earned, incentive: l.incentive, perm_cut: l.perm_cut }, { start: l.period_start, end: l.period_end }))}>{t('payslipWhatsapp')}</a>
-                  {i === 0 && <button className="btn ghost danger mini" title={t('voidSalaryHelp')} onClick={() => window.confirm(`${t('voidSalary')}? ${r.payroll_line.map((x) => x.staff?.name).join(', ')}`) && void voidRun(r.id)}>{t('voidSalary')}</button>}</>}</td>
-              </tr>)))}
-            {runs.length === 0 && <tr><td colSpan={7} className="muted">—</td></tr>}
+            {runs.map((r) => (
+              <tr key={r.id} className={r.status === 'void' ? 'dim' : ''}>
+                <td><a href="#payroll" onClick={(e) => { e.preventDefault(); setPeriod({ start: r.period_start, end: r.period_end }); }}>{inDate(r.period_start)} – {inDate(r.period_end)}</a></td>
+                <td>{inDate(r.paid_on)}</td><td className="num">{r.payroll_line.length}</td>
+                <td className="num">{rs(r.payroll_line.reduce((s, l) => s + l.net, 0))}</td>
+                <td>{r.status === 'void' && <span className="pill">{t('void')}</span>}</td>
+              </tr>
+            ))}
+            {runs.length === 0 && <tr><td colSpan={5} className="muted">—</td></tr>}
           </tbody>
         </table>
       </div>
