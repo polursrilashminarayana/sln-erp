@@ -13,7 +13,8 @@ interface BillRow {
   bill_discount: number; round_off: number; mrp_total: number; gross_total: number; taxable_total: number; cgst_total: number; sgst_total: number;
   void_reason: string | null; client_uuid: string; buyer_gstin: string | null; buyer_name: string | null; buyer_address: string | null;
   staff: { name: string } | null; customer: { mobile: string; name: string | null } | null; counter: { name: string } | null;
-  sale_payment: { mode: string; amount: number; ref: string | null; staff_id: string | null }[];
+  offer_title: string | null; offer_discount: number;
+  sale_payment: { id: number; mode: string; amount: number; ref: string | null; staff_id: string | null }[];
 }
 
 const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -34,7 +35,7 @@ export default function Sales() {
 
   async function load() {
     let sel = supabase.from('sale_bill')
-      .select('id,bill_no,billed_at,bill_date,status,net_total,items_qty,bill_discount,round_off,mrp_total,gross_total,taxable_total,cgst_total,sgst_total,void_reason,client_uuid,buyer_gstin,buyer_name,buyer_address,staff(name),customer(mobile,name),counter(name),sale_payment(mode,amount,ref,staff_id)')
+      .select('id,bill_no,billed_at,bill_date,status,net_total,items_qty,bill_discount,round_off,mrp_total,gross_total,taxable_total,cgst_total,sgst_total,void_reason,client_uuid,buyer_gstin,buyer_name,buyer_address,offer_title,offer_discount,staff(name),customer(mobile,name),counter(name),sale_payment(id,mode,amount,ref,staff_id)')
       .order('billed_at', { ascending: false });
     const s = q.replace(/[^\w/ -]/g, '').trim();
     if (!s) sel = sel.eq('bill_date', date);
@@ -85,6 +86,7 @@ export default function Sales() {
       client_uuid: r.client_uuid, bill_no: r.bill_no, local_bill_no: r.bill_no, status: 'synced', credit_note_no: cn?.ref ?? null,
       payload: {
         client_uuid: r.client_uuid, counter_id: '', bill_no: r.bill_no, billed_at: r.billed_at, staff_id: '',
+        offer: r.offer_title && r.offer_discount > 0 ? { id: '', title: r.offer_title, amount: r.offer_discount } : undefined,
         buyer: r.buyer_gstin ? { gstin: r.buyer_gstin, name: r.buyer_name ?? '', address: r.buyer_address ?? undefined } : undefined,
         customer: r.customer ? { mobile: r.customer.mobile, name: r.customer.name ?? '' } : null, lines: [], bill_discount_paise: r.bill_discount,
         payments: r.sale_payment.filter((p) => p.mode !== 'credit_note_issued').map((p) => ({ mode: p.mode as PayMode, amount: p.amount, ref: p.ref ?? undefined })),
@@ -93,6 +95,11 @@ export default function Sales() {
     });
   }
 
+  async function fixPay(r: BillRow, p: BillRow['sale_payment'][number], mode: string) {
+    if (!confirm(`${r.bill_no} · ${rs(p.amount)}: ${t(`pay_${p.mode}` as never)} → ${t(`pay_${mode}` as never)}?`)) return;
+    const { error } = await supabase.rpc('change_payment_mode', { p_payment: p.id, p_mode: mode });
+    setMsg(error ? error.message : t('saved')); void load();
+  }
   async function doVoid() {
     if (!voidId) return;
     const { error } = await supabase.rpc('void_sale', { p_bill: voidId, p_reason: reason });
@@ -148,7 +155,10 @@ export default function Sales() {
                 <td>{r.staff?.name}</td>
                 <td className="num">{r.items_qty}</td>
                 <td className="num"><b>{rs(r.net_total)}</b></td>
-                <td className="small">{r.sale_payment.map((p) => t(`pay_${p.mode}` as never)).join(', ')}</td>
+                <td className="small" onClick={(e) => isOwner && r.status === 'final' && e.stopPropagation()}>{r.sale_payment.map((p, i) => isOwner && r.status === 'final' && ['cash', 'upi', 'card'].includes(p.mode)
+                  ? <select key={p.id} className="pay-fix" aria-label={`${t('payment')} ${r.bill_no}`} title={t('payFixHint')} value={p.mode} onChange={(e) => void fixPay(r, p, e.target.value)}>
+                      {['cash', 'upi', 'card'].map((m) => <option key={m} value={m}>{t(`pay_${m}` as never)}</option>)}</select>
+                  : <span key={p.id}>{i > 0 && ', '}{t(`pay_${p.mode}` as never)}</span>)}</td>
                 <td onClick={(e) => e.stopPropagation()}>
                   {isOwner && r.status === 'final' && (voidId === r.id
                     ? <span className="row"><input className="small-input" placeholder={t('reason')} value={reason} onChange={(e) => setReason(e.target.value)} />

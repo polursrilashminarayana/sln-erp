@@ -23,13 +23,15 @@ export default function ShopDetails() {
   const [upiId, setUpiId] = useState('');
   const [upiName, setUpiName] = useState('');
   const [maxDisc, setMaxDisc] = useState('10');
+  const [credit, setCredit] = useState('');
   const [paper, setPaper] = useState('a4');
   const [msg2, setMsg2] = useState('');
   useEffect(() => {
     supabase.from('company').select('*').eq('id', 1).single().then(({ data }) => setC(data));
-    supabase.from('setting').select('key,value').in('key', ['upi_id', 'upi_name', 'cashier_max_discount_pct', 'printer']).then(({ data }) => {
+    supabase.from('setting').select('key,value').in('key', ['upi_id', 'upi_name', 'cashier_max_discount_pct', 'printer', 'customer_credit_limit']).then(({ data }) => {
       const m = Object.fromEntries((data ?? []).map((x) => [x.key, x.value]));
       setUpiId(String(m.upi_id ?? '')); setUpiName(String(m.upi_name ?? ''));
+      setCredit(m.customer_credit_limit ? String(Number(m.customer_credit_limit) / 100) : '');
       setMaxDisc(String(m.cashier_max_discount_pct ?? 10)); setPaper(String((m.printer as { mode?: string })?.mode ?? 'a4'));
     });
   }, []);
@@ -42,6 +44,7 @@ export default function ShopDetails() {
       { key: 'upi_id', value: upiId.trim(), owner_only: false },
       { key: 'upi_name', value: upiName.trim(), owner_only: false },
       { key: 'cashier_max_discount_pct', value: pct, owner_only: false },
+      { key: 'customer_credit_limit', value: Math.max(0, Math.round((parseFloat(credit) || 0) * 100)), owner_only: false },
       { key: 'printer', value: { mode: paper, thermal_width_mm: paper === 'a4' ? null : parseInt(paper, 10) }, owner_only: false },
     ];
     const { error } = await supabase.from('setting').upsert(rows);
@@ -74,6 +77,7 @@ export default function ShopDetails() {
         <label>{t('upiId')}<input value={upiId} placeholder="9876543210@okaxis" onChange={(e) => setUpiId(e.target.value)} /></label>
         <label>{t('upiName')}<input value={upiName} onChange={(e) => setUpiName(e.target.value)} /></label>
         <label>{t('cashierMaxDiscount')}<input className="tiny" inputMode="decimal" value={maxDisc} onChange={(e) => setMaxDisc(e.target.value)} /></label>
+        <label>{t('creditLimit')}<input className="tiny" inputMode="decimal" value={credit} placeholder="0" onChange={(e) => setCredit(e.target.value)} /></label>
         <label>{t('paper')}
           <select value={paper} onChange={(e) => setPaper(e.target.value)}>
             <option value="a4">A4 (normal printer)</option>

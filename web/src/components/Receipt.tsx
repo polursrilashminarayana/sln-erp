@@ -57,6 +57,7 @@ export function Receipt({ bill, shop, paper, customerName }: { bill: LocalBill; 
       </table>
       <div className="r-totals">
         <div><span>Items</span><span>{c.items_qty}</span></div>
+        {p.offer && <div><span>🎁 {p.offer.title} (already taken off)</span><span>{rs(p.offer.amount)}</span></div>}
         {c.bill_discount > 0 && <div><span>Bill discount</span><span>− {rs(c.bill_discount)}</span></div>}
         {c.round_off !== 0 && <div><span>Round off</span><span>{c.round_off > 0 ? '+' : '−'} {rs(Math.abs(c.round_off))}</span></div>}
         <div className="r-net"><span>{c.net < 0 ? 'Credit note' : 'Total'}</span><span>{rs(Math.abs(c.net))}</span></div>
@@ -95,6 +96,7 @@ export function billText(bill: LocalBill, shop: ShopInfo): string {
     '',
     ...lines,
     '',
+    bill.payload.offer ? `🎁 ${bill.payload.offer.title}: you got ${rs(bill.payload.offer.amount)} off` : '',
     c.bill_discount > 0 ? `Bill discount: −${rs(c.bill_discount)}` : '',
     c.net < 0 ? `*Credit note ${bill.credit_note_no ?? ''}: ${rs(-c.net)}*` : `*Total: ${rs(c.net)}*`,
     c.saved > 0 ? `You saved ${rs(c.saved)} on MRP` : '',
