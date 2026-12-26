@@ -22,20 +22,23 @@ export function ProductCard({ c }: { c: Card }) {
   const live = c.colour.sizes.filter((z) => z.in_stock);
   const left = live.reduce((a, z) => a + (x?.left?.[z.variant_id] ?? 99), 0);   // pieces left in all sizes of this card
   const best = (x?.sold ?? 0) >= 5;
+  // "New" says nothing when nearly everything is new
+  const isNew = !!x?.is_new && s.fewNew;
   const href = cardHref(c);
   const wished = s.wish.includes(c.key);
   return (
     <article className={`b-card ${c.anyInStock ? '' : 'oos'}`}>
-      <a href={href} className="b-img">
+      <div className="m-pic"><a href={href} className="b-img">
         {photos[0] ? <img src={img(photos[0])} alt={`${c.product.name} ${c.colour.name}`} loading="lazy" /> : <><Drawn text={cardText(c)} hex={c.colour.hex} /><span className="m-soon">{s.t('photoSoon')}</span></>}
         {photos[1] && <img src={img(photos[1])} alt="" loading="lazy" className="alt" />}
         <span className="b-badges">
-          {x?.is_new && <i className="new">{s.t('newTag')}</i>}
-          {best && !x?.is_new && <i className="best">{s.t('bestsellerTag')}</i>}
+          {isNew && <i className="new">{s.t('newTag')}</i>}
+          {best && !isNew && <i className="best">{s.t('bestsellerTag')}</i>}
           {off > 0 && <i className="off">{off}% OFF</i>}
         </span>
         {!c.anyInStock ? <span className="b-oos">{s.t('outOfStock')}</span> : left <= 3 && <span className="b-left">{s.t('onlyLeft', { n: left })}</span>}
       </a>
+        {c.anyInStock && <button className="m-plus" aria-label={`${s.t('addToCart')}: ${c.product.name} ${c.colour.name}`} onClick={() => s.setQuick(c)}><Icon name="plus" size={20} /></button>}</div>
       <button className={`b-heart ${wished ? 'on' : ''}`} aria-label={s.t('wishlist')} aria-pressed={wished}
         onClick={() => { s.toggleWish(c.key); if (!wished) s.toast(s.t('saved') + ' ♥'); }}>{wished ? '♥' : '♡'}</button>
       <button className={`x-cmp ${s.compare.includes(c.key) ? 'on' : ''}`} aria-label={`${s.t('compare')}: ${c.product.name} ${c.colour.name}`} title={s.t('compare')} aria-pressed={s.compare.includes(c.key)} onClick={() => s.toggleCompare(c.key)}><Icon name="compare" size={18} /></button>
@@ -62,6 +65,12 @@ export function mixed(list: Card[]): Card[] {
 
 /** Photo of a card, or the drawing until a photo is added. */
 export const Pic = ({ c }: { c: Card }) => (c.photo ? <img src={img(c.photo)} alt="" loading="lazy" /> : <Drawn text={cardText(c)} hex={c.colour.hex} />);
+
+/** A row of pill tabs. */
+export function Tabs({ all, on, pick, label }: { all: [string, string][]; on: string; pick: (k: string) => void; label: string }) {
+  return <div className="m-tabs" role="group" aria-label={label}>{all.map(([k, l]) => (
+    <button key={k} aria-pressed={on === k} onClick={(e) => { pick(k); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }}>{l}</button>))}</div>;
+}
 
 export function Grid({ list }: { list: Card[] }) {
   return <div className="b-grid">{list.map((c) => <ProductCard key={c.key} c={c} />)}</div>;
@@ -157,6 +166,7 @@ const PATHS: Record<string, string> = {
   bag: 'M5 8h14l-1 12.5H6L5 8Zm3.5 0V6.5a3.5 3.5 0 0 1 7 0V8',
   home: 'M3.5 11 12 4l8.5 7M6 9.5V20h12V9.5',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  plus: 'M12 5v14M5 12h14',
   compare: 'M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7',
   menu: 'M3.5 7h17M3.5 12h17M3.5 17h17',
 };

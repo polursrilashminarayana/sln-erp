@@ -181,7 +181,7 @@ export function ToTop({ hidden }: { hidden: boolean }) {
   const s = useStore();
   const [on, setOn] = useState(false);
   useEffect(() => { const f = () => setOn(scrollY > 1600); addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f); }, []);
-  return on && !hidden ? <button className="x-top" onClick={() => scrollTo({ top: 0, behavior: 'smooth' })}>↑ {s.t('toTop')}</button> : null;
+  return on && !hidden ? <button className="x-top" onClick={() => scrollTo({ top: 0, behavior: 'smooth' })} aria-label={s.t('toTop')}>↑ <span>{s.t('toTop')}</span></button> : null;
 }
 
 /** Delivery area of the pincode this customer saved. */

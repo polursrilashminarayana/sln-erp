@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { offPct, type Card } from '../shop/cart';
 import { matches } from './api';
 import { useStore } from './store';
-import { Grid, mixed, Sheet } from './ui';
+import { Grid, mixed, Sheet, Tabs } from './ui';
 import { useAiSearch } from '../shopai/widgets';
 import { cardsFor } from '../shopai/api';
 import { aiT } from '../shopai/text';
@@ -123,6 +123,7 @@ export default function Listing({ mode, value }: { mode: string; value: string }
           <nav className="b-crumbs"><a href="#/">{s.t('home')}</a> › <span>{title}</span></nav>
           <h1>{title} <small>{list.length} {s.t('results')}</small></h1>
           <div className="f-sort only-d" role="group" aria-label={s.t('sort')}><b>{s.t('sort')}</b>{sorts.map(([k, l]) => <button key={k} aria-pressed={sort === k} onClick={() => setSort(k)}>{l}</button>)}</div>
+          {subs.length > 1 && <Tabs label={s.t('categories')} on={sub.length === 1 ? sub[0] : sub.length ? '-' : ''} pick={(v) => setSub(v ? [v] : [])} all={[['', s.t('all')], ...subs.map((v): [string, string] => [v, v])]} />}
           {chips.length > 0 && <div className="x-on">{chips.map(([l, rm]) => <button key={l} onClick={rm} aria-label={`${s.t('remove')} ${l}`}>{l} ✕</button>)}{chips.length > 1 && <button onClick={clear}>{s.t('clearAll')}</button>}</div>}
           {mode === 'photo' && photoHit.seen && <p className="ai-understood">{aiT(s.lang)('photoSeen')}: {photoHit.seen}</p>}
           {list.length ? <Grid list={list.slice(0, limit)} /> : !aiCards.length && !ai.busy ? <p className="b-center">{mode === 'photo' ? aiT(s.lang)('photoNone') : s.t('noResults')}</p> : null}
