@@ -5,10 +5,12 @@ import type { SLang } from '../shop/i18n';
 import { call, getSession, load, loadExtras, save, setSession, type Extra, type Review, type Session, type SiteExtra } from './api';
 import { DICT, fill, type Key } from './i18n';
 import type { Offer } from './offers';
+import { extraWord, LANGS, type UiLang } from './langs';
 import { checkCart, MAX_COMPARE, toggleIn } from './extras';
 
 export interface Store {
-  t: (k: Key, v?: Record<string, string | number>) => string; lang: SLang; setLang: (l: SLang) => void;
+  t: (k: Key, v?: Record<string, string | number>) => string; /** en or ta: used where only those two exist */ lang: SLang; /** the language chosen */ ui: UiLang; setLang: (l: UiLang) => void;
+  /** price of a wishlist item when it was saved */ wishPrice: Record<string, number>;
   site: Site | null; products: Product[] | null; cards: Card[]; groups: string[];
   extra: Map<string, Extra>; siteX: SiteExtra; offers: Offer[]; topReviews: Review[];
   cart: CartLine[]; setCart: (f: (c: CartLine[]) => CartLine[]) => void;
@@ -28,7 +30,9 @@ const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<SLang>(() => (localStorage.getItem('shop.lang') as SLang) || 'en');
+  const [ui, setLang] = useState<UiLang>(() => LANGS.find(([k]) => k === localStorage.getItem('shop.lang'))?.[0] ?? 'en');
+  const lang: SLang = ui === 'ta' ? 'ta' : 'en';
+  const [wishPrice, setWishPrice] = useState<Record<string, number>>(() => load('shop.wishPrice', {}));
   const [site, setSite] = useState<Site | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -66,14 +70,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => { save('shop.later', later); }, [later]);
   useEffect(() => { save('shop.compare', compare); }, [compare]);
   useEffect(() => { save('shop.coupon', coupon); }, [coupon]);
-  useEffect(() => { localStorage.setItem('shop.lang', lang); document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => { localStorage.setItem('shop.lang', ui); document.documentElement.lang = ui; }, [ui]);
   useEffect(() => { if (toastMsg) { const id = setTimeout(() => setToast(''), 2400); return () => clearTimeout(id); } }, [toastMsg]);
 
   const cards = useMemo(() => cardsByPrice(products ?? []), [products]);
+  useEffect(() => {   // remember today's price of newly saved items; forget removed ones
+    if (!cards.length) return;
+    setWishPrice((old) => { const n: Record<string, number> = {}; for (const k of wish) { const p = old[k] ?? cards.find((c) => c.key === k)?.price; if (p) n[k] = p; } save('shop.wishPrice', n); return n; });
+  }, [wish, cards]);
   const groups = useMemo(() => [...new Set((products ?? []).map((p) => p.group))], [products]);
   const gone = useMemo(() => (products ? checkCart(cart, products).gone : []), [cart, products]);
   const value: Store = {
-    t: (k, v) => (v ? fill(DICT[lang][k] ?? DICT.en[k], v) : DICT[lang][k] ?? DICT.en[k]), lang, setLang,
+    t: (k, v) => { const w = extraWord(ui, k) ?? DICT[lang][k] ?? DICT.en[k]; return v ? fill(w, v) : w; }, lang, ui, setLang, wishPrice,
     site, products, cards, groups, extra, siteX, offers, topReviews,
     cart, setCart: (f) => setCartS(f),
     wish, toggleWish: (k) => setWish((w) => (w.includes(k) ? w.filter((x) => x !== k) : [...w, k])),

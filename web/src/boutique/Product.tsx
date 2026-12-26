@@ -9,7 +9,7 @@ import { Drawn } from './art';
 import { Carousel, ProductCard, Sheet, Stars } from './ui';
 import Spin360 from '../components/Spin360';
 import SetBuilder from './SetBuilder';
-import { GetBy, Promises } from './More';
+import { GetBy, ManyColours, Promises } from './More';
 import { Approx, AskChips, ReviewSummary, ServicesBox, SizeFinder, SpecTable } from './Textile';
 
 export default function ProductPage({ id, colourId, price: wanted, design: wantedDesign }: { id: string; colourId: string; price: number; design: number | null }) {
@@ -140,6 +140,7 @@ export default function ProductPage({ id, colourId, price: wanted, design: wante
 
           {(s.siteX.services ?? []).length > 0 && <ServicesBox p={p} services={s.siteX.services!} />}
           <div className="b-qty"><span>{s.t('qty')}</span><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="−">−</button><b>{qty}</b><button onClick={() => setQty(Math.min(20, qty + 1))} aria-label="+">+</button></div>
+          <ManyColours key={p.id} p={p} />
 
           <div className="b-deliv">
             <h4>🚚 {s.t('checkDelivery')}</h4>

@@ -28,3 +28,10 @@
   .x-cbar { bottom: calc(68px + env(safe-area-inset-bottom)); gap: 10px; padding: 7px 10px; } .x-cbar > div button { width: 38px; height: 46px; } .x-top { bottom: calc(74px + env(safe-area-inset-bottom)); }
   .x-tiles { grid-template-columns: 1fr 1fr; gap: 8px; } .x-tiles a { padding: 12px; } .x-compare th, .x-compare td { padding: 10px 8px; min-width: 132px; } .x-compare tr > :first-child { width: 88px; } .x-compare .ph { height: 140px; } .x-order { grid-template-columns: 48px minmax(0, 1fr) auto; } .x-order .b-link { display: none; } .x-later { padding: 12px 10px; }
 }
+
+.x-less { color: var(--off); font-size: 13px; font-weight: 700; }
+.x-many { margin-top: 14px; }
+.x-rows > div { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); } .x-rows .nm { flex: 1 1 130px; display: flex; align-items: center; gap: 10px; font-weight: 600; } .x-rows .nm i, .x-rows .nm img { width: 32px; height: 38px; border-radius: 6px; border: 1px solid #0002; object-fit: contain; flex: none; }
+.x-rows .zs { display: flex; flex-wrap: wrap; gap: 8px; } .x-rows .zs > span { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding-left: 10px; } .x-rows .zs > .on { border-color: var(--plum); background: #faf6fc; } .x-rows .zs b { min-width: 30px; font-size: 14px; } .x-rows .zs small { display: block; font-weight: 500; color: var(--muted); } .x-rows em { font-style: normal; min-width: 18px; text-align: center; font-weight: 700; } .x-rows .zs button { width: 40px; height: 44px; border: 0; background: none; font-size: 20px; color: var(--plum); } .x-rows .zs button:disabled { opacity: .3; }
+.b-sheet-foot .b-btn.wide { flex: 1; }
+@media print { .b-strip, .b-head, .f-cats, .b-foot, .b-tabbar, .b-wa, .x-acts, .x-cbar, .x-top, .b-toast, [class*=ai-] { display: none !important; } html, body { background: #fff; } .b-card-box { border: 0 !important; } .b-card-box::before { content: 'Sri Lashmi Narayana Silks & Readymades, Polur'; font-weight: 700; font-size: 18px; } }

@@ -7,7 +7,7 @@ import { bestAuto, freeGap, nextAuto, offerBadge } from './offers';
 import { getServices, servicesNote } from './Textile';
 import { useStore } from './store';
 import { Carousel, ProductCard } from './ui';
-import { GetBy, keptOrders, savedArea } from './More';
+import { AskShop, GetBy, keptOrders, savedArea, type Request } from './More';
 import { checkCart, rememberAddress, type Address } from './extras';
 
 interface Disc { discount: number; free: boolean; title: string | null; code: string | null; error: string | null }
@@ -319,7 +319,7 @@ export function Done({ keyId }: { keyId: string }) {
 
 interface TrackData { order_no: string; status: string; payment: string; payment_status: string; total: number; items_total: number; delivery_fee: number; cod_fee: number; discount?: number; coupon_code?: string | null;
   delivery: string; courier: string | null; tracking_no: string | null; created_at: string; name: string; timeline: { at: string; status: string }[];
-  items: { description: string; qty: number; price: number }[]; bill_no: string | null }
+  items: { description: string; qty: number; price: number }[]; bill_no: string | null; request?: Request | null }
 const STEPS = ['new', 'confirmed', 'packed', 'shipped', 'delivered'];
 
 export function Track({ keyId }: { keyId: string }) {
@@ -343,7 +343,8 @@ export function Track({ keyId }: { keyId: string }) {
         <h1 className="b-h1">{s.t('track')} · {d.order_no}</h1>
         {d.status === 'cancelled' ? <p className="b-bad"><b>{s.t('status_cancelled')}</b></p>
           : <ol className="b-track">{STEPS.map((x, i) => <li key={x} className={i <= at ? 'on' : ''}><span>{i < at ? '✓' : i + 1}</span>{s.t(`status_${x}` as SKey)}</li>)}</ol>}
-        {d.courier && <p>{s.t('courierName')}: <b>{d.courier}</b>{d.tracking_no && <> · {s.t('trackingNo')}: <b>{d.tracking_no}</b></>}</p>}
+        {d.courier && <p>{s.t('courierName')}: <b>{d.courier}</b>{d.tracking_no && <> · {s.t('trackingNo')}: <b>{d.tracking_no}</b> <button className="b-link" onClick={() => { void navigator.clipboard?.writeText(d.tracking_no!); s.toast(`${s.t('copied')}: ${d.tracking_no}`); }}>{s.t('copyNo')}</button></>}</p>}
+        {d.request && <p className={d.request.done ? 'b-ok' : 'b-note'}><b>{s.t(d.request.kind === 'cancel' ? 'askCancel' : 'askExchange')}:</b> {s.t(d.request.done ? 'reqDone' : 'reqOpen')}</p>}
         <p>{d.payment === 'cod' ? s.t('codPay') : d.payment_status === 'paid' ? `✓ ${s.t('paid')}` : s.t('paymentPending')}</p>
         {d.items.map((l, i) => <p key={i} className="b-mini"><span>{l.description} × {l.qty}</span><b>{rs(l.price * l.qty)}</b></p>)}
         {d.discount ? <p className="b-mini green"><span>{s.t('discount')}{d.coupon_code && d.coupon_code.length < 21 ? ` · ${d.coupon_code}` : ''}</span><b>− {rs(d.discount)}</b></p> : null}
@@ -353,8 +354,9 @@ export function Track({ keyId }: { keyId: string }) {
         <div className="x-acts">
           <a className="b-btn wa" target="_blank" rel="noreferrer" href={wa(s.site!.whatsapp, `Hello, about my order ${d.order_no}`)}>💬 WhatsApp</a>
           {mine.length > 0 && <button className="b-btn ghost" onClick={again}>{s.t('buyAgain')}</button>}
-          {['new', 'confirmed', 'packed'].includes(d.status) && <a className="b-btn ghost" target="_blank" rel="noreferrer" href={ask('please cancel')}>{s.t('askCancel')}</a>}
-          {d.status === 'delivered' && <a className="b-btn ghost" target="_blank" rel="noreferrer" href={ask('I want to exchange an item from')}>{s.t('askExchange')}</a>}
+          {(!d.request || d.request.done) && ['new', 'confirmed', 'packed'].includes(d.status) && <AskShop kind="cancel" trackKey={keyId} orderNo={d.order_no} onDone={(request) => setD({ ...d, request })} />}
+          {(!d.request || d.request.done) && d.status === 'delivered' && <AskShop kind="exchange" trackKey={keyId} orderNo={d.order_no} onDone={(request) => setD({ ...d, request })} />}
+          <button className="b-btn ghost" onClick={() => window.print()}>{s.t('printSlip')}</button>
           {d.bill_no && <a className="b-btn ghost" target="_blank" rel="noreferrer" href={ask(`please send the GST bill (${d.bill_no}) for`)}>{s.t('askBill')}</a>}
         </div>
       </div>

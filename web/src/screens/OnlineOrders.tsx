@@ -14,16 +14,17 @@ interface Order {
   delivery: 'courier' | 'pickup'; payment: 'upi' | 'cod' | 'bank'; country?: string | null; payment_status: 'pending' | 'paid' | 'cod'; payment_ref: string | null;
   items_total: number; discount?: number; coupon_code?: string | null; delivery_fee: number; cod_fee: number; total: number; status: Status; courier: string | null; tracking_no: string | null;
   note: string | null; owner_note: string | null; sale_bill_id: string | null; timeline: { at: string; status: string; by?: string; note?: string }[];
-  created_at: string; online_order_line: Line[]; bill: { bill_no: string; status: string } | null; ship: Ship;
+  created_at: string; online_order_line: Line[]; bill: { bill_no: string; status: string } | null; ship: Ship; request?: { kind: 'cancel' | 'exchange'; reason: string; at: string; done?: boolean } | null;
 }
 const COLS: Status[] = ['new', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
+const asks = (o: Order) => !!o.request && !o.request.done;
 const NEXT: Partial<Record<Status, Status>> = { new: 'confirmed', confirmed: 'packed', packed: 'shipped', shipped: 'delivered' };
 const trackUrl = (k: string) => `${location.origin}${import.meta.env.BASE_URL}shop.html#/track/${k}`;
 
 export default function OnlineOrders() {
   const { t } = useSession();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [col, setCol] = useState<Status>('new');
+  const [col, setCol] = useState<Status | 'asks'>('new');
   const [open, setOpen] = useState<string | null>(null);
   const [staff, setStaff] = useState<{ id: string; name: string }[]>([]);
   const [counters, setCounters] = useState<{ id: string; code: string; name: string }[]>([]);
@@ -46,14 +47,14 @@ export default function OnlineOrders() {
   }, []);
 
   const count = (s: Status) => orders.filter((o) => o.status === s).length;
-  const list = orders.filter((o) => o.status === col);
+  const list = orders.filter((o) => (col === 'asks' ? asks(o) : o.status === col));
   const o = orders.find((x) => x.id === open);
 
   return (
     <section>
       <div className="row gap wrap"><h1 className="grow">{t('onlineOrders')}</h1><button className="btn ghost" onClick={() => setSetup(!setup)}>🚚 {t('courierSetup')}</button><button className="btn ghost" onClick={() => void load()}>↻</button></div>
       {setup && <CourierSetup onClose={(c) => { setSetup(false); if (c) setCc(c); }} />}
-      <div className="tabs">{COLS.map((s) => <button key={s} className={col === s ? 'tab on' : 'tab'} onClick={() => { setCol(s); setOpen(null); }}>{t(`os_${s}` as never)} ({count(s)})</button>)}</div>
+      <div className="tabs">{COLS.map((s) => <button key={s} className={col === s ? 'tab on' : 'tab'} onClick={() => { setCol(s); setOpen(null); }}>{t(`os_${s}` as never)} ({count(s)})</button>)}{(orders.some(asks) || col === 'asks') && <button className={col === 'asks' ? 'tab on' : 'tab'} onClick={() => { setCol('asks'); setOpen(null); }}>🔔 {t('reqTab')} ({orders.filter(asks).length})</button>}</div>
       <span className="msg">{msg}</span>
       <div className={o ? 'orders-split' : ''}>
         <div className="card flush">
@@ -61,7 +62,7 @@ export default function OnlineOrders() {
             <tbody>
               {list.map((x) => (
                 <tr key={x.id} className={`click ${open === x.id ? 'sel' : ''}`} onClick={() => setOpen(x.id)}>
-                  <td><b className="mono">{x.order_no}</b><div className="small muted">{inDateTime(x.created_at)}</div></td>
+                  <td><b className="mono">{x.order_no}</b>{asks(x) && ' 🔔'}<div className="small muted">{inDateTime(x.created_at)}</div></td>
                   <td>{x.name}<div className="small muted">{x.delivery === 'pickup' ? t('shopPickup') : `${x.city ?? ''} ${x.pincode ?? ''}`}</div></td>
                   <td className="num"><b>{rs(x.total)}</b><div className="small">{x.payment !== 'cod' ? (x.payment_status === 'paid' ? <span className="ok-text">{x.payment === 'bank' ? t('bankTransfer') : 'UPI'} ✓</span> : <span className="warn">{x.payment === 'bank' ? t('bankTransfer') : 'UPI'} ?</span>) : 'COD'}{x.country ? ` · ${x.country}` : ''}</div></td>
                   <td className="small nowrap">🛍 × {x.online_order_line.reduce((s, l) => s + l.qty, 0)}{x.bill && <div className="mono">{x.bill.bill_no}</div>}</td>
@@ -120,6 +121,8 @@ function Detail({ o, staff, counters, courierReady, onDone }: { o: Order; staff:
       <h3>{o.order_no} <span className="pill">{t(`os_${o.status}` as never)}</span></h3>
       <p><b>{o.name}</b> · <a href={`tel:+91${o.mobile}`}>{o.mobile}</a> · <a target="_blank" rel="noreferrer" href={whatsappUrl(o.mobile, msgFor(o.status))}>WhatsApp</a></p>
       {o.delivery === 'courier' ? <p className="small">{o.address}, {o.city} – {o.pincode}</p> : <p className="small">🏬 {t('shopPickup')}</p>}
+      {asks(o) && <div className="card"><p><b className="warn">🔔 {t(o.request!.kind === 'cancel' ? 'reqCancel' : 'reqExchange')}</b><br />{o.request!.reason}<br /><span className="small muted">{inDateTime(o.request!.at)}</span></p>
+        <button className="btn ghost" disabled={busy} onClick={async () => { setBusy(true); const { error } = await supabase.rpc('close_order_request', { p_order: o.id }); setBusy(false); onDone(error ? error.message : t('saved')); }}>✓ {t('reqFinish')}</button></div>}
       {o.note && <p className="small">💬 {o.note}</p>}
       <table className="list small"><tbody>
         {o.online_order_line.map((l) => <tr key={l.id}><td>{l.design ? <DesignPhoto variantId={l.variant_id} design={l.design} /> : null}{l.description}</td><td className="num">× {l.qty}</td><td className="num">{rs(l.price * l.qty)}</td></tr>)}

@@ -8,7 +8,7 @@ export function deliveryDates(days: string | undefined, from = new Date()): [Dat
   const add = (k: number) => { const d = new Date(from); while (k > 0) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0) k--; } return d; };
   return [add(1 + n[0]), add(1 + (n[1] ?? n[0]))];
 }
-export const dayText = (d: Date, lang: string) => d.toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+export const dayText = (d: Date, lang: string) => d.toLocaleDateString(`${lang}-IN`, { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** The bag can be days old: take today's prices, and find pieces that are sold out or no longer on the website. */
 export function checkCart(cart: CartLine[], products: Product[]): { cart: CartLine[]; gone: string[]; changed: Record<string, number> } {
