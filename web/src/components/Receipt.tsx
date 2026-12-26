@@ -1,6 +1,7 @@
 import type { LocalBill } from '../lib/offline';
 import { rs } from '../lib/gst';
 import { inDateTime } from '../lib/format';
+import { cardUrl } from '../lib/card';
 
 export interface ShopInfo {
   name: string; tagline: string | null; address: string | null; district: string | null; pincode: string | null;
@@ -101,6 +102,7 @@ export function billText(bill: LocalBill, shop: ShopInfo): string {
     '',
     shop.bill_terms ?? 'Exchange only. No cash refund.',
     'Thank you! Visit again 🙏',
+    bill.status === 'synced' && (bill.points_balance ?? 0) > 0 ? `Your loyalty card · உங்கள் கார்டு: ${cardUrl(bill.client_uuid)}` : '',
     bill.status === 'synced' ? `Rate your visit: ${feedbackUrl(bill.client_uuid)}` : '',
   ].filter((x, i, a) => x !== '' || (a[i - 1] ?? '') !== '').join('\n');
 }

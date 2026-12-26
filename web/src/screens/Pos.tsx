@@ -26,7 +26,8 @@ interface Held { id: string; at: string; cart: CartLine[]; mobile: string; name:
 
 const uuid = () => crypto.randomUUID();
 const PAY_MODES: PayMode[] = ['cash', 'upi', 'card', 'credit', 'staff_credit', 'credit_note', 'points'];
-interface CustInfo { id: string; name: string | null; points: number; tier: string; visits: number; last_visit: string | null; birthday: string | null; anniversary: string | null }
+type CardState = import('../lib/card').CardState;
+interface CustInfo { id: string; name: string | null; points: number; tier: string; visits: number; last_visit: string | null; birthday: string | null; anniversary: string | null; card?: CardState | null }
 interface Loyalty { enabled?: boolean; point_value_paise?: number; min_redeem?: number }
 
 async function loadOnline(): Promise<PosData> {
@@ -433,6 +434,7 @@ export default function Pos() {
                 {cust.tier && <span className={`tier t-${cust.tier.toLowerCase()}`}>{cust.tier}</span>}
                 <span><b>{cust.points}</b> {t('points')}</span>
                 <span>{cust.visits} {t('visits')}</span>
+                {cust.card && <span>🎟 {cust.card.stamps}/{cust.card.visits} {t('stamps')}</span>}
                 {cust.last_visit && <span className="muted">{t('lastVisit')} {cust.last_visit.split('-').reverse().join('-')}</span>}
                 {[cust.birthday, cust.anniversary].some((d) => d && d.slice(5, 7) === new Date().toISOString().slice(5, 7)) && <span className="bday">🎉 {t('specialMonth')}</span>}
               </div>

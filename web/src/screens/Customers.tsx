@@ -5,6 +5,7 @@ import { fetchAll } from '../lib/fetchAll';
 import { rs, toPaise } from '../lib/gst';
 import { inDate } from '../lib/format';
 import { whatsappUrl } from '../components/Receipt';
+import { cardUrl } from '../lib/card';
 import {
   DEFAULT_LOYALTY, daysBetween, daysUntilYearly, describeFilter, fillTemplate, matches, TEMPLATES, tierOf,
   type Cust, type Filter, type LoyaltyCfg,
@@ -153,9 +154,11 @@ function Customer360({ c, cfg, due, onBack, onChanged }: { c: Cust; cfg: Loyalty
   const [pts, setPts] = useState<Pt[]>([]);
   const [form, setForm] = useState({ name: c.name ?? '', birthday: c.birthday ?? '', anniversary: c.anniversary ?? '', area: c.area ?? '', tags: c.tags.join(', '), notes: c.notes ?? '', whatsapp_ok: c.whatsapp_ok });
   const [adj, setAdj] = useState({ points: '', note: '' });
+  const [cardKey, setCardKey] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
 
   async function load() {
+    supabase.from('customer').select('card_key').eq('id', c.id).maybeSingle().then(({ data }) => setCardKey((data as { card_key: string } | null)?.card_key ?? null));
     const [b, l, p] = await Promise.all([
       supabase.from('sale_bill').select('id,bill_no,bill_date,net_total,status,staff(name)').eq('customer_id', c.id).order('billed_at', { ascending: false }).limit(200),
       supabase.from('sale_line').select('qty,variant:product_variant(size,product(name)),sale_bill!inner(customer_id,status)').eq('sale_bill.customer_id', c.id).eq('sale_bill.status', 'final').limit(1000),
@@ -194,7 +197,8 @@ function Customer360({ c, cfg, due, onBack, onChanged }: { c: Cust; cfg: Loyalty
       <div className="c360">
         <div className="card">
           <h2>{c.name || c.mobile} <TierChip name={tier?.name} /></h2>
-          <p className="mono">{c.mobile} {c.whatsapp_ok && <a className="btn ghost mini" target="_blank" rel="noreferrer" href={whatsappUrl(c.mobile, `Hello ${(c.name ?? '').split(' ')[0]}, `)}>WhatsApp</a>}</p>
+          <p className="mono">{c.mobile} {c.whatsapp_ok && <a className="btn ghost mini" target="_blank" rel="noreferrer" href={whatsappUrl(c.mobile, `Hello ${(c.name ?? '').split(' ')[0]}, `)}>WhatsApp</a>}
+            {c.whatsapp_ok && cardKey && cfg.enabled && <a className="btn ghost mini" target="_blank" rel="noreferrer" href={whatsappUrl(c.mobile, `வணக்கம்! ${SHOP} – உங்கள் லாயல்டி கார்டு / Your loyalty card: ${cardUrl(cardKey)}`)}>🎟 {t('sendCard')}</a>}</p>
           <div className="kpis">
             <div><b>{c.visits}</b><span>{t('visits')}</span></div>
             <div><b>{rs(c.spent)}</b><span>{t('spent')}</span></div>
@@ -421,9 +425,15 @@ function LoyaltySetup({ cfg, reload }: { cfg: LoyaltyCfg; reload: () => void }) 
   const { t } = useSession();
   const [f, setF] = useState({ enabled: cfg.enabled, per100: String(cfg.points_per_100), value: String(cfg.point_value_paise / 100), min: String(cfg.min_redeem),
     tiers: cfg.tiers.map((x) => ({ name: x.name, min: String(x.min_spend / 100), mult: String(x.mult) })) });
+  const [k, setK] = useState({ on: cfg.card?.enabled ?? false, visits: String(cfg.card?.visits ?? 4), reward: String(cfg.card?.reward_points ?? 100), min: String((cfg.card?.min_bill ?? 50000) / 100) });
   const [msg, setMsg] = useState('');
   async function save() {
+    const visits = Math.min(12, Math.max(2, Math.floor(Number(k.visits) || 4)));
+    // a different number of visits, or switching the card on again, starts everybody on a new card
+    const fresh = !cfg.card?.start || cfg.card.visits !== visits || (k.on && !cfg.card.enabled);
+    if (fresh && cfg.card?.start && !confirm(t('cardRestart'))) return;
     const value: LoyaltyCfg = {
+      card: { enabled: k.on, visits, reward_points: Math.max(0, Math.floor(Number(k.reward) || 0)), min_bill: toPaise(k.min || '0'), start: fresh ? today() : cfg.card!.start },
       enabled: f.enabled, points_per_100: Math.max(0, Number(f.per100) || 0), point_value_paise: Math.max(1, toPaise(f.value || '1')),
       min_redeem: Math.max(0, Math.floor(Number(f.min) || 0)),
       tiers: f.tiers.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), min_spend: toPaise(x.min || '0'), mult: Math.max(0, Number(x.mult) || 1) })),
@@ -441,6 +451,15 @@ function LoyaltySetup({ cfg, reload }: { cfg: LoyaltyCfg; reload: () => void }) 
         <label>{t('minRedeem')}<input inputMode="numeric" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} /></label>
       </div>
       <p className="small">{t('loyaltyMeans')} <b>{back.toFixed(2)}%</b> {t('backOnSpend')}</p>
+      <div className="card-set">
+        <label className="row"><input type="checkbox" style={{ width: 'auto' }} checked={k.on} onChange={(e) => setK({ ...k, on: e.target.checked })} /> <b>🎟 {t('cardOn')}</b></label>
+        <div className="grid2">
+          <label>{t('cardVisits')}<input inputMode="numeric" value={k.visits} onChange={(e) => setK({ ...k, visits: e.target.value })} /></label>
+          <label>{t('cardReward')} (= ₹{(Number(k.reward) || 0) * (Number(f.value) || 0)})<input inputMode="numeric" value={k.reward} onChange={(e) => setK({ ...k, reward: e.target.value })} /></label>
+          <label>{t('cardMinBill')} ₹<input inputMode="numeric" value={k.min} onChange={(e) => setK({ ...k, min: e.target.value })} /></label>
+        </div>
+        <p className="small muted">{t('cardHelp')}</p>
+      </div>
       <h4>{t('tiers')}</h4>
       <table className="list"><thead><tr><th>{t('name')}</th><th>{t('spend12')} ₹</th><th>{t('multiplier')}</th></tr></thead><tbody>
         {f.tiers.map((x, i) => (

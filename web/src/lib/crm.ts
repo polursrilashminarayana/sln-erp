@@ -1,7 +1,8 @@
 // Customer helpers: tiers, groups (filters), message templates and reminder dates.
 
 export interface Tier { name: string; min_spend: number; mult: number }
-export interface LoyaltyCfg { enabled: boolean; points_per_100: number; point_value_paise: number; min_redeem: number; tiers: Tier[] }
+export interface CardCfg { enabled: boolean; visits: number; reward_points: number; min_bill: number; start: string }
+export interface LoyaltyCfg { card?: CardCfg; enabled: boolean; points_per_100: number; point_value_paise: number; min_redeem: number; tiers: Tier[] }
 export const DEFAULT_LOYALTY: LoyaltyCfg = {
   enabled: true, points_per_100: 1, point_value_paise: 100, min_redeem: 100,
   tiers: [{ name: 'Silver', min_spend: 0, mult: 1 }, { name: 'Gold', min_spend: 2500000, mult: 1.25 }, { name: 'Platinum', min_spend: 5000000, mult: 1.5 }],

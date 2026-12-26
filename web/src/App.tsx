@@ -28,6 +28,7 @@ import Attendance from './screens/Attendance';
 import Payroll from './screens/Payroll';
 import Customers from './screens/Customers';
 import FeedbackPage from './screens/FeedbackPage';
+import CardPage from './screens/CardPage';
 import AttendancePunch from './screens/AttendancePunch';
 import Reports from './screens/Reports';
 import OnlineOrders from './screens/OnlineOrders';
@@ -122,6 +123,8 @@ export default function App() {
 
   const fb = location.hash.match(/^#\/f\/([0-9a-fA-F-]{36})/);
   if (fb) return <FeedbackPage billKey={fb[1]} />;
+  const lc = location.hash.match(/^#\/card\/([0-9a-fA-F-]{36})/);
+  if (lc) return <CardPage cardKey={lc[1]} />;
   const qa = location.hash.match(/^#\/qa\/([0-9]+\.[0-9a-f]{20})/);
   if (qa) return <AttendancePunch token={qa[1]} />;
   if (!ready) return <div className="center muted">{t('loading')}</div>;
