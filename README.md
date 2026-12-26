@@ -333,4 +333,4 @@ Migration `0025_shop_textile` adds `product.web_attrs` (returned by `shop_catalo
 - **Tailoring**: jobs with measurements (remembered per customer), ready date, tailor, status and WhatsApp message. The charge is a note; take the money on a bill.
 - **Credit**: billing shows what a customer owes; credit limit in Shop details (cashiers only; 0 = no limit).
 - **Payment correction** (owner): Sales → change cash / UPI / card on a bill; kept in the activity log.
-- Database: migration `0037_offers_tailoring_credit.sql` (apply before publishing the app).
+- Database: migration `0038_offers_tailoring_credit.sql` (apply before publishing the app).

@@ -1,4 +1,4 @@
-// Offers at the counter. Same rules as offer_amount() in the database (0037), which has the final word.
+// Offers at the counter. Same rules as offer_amount() in the database (0038), which has the final word.
 import type { CartLine } from './billing';
 import { rs } from './gst';
 
