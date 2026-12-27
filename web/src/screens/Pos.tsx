@@ -90,6 +90,8 @@ export default function Pos() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<LocalBill | null>(null);
+  // open WhatsApp with the bill typed in as soon as the bill is saved (this device; on unless switched off)
+  const [autoWa, setAutoWa] = useState(() => { try { return localStorage.getItem('sln.autoWa') !== '0'; } catch { return true; } });
   const [pending, setPending] = useState<LocalBill[]>([]);
   const [held, setHeld] = useState<Held[]>(() => { try { return JSON.parse(localStorage.getItem('sln.held') ?? '[]'); } catch { return []; } });
   const [qr, setQr] = useState('');
@@ -357,6 +359,10 @@ export default function Pos() {
       const r = await sync();
       const saved = (await localBills()).find((b) => b.client_uuid === bill.client_uuid);
       if (saved) setDone(saved);
+      if (saved?.status === 'synced' && autoWa && m && data) {
+        const w = window.open(whatsappUrl(m, billText(saved, data.shop)), 'sln-whatsapp');
+        setMsg(w ? t('waPressSend') : t('waBlocked'));
+      }
       if (saved?.status === 'error') setMsg(`${t('notSaved')}: ${saved.error}`);
       else if (r.offline) setMsg(t('savedOffline'));
     } else setMsg(t('savedOffline'));
@@ -405,7 +411,7 @@ export default function Pos() {
           {msg && <p className="msg">{msg}</p>}
           <div className="row wrap big-actions">
             <button className="btn primary" onClick={() => window.print()}>🖨 {t('print')}</button>
-            <a className="btn" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>
+            <a className={done.payload.customer?.mobile ? 'btn gold' : 'btn'} href={wa} target="sln-whatsapp">WhatsApp</a>
             <button className="btn primary" onClick={reset} autoFocus>+ {t('newBill')}</button>
             {done.status === 'error' && cart.length > 0 && <button className="btn warn" onClick={async () => {
               if (await discardRefused(done)) { setDone(null); setMsg(done.error ?? ''); await refreshPending(); setNextNo(await peekBillNo(counterId)); } }}>✎ {t('fixBill')}</button>}
@@ -584,6 +590,8 @@ export default function Pos() {
           <div className="row wrap">
             <button className="btn primary big" disabled={busy || cart.length === 0} onClick={complete}>✔ {t('completeBill')} (F9)</button>
             <button className="btn" disabled={!cart.length} onClick={hold}>{t('hold')}</button>
+            <label className="row small"><input type="checkbox" style={{ width: 'auto' }} checked={autoWa} onChange={(e) => {
+              setAutoWa(e.target.checked); try { localStorage.setItem('sln.autoWa', e.target.checked ? '1' : '0'); } catch { /* ignore */ } }} /> {t('autoWa')}</label>
             <button className="btn ghost" disabled={!cart.length} onClick={reset}>{t('clear')}</button>
           </div>
           {!order && <div className="row wrap">
