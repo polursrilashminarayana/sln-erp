@@ -86,32 +86,43 @@ export function Receipt({ bill, shop, paper, customerName }: { bill: LocalBill; 
   );
 }
 
-/** Text for WhatsApp. */
+/** Where customers write a review on the shop's Google page (link given by Google Business Profile). */
+export const GOOGLE_REVIEW_URL = 'https://search.google.com/local/writereview?placeid=ChIJfypj5bDZrDsR7NKImGaqL7Q';
+
+const WIDTH = 26;   // characters in one line of the totals table; fits a small phone
+const money = (paise: number) => (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cols = (label: string, value: string) => label + ' '.repeat(Math.max(1, WIDTH - label.length - value.length)) + value;
+
+/** Text for WhatsApp: heading, bill details, items, totals in straight columns, loyalty card, Google review, terms. */
 export function billText(bill: LocalBill, shop: ShopInfo): string {
   const c = bill.calc;
-  const lines = c.lines.map((l) => `${l.qty < 0 ? 'RETURN ' : ''}${l.name}${l.size ? ` ${l.size}` : ''}${l.colour ? ` ${l.colour}` : ''} × ${l.qty} = ${rs(l.unit_price * l.qty)}`);
-  return [
-    `*${shop.name}*${shop.tagline ? ` – ${shop.tagline}` : ''}`,
-    `Bill ${bill.bill_no} · ${inDateTime(bill.payload.billed_at)}`,
-    '',
-    ...lines,
-    '',
-    bill.payload.offer ? `🎁 ${bill.payload.offer.title}: you got ${rs(bill.payload.offer.amount)} off` : '',
-    c.bill_discount > 0 ? `Bill discount: −${rs(c.bill_discount)}` : '',
-    c.net < 0 ? `*Credit note ${bill.credit_note_no ?? ''}: ${rs(-c.net)}*` : `*Total: ${rs(c.net)}*`,
-    c.saved > 0 ? `You saved ${rs(c.saved)} on MRP` : '',
-    '',
-    bill.points_earned ? `Points earned: ${bill.points_earned} · Balance: ${bill.points_balance ?? ''}` : '',
-    '',
-    shop.bill_terms ?? 'Exchange only. No cash refund.',
-    'Thank you! Visit again 🙏',
-    bill.status === 'synced' && (bill.points_balance ?? 0) > 0 ? `Your loyalty card · உங்கள் கார்டு: ${cardUrl(bill.client_uuid)}` : '',
-    bill.status === 'synced' ? `Rate your visit: ${feedbackUrl(bill.client_uuid)}` : '',
-  ].filter((x, i, a) => x !== '' || (a[i - 1] ?? '') !== '').join('\n');
-}
-
-export function feedbackUrl(key: string): string {
-  return `${location.origin}${location.pathname}#/f/${key}`;
+  const p = bill.payload;
+  const synced = bill.status === 'synced';
+  const items = c.lines.map((l, i) => `${i + 1}. ${l.qty < 0 ? 'RETURN: ' : ''}${l.name}${l.size ? ` ${l.size}` : ''}${l.colour ? ` / ${l.colour}` : ''}\n    ${Math.abs(l.qty)} × ${rs(l.unit_price)} = *${l.qty < 0 ? '−' : ''}${rs(l.unit_price * Math.abs(l.qty))}*`);
+  const less = (p.offer?.amount ?? 0) + c.bill_discount;
+  const table = [
+    cols('Pieces', String(c.items_qty)),
+    less > 0 ? cols('Before discount', money(c.net - c.round_off + less)) : '',
+    p.offer ? cols('Offer', `-${money(p.offer.amount)}`) : '',
+    c.bill_discount > 0 ? cols('Discount', `-${money(c.bill_discount)}`) : '',
+    c.net > 0 ? cols('GST included', money(c.cgst + c.sgst)) : '',
+    c.round_off !== 0 ? cols('Round off', `${c.round_off > 0 ? '+' : '-'}${money(Math.abs(c.round_off))}`) : '',
+    '-'.repeat(WIDTH),
+    cols(c.net < 0 ? 'CREDIT NOTE Rs' : 'TOTAL Rs', money(Math.abs(c.net))),
+  ].filter(Boolean).join('\n');
+  const paid = p.payments.map((x) => `${x.mode === 'points' ? 'Points' : MODE[x.mode] ?? x.mode}${p.payments.length > 1 ? ` ${rs(x.amount)}` : ''}`).join(', ');
+  const parts = [
+    [`*${shop.name.toUpperCase()}*`, shop.tagline ?? '', [shop.address, shop.pincode].filter(Boolean).join(' - '), shop.gstin ? `GSTIN: ${shop.gstin}` : ''],
+    ['*TAX INVOICE*', `Bill No: ${bill.bill_no}`, `Date: ${inDateTime(p.billed_at)}`, p.customer?.name ? `Customer: ${p.customer.name}` : '',
+      p.buyer ? `Buyer GSTIN: ${p.buyer.gstin}` : '', bill.staff_name ? `Served by: ${bill.staff_name}` : ''],
+    ['*ITEMS*', ...items],
+    ['```' + table + '```', paid && c.net > 0 ? `Payment: ${paid}` : '', c.net < 0 && bill.credit_note_no ? `Credit note no: ${bill.credit_note_no}` : '',
+      p.offer ? `Offer: ${p.offer.title}` : '', c.saved > 0 ? `*You saved ${rs(c.saved)} on MRP*` : ''],
+    synced && (bill.points_balance ?? 0) > 0 ? ['*LOYALTY CARD · உங்கள் கார்டு*', `Points: ${bill.points_balance}${bill.points_earned ? ` (+${bill.points_earned} today)` : ''}`, cardUrl(bill.client_uuid)] : [],
+    c.net > 0 ? ['*GOOGLE REVIEW*', 'உங்கள் கருத்தை Google-ல் பகிருங்கள்', 'Please share your experience with us', GOOGLE_REVIEW_URL] : [],
+    [`_${shop.bill_terms ?? 'Exchange only. No cash refund.'}_`, shop.phone ? `Phone: ${shop.phone}` : '', 'நன்றி! மீண்டும் வருக 🙏'],
+  ];
+  return parts.map((x) => x.filter(Boolean).join('\n')).filter(Boolean).join('\n\n');
 }
 
 export function whatsappUrl(mobile: string | undefined, text: string): string {
