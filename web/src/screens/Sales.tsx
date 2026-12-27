@@ -64,7 +64,10 @@ export default function Sales() {
 
   async function openBill(r: BillRow) {
     // rebuild the printable bill from the server copy
-    const { data: lines } = await supabase.from('sale_line').select('*').eq('bill_id', r.id).order('line_no');
+    const [{ data: lines }, { data: card }] = await Promise.all([
+      supabase.from('sale_line').select('*').eq('bill_id', r.id).order('line_no'),
+      supabase.rpc('loyalty_card', { p_key: r.client_uuid }),   // so a bill sent again also has the card link
+    ]);
     const ls = (lines ?? []).map((l) => ({
       key: String(l.id), variant_id: l.variant_id, sku: l.sku, name: l.description, size: '', colour: null, hsn: l.hsn_code,
       mrp: l.mrp, list_price: l.list_price, unit_price: l.unit_price, qty: l.qty, rule: null, return_of_bill: l.return_of_bill ?? undefined,
@@ -83,7 +86,7 @@ export default function Sales() {
     };
     const cn = r.sale_payment.find((p) => p.mode === 'credit_note_issued');
     setOpen({
-      client_uuid: r.client_uuid, bill_no: r.bill_no, local_bill_no: r.bill_no, status: 'synced', credit_note_no: cn?.ref ?? null,
+      client_uuid: r.client_uuid, bill_no: r.bill_no, local_bill_no: r.bill_no, status: 'synced', credit_note_no: cn?.ref ?? null, points_balance: (card as { points: number } | null)?.points ?? null,
       payload: {
         client_uuid: r.client_uuid, counter_id: '', bill_no: r.bill_no, billed_at: r.billed_at, staff_id: '',
         offer: r.offer_title && r.offer_discount > 0 ? { id: '', title: r.offer_title, amount: r.offer_discount } : undefined,
