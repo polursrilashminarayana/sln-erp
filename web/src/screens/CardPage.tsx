@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { CoinStamp, GiftPlace } from '../components/CardStamp';
 import { cardLine, inr, shownStamps, type CardInfo } from '../lib/card';
 
 const LOGO = `${import.meta.env.BASE_URL}logo.png?v=2`;
@@ -40,9 +41,9 @@ export default function CardPage({ cardKey }: { cardKey: string }) {
               <>
                 <div className="lc-stamps" role="img" aria-label={`${on} of ${c.visits} stamps`}>
                   {Array.from({ length: c.visits }, (_, i) => (
-                    <span key={i} className={i < on ? 'on' : ''}>
-                      {i < on ? <img src={LOGO} alt="" /> : i === c.visits - 1 ? <em>{inr(c.reward_points * info.point_value_paise)}<br />பரிசு</em> : i + 1}
-                    </span>
+                    i < on ? <CoinStamp key={i} logo={LOGO} />
+                      : i === c.visits - 1 ? <GiftPlace key={i} label={inr(c.reward_points * info.point_value_paise)} />
+                        : <span key={i}>{i + 1}</span>
                   ))}
                 </div>
                 <p className="lc-line"><span className="lc-ta">{line.ta}</span><span>{line.en}</span></p>
