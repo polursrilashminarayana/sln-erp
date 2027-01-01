@@ -13,7 +13,8 @@ import { balanceDue, calcBill, changeDue, upiLink, type CartLine, type PayMode, 
 import ReturnPicker from '../components/ReturnPicker';
 import SaveOrder from '../components/SaveOrder';
 import { gstinOk, takeForBilling, withAdvance, type ReturnBill, type ReturnLine } from '../lib/orders';
-import { NO_STOCK_KEY, noStockAllowed, shortItems, shortText } from '../lib/stockGuard';
+import QuickItem, { type Quick, type QuickCat } from '../components/QuickItem';
+import { NO_PRODUCT_KEY, NO_STOCK_KEY, noProductAllowed, noStockAllowed, shortItems, shortText } from '../lib/stockGuard';
 import { applyOffer, bestOffer, type CounterOffer } from '../lib/offers';
 import {
   cacheGet, cacheSet, discardRefused, localBills, mergeSeries, peekBillNo, retryBill, saveLocalBill, syncOutbox, takeBillNo,
@@ -27,6 +28,7 @@ interface PosData {
   catalogue: CatalogueRow[]; rules: Rule[]; staff: Staff[]; counters: Counter[];
   settings: Record<string, unknown>; shop: ShopInfo; loaded_at: string;
   offers?: CounterOffer[];
+  quickCats?: QuickCat[];          // types for items that are not in the product list
   kept?: Record<string, number>;   // pieces kept aside for bookings
 }
 interface Buyer { gstin: string; name: string; address: string }
@@ -40,7 +42,7 @@ interface CustInfo { id: string; name: string | null; points: number; tier: stri
 interface Loyalty { enabled?: boolean; point_value_paise?: number; min_redeem?: number }
 
 async function loadOnline(): Promise<PosData> {
-  const [cat, rules, staff, counters, settings, company, kept, offers] = await Promise.all([
+  const [cat, rules, staff, counters, settings, company, kept, offers, cats] = await Promise.all([
     fetchAll((a, b) => supabase.from('catalogue').select('*').eq('is_active', true).order('variant_id').range(a, b)),
     supabase.from('tax_rule').select('*'),
     supabase.from('staff').select('*').eq('is_active', true).order('sort_order').order('name'),
@@ -49,6 +51,7 @@ async function loadOnline(): Promise<PosData> {
     supabase.from('company').select('*').eq('id', 1).single(),
     supabase.rpc('booked_pieces'),
     supabase.from('counter_offer').select('*').eq('is_active', true),
+    supabase.from('category').select('id,name,parent_id,tax_rule_id,hsn_code,is_active').order('sort_order').order('name'),
   ]);
   const err = cat.error || rules.error || staff.error || counters.error || company.error;
   if (err) throw new Error(err.message);
@@ -60,6 +63,8 @@ async function loadOnline(): Promise<PosData> {
     shop: { ...(company.data as ShopInfo), logo: `${import.meta.env.BASE_URL}logo.png?v=2` },
     loaded_at: new Date().toISOString(),
     offers: (offers.data ?? []) as CounterOffer[],
+    quickCats: (cats.data ?? []).filter((c) => c.is_active && c.tax_rule_id).map((c) => ({ id: c.id, tax_rule_id: c.tax_rule_id, hsn_code: c.hsn_code,
+      label: [(cats.data ?? []).find((x) => x.id === c.parent_id)?.name, c.name].filter(Boolean).join(' › ') })),
     kept: Object.fromEntries(((kept.data ?? []) as { variant_id: string; qty: number }[]).map((x) => [x.variant_id, Number(x.qty)])),
   };
 }
@@ -165,7 +170,7 @@ export default function Pos() {
   }, [scan, data]);
 
   // the best running offer; a booking keeps the price it was made at
-  const catOf = useMemo(() => { const m = new Map((data?.catalogue ?? []).map((r) => [r.variant_id, r.category_id])); return (v: string) => m.get(v); }, [data]);
+  const catOf = useMemo(() => { const m = new Map((data?.catalogue ?? []).map((r) => [r.variant_id, r.category_id])); for (const l of cart) if (l.manual) m.set(l.variant_id, l.manual.category_id); return (v: string) => m.get(v); }, [data, cart]);
   const found = useMemo(() => (order ? null : bestOffer(data?.offers ?? [], cart, catOf, new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10))), [data, cart, catOf, order]);
   const offer = noOffer ? null : found;
   const priced = useMemo(() => (offer ? applyOffer(cart, offer.offer, offer.amount, catOf) : cart), [cart, offer, catOf]);
@@ -193,6 +198,8 @@ export default function Pos() {
 
   // ---------- bill without stock (owner's switch) ----------
   const allowNoStock = noStockAllowed(data?.settings);
+  const allowNoProduct = noProductAllowed(data?.settings);
+  const [quick, setQuick] = useState<string | null>(null);   // open form, with the name typed so far
   const [switching, setSwitching] = useState(false);
   // stock on this device, less the bills still waiting to be sent
   const stockNow = useMemo(() => {
@@ -201,15 +208,15 @@ export default function Pos() {
     return m;
   }, [data, pending]);
   const short = useMemo(() => new Map(shortItems(cart, stockNow).map((s) => [s.variant_id, s])), [cart, stockNow]);
-  async function switchNoStock(on: boolean) {
+  async function flip(key: string, on: boolean, done: string) {
     setSwitching(true);
-    const { error } = await supabase.from('setting').upsert({ key: NO_STOCK_KEY, value: on, owner_only: false });
+    const { error } = await supabase.from('setting').upsert({ key, value: on, owner_only: false });
     setSwitching(false);
     if (error) { setMsg(`${t('notSaved')}: ${error.message}`); return; }
-    setMsg(on ? t('noStockOnMsg') : t('noStockOffMsg'));
+    setMsg(done);
     setData((d) => {
       if (!d) return d;
-      const n = { ...d, settings: { ...d.settings, [NO_STOCK_KEY]: on } };
+      const n = { ...d, settings: { ...d.settings, [key]: on } };
       void cacheSet('posData', n);
       return n;
     });
@@ -249,10 +256,18 @@ export default function Pos() {
     if (returnMode) setReturnMode(false);
     scanRef.current?.focus();
   }
+  function addQuick(q: Quick) {
+    setCart((c) => [...c, { key: uuid(), variant_id: uuid(), sku: '', name: q.name, size: '', colour: null, hsn: q.cat.hsn_code, mrp: q.price, list_price: q.price, unit_price: q.price,
+      qty: q.qty, rule: rules.get(q.cat.tax_rule_id) ?? null, manual: { category_id: q.cat.id } }]);
+    setQuick(null); setScan(''); setPays([]); setMsg(''); setReturnMode(false);
+    setTimeout(() => scanRef.current?.focus(), 50);
+  }
   // a piece coming back on its own bill: the price really paid, never more than was sold
   const takenBack = (no: string, v: string) => -cart.filter((l) => l.return_of_bill === no && l.variant_id === v).reduce((a, l) => a + l.qty, 0);
-  function addReturn(b: ReturnBill, l: ReturnLine) {
-    const r = data?.catalogue.find((x) => x.variant_id === l.variant_id);
+  async function addReturn(b: ReturnBill, l: ReturnLine) {
+    let r = data?.catalogue.find((x) => x.variant_id === l.variant_id);
+    // an item that was typed in at billing is not in the list: ask the server
+    if (!r && l.sku.startsWith('QK-')) r = ((await supabase.from('catalogue').select('*').eq('variant_id', l.variant_id).maybeSingle()).data as CatalogueRow | null) ?? undefined;
     if (!r) { setMsg(`${t('notFound')}: ${l.sku}`); return; }
     const paid = Math.min(l.paid, r.mrp_paise);
     setCart((c) => c.some((x) => x.return_of_bill === b.bill_no && x.variant_id === l.variant_id)
@@ -302,7 +317,7 @@ export default function Pos() {
   const setQty = (key: string, q: number) => { setCart((c) => c.map((l) => (l.key === key ? { ...l, qty: l.max_back ? Math.max(q, -l.max_back) : q } : l)).filter((l) => l.qty !== 0)); setPays([]); };
   const setPrice = (key: string, v: string) => {
     const p = toPaise(v); if (Number.isNaN(p)) return;
-    setCart((c) => c.map((l) => (l.key === key ? { ...l, unit_price: Math.min(p, l.max_price ?? l.mrp) } : l))); setPays([]);
+    setCart((c) => c.map((l) => (l.key === key ? l.manual ? (p > 0 ? { ...l, unit_price: p, list_price: p, mrp: p } : l) : { ...l, unit_price: Math.min(p, l.max_price ?? l.mrp) } : l))); setPays([]);
   };
 
   // ---------- payments ----------
@@ -382,7 +397,8 @@ export default function Pos() {
     const payload: SalePayload = {
       client_uuid: uuid(), counter_id: counterId, bill_no: billNo, billed_at: new Date().toISOString(), staff_id: staffId,
       customer: m ? { mobile: m, name: custName.trim() } : null,
-      lines: priced.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, return_of_bill: l.return_of_bill, ...(offer ? { offer_disc: (l as { offer_disc?: number }).offer_disc ?? 0 } : {}) })),
+      lines: priced.map((l) => ({ variant_id: l.variant_id, qty: l.qty, unit_price: l.unit_price, return_of_bill: l.return_of_bill,
+        ...(l.manual ? { manual: { name: l.name, price: l.mrp, category_id: l.manual.category_id } } : {}), ...(offer ? { offer_disc: (l as { offer_disc?: number }).offer_disc ?? 0 } : {}) })),
       offer: offer ? { id: offer.offer.id, title: offer.offer.title, amount: offer.amount } : undefined,
       bill_discount_paise: calc.bill_discount,
       payments: calc.net > 0 ? pays.map((p) => ({ mode: p.mode, amount: p.amount, ref: p.ref?.trim() || undefined, staff_id: p.staff_id })) : [],
@@ -480,10 +496,17 @@ export default function Pos() {
         <div className="grow" />
         {isOwner ? (
           <button type="button" role="switch" aria-checked={allowNoStock} className={allowNoStock ? 'switch on' : 'switch'} disabled={!online || switching}
-            title={t('noStockHelp')} onClick={() => void switchNoStock(!allowNoStock)}>
+            title={t('noStockHelp')} onClick={() => void flip(NO_STOCK_KEY, !allowNoStock, t(allowNoStock ? 'noStockOffMsg' : 'noStockOnMsg'))}>
             <i aria-hidden="true" />{t('billNoStock')}: <b>{allowNoStock ? t('swOn') : t('swOff')}</b>
           </button>
-        ) : <span className="muted small">{t('billNoStock')}: <b>{allowNoStock ? t('swOn') : t('swOff')}</b></span>}
+        ) : null}
+        {isOwner && (
+          <button type="button" role="switch" aria-checked={allowNoProduct} className={allowNoProduct ? 'switch on' : 'switch'} disabled={!online || switching}
+            title={t('noProductHelp')} onClick={() => void flip(NO_PRODUCT_KEY, !allowNoProduct, t(allowNoProduct ? 'noProductOffMsg' : 'noProductOnMsg'))}>
+            <i aria-hidden="true" />{t('billNoProduct')}: <b>{allowNoProduct ? t('swOn') : t('swOff')}</b>
+          </button>
+        )}
+        {!isOwner && <span className="muted small">{t('billNoStock')}: <b>{allowNoStock ? t('swOn') : t('swOff')}</b></span>}
         {held.length > 0 && <select value="" onChange={(e) => { const h = held.find((x) => x.id === e.target.value); if (h) recall(h); }}>
           <option value="">{t('held')} ({held.length})</option>
           {held.map((h) => <option key={h.id} value={h.id}>{new Date(h.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · {h.cart.length} · {h.mobile || ''}</option>)}
@@ -502,7 +525,8 @@ export default function Pos() {
               {'BarcodeDetector' in window && <button className="btn" onClick={() => setCamera(true)} title={t('camera')}>📷</button>}
               <button className={returnMode ? 'btn warn' : 'btn'} onClick={() => setReturnMode(!returnMode)}>↩ {t('returnItem')}</button>
             </div>
-            {returnMode && <ReturnPicker nextNo={nextNo} online={online} taken={takenBack} onPick={addReturn} />}
+            {allowNoProduct && !returnMode && !order && !!data.quickCats?.length && <button type="button" className="link small quick-open" onClick={() => setQuick(/[^\d\s]/.test(scan) ? scan.trim() : '')}>➕ {t('quickItem')}</button>}
+            {returnMode && <ReturnPicker nextNo={nextNo} online={online} taken={takenBack} onPick={(b, l) => void addReturn(b, l)} />}
             {voiceHits.length > 0 && suggestions.length === 0 && (
               <div className="suggest">
                 {voiceHits.map((r) => (
@@ -533,7 +557,7 @@ export default function Pos() {
                 {cart.map((l) => (
                   <tr key={l.key} className={l.qty < 0 ? 'ret' : ''}>
                     <td>{l.qty < 0 && <b className="ret-tag">{t('returnItem')}{l.return_of_bill ? ` · ${l.return_of_bill}` : ''}</b>} {l.name}
-                      <div className="muted small">{[l.size, l.colour].filter(Boolean).join(' / ')} · <span className="mono">{l.sku}</span>{l.mrp > l.unit_price && <> · <s>{rs(l.mrp)}</s></>}</div>
+                      <div className="muted small">{[l.size, l.colour].filter(Boolean).join(' / ')} · <span className="mono">{l.manual ? t('notInList') : l.sku}</span>{l.mrp > l.unit_price && <> · <s>{rs(l.mrp)}</s></>}</div>
                       {l.qty > 0 && short.has(l.variant_id) && <div className={allowNoStock ? 'small warn-text' : 'small bad-text'}>⚠ {t('onlyHave')} {Math.max(0, short.get(l.variant_id)!.have)}</div>}</td>
                     <td className="num"><input className="price" inputMode="decimal" defaultValue={l.unit_price / 100} key={l.unit_price}
                       onBlur={(e) => setPrice(l.key, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /></td>
@@ -647,7 +671,7 @@ export default function Pos() {
           {!order && <div className="row wrap">
             {(['booking', 'estimate'] as const).map((k) => <button key={k} className="btn" disabled={!cart.length || !online} onClick={() => {
               const m = mobile.replace(/\D/g, '');
-              const p = cart.some((l) => l.qty < 0) ? t('noReturnsInBooking') : !staffId ? t('chooseStaff') : k === 'booking' && !m ? t('bookingNeedsMobile')
+              const p = cart.some((l) => l.manual) ? t('noQuickInBooking') : cart.some((l) => l.qty < 0) ? t('noReturnsInBooking') : !staffId ? t('chooseStaff') : k === 'booking' && !m ? t('bookingNeedsMobile')
                 : m && !/^[6-9][0-9]{9}$/.test(m) ? t('badMobile') : overLimit ? `${t('overLimit')} (${maxPct}%)` : '';
               setMsg(p); if (!p) setSaveAs(k);
             }}>{k === 'booking' ? '📌' : '📝'} {t(k === 'booking' ? 'saveBooking' : 'saveEstimate')}</button>)}
@@ -657,6 +681,7 @@ export default function Pos() {
 
       {saveAs && <SaveOrder kind={saveAs} cart={priced} offerId={offer?.offer.id} discount={calc.bill_discount} net={calc.net} mobile={mobile.replace(/\D/g, '')} name={custName.trim()} staffId={staffId} counterId={counterId}
         onClose={() => setSaveAs(null)} onSaved={(id) => { sessionStorage.setItem('sln.openOrder', id); reset(); location.hash = '#/bookings'; }} />}
+      {quick !== null && <QuickItem cats={data.quickCats ?? []} start={quick} onAdd={addQuick} onClose={() => setQuick(null)} />}
       {camera && <CameraScan onClose={() => setCamera(false)} onCode={(code) => {
         const hit = bySku.get(code.trim().toUpperCase());
         if (hit) { addItem(hit); setCamera(false); } else setMsg(`${t('notFound')}: ${code}`);

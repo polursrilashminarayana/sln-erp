@@ -8,7 +8,8 @@ const store = createStore('sln-pos', 'kv');
 export interface SalePayload {
   client_uuid: string; counter_id: string; bill_no: string; billed_at: string; staff_id: string;
   customer: { mobile: string; name: string } | null;
-  lines: { variant_id: string; qty: number; unit_price: number; return_of_bill?: string; offer_disc?: number }[];
+  lines: { variant_id: string; qty: number; unit_price: number; return_of_bill?: string; offer_disc?: number;
+    manual?: { name: string; price: number; category_id: string } }[];   // manual: an item that is not in the product list
   bill_discount_paise: number; payments: Payment[]; note?: string;
   buyer?: { gstin: string; name: string; address?: string };   // GST bill for a business
   offer?: { id: string; title: string; amount: number };       // counter offer, already taken off the line prices

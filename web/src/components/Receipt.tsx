@@ -46,7 +46,7 @@ export function Receipt({ bill, shop, paper, customerName }: { bill: LocalBill; 
             <tr key={l.key}>
               <td>
                 {l.qty < 0 && <b>RETURN · </b>}{l.name}
-                <div className="r-small">{[l.size, l.colour].filter(Boolean).join(' / ')} · {l.sku}{l.hsn ? ` · HSN ${l.hsn}` : ''}{l.mrp > l.unit_price ? ` · MRP ${rs(l.mrp)}` : ''}</div>
+                <div className="r-small">{[[l.size, l.colour].filter(Boolean).join(' / '), l.sku.startsWith('QK-') ? '' : l.sku].filter(Boolean).join(' · ')}{l.hsn ? ` · HSN ${l.hsn}` : ''}{l.mrp > l.unit_price ? ` · MRP ${rs(l.mrp)}` : ''}</div>
               </td>
               <td className="n">{l.qty}</td>
               <td className="n">{rs(l.unit_price)}</td>

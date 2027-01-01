@@ -116,7 +116,7 @@ export default function Products() {
   }
   useEffect(() => { void load(); }, []);
 
-  const live = useMemo(() => rows.filter((r) => !(!r.is_active && r.sku.includes('-DEL-')) && (!cat || r.category_id === cat)), [rows, cat]);
+  const live = useMemo(() => rows.filter((r) => !(!r.is_active && (r.sku.includes('-DEL-') || r.sku.startsWith('QK-'))) && (!cat || r.category_id === cat)), [rows, cat]);
   const sizes = useMemo(() => sizeOptions(live), [live]);
   const colours = useMemo(() => colourOptions(live), [live]);
   const shown = useMemo(() => live.filter((r) =>

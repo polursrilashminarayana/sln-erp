@@ -18,6 +18,7 @@ export interface CartLine {
   return_of_bill?: string;
   max_back?: number;           // returned against a bill: pieces that can still come back
   max_price?: number;          // … and the price the customer really paid
+  manual?: { category_id: string };   // typed in, not in the product list; price = mrp
   ret_gstin?: string | null;   // … and that bill's business GSTIN
 }
 

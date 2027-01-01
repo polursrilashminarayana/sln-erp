@@ -15,6 +15,9 @@ describe('bill without stock', () => {
     expect(shortItems([line('a', 2), line('a', 1)], stock).map((s) => s.sku)).toEqual(['A']);
     expect(shortText(shortItems([line('b', 1), line('c', 1)], stock), 'left')).toBe('B (0 left), C (0 left)');
   });
+  it('typed items are not checked', () => {
+    expect(shortItems([{ ...line('x', 5), manual: { category_id: 'k' } }], new Map())).toEqual([]);
+  });
   it('returns never need stock', () => {
     expect(shortItems([line('b', -1)], new Map())).toEqual([]);
     expect(shortItems([line('b', -1), line('b', 1)], new Map())).toEqual([]);
