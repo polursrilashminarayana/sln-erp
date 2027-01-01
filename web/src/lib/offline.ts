@@ -12,6 +12,7 @@ export interface SalePayload {
   bill_discount_paise: number; payments: Payment[]; note?: string;
   buyer?: { gstin: string; name: string; address?: string };   // GST bill for a business
   offer?: { id: string; title: string; amount: number };       // counter offer, already taken off the line prices
+  stock_check?: boolean;                                       // made with internet: the server may refuse it for stock
   order_id?: string;                                           // booking / estimate this bill completes
 }
 

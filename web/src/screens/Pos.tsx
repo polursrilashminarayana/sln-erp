@@ -13,6 +13,7 @@ import { balanceDue, calcBill, changeDue, upiLink, type CartLine, type PayMode, 
 import ReturnPicker from '../components/ReturnPicker';
 import SaveOrder from '../components/SaveOrder';
 import { gstinOk, takeForBilling, withAdvance, type ReturnBill, type ReturnLine } from '../lib/orders';
+import { NO_STOCK_KEY, noStockAllowed, shortItems, shortText } from '../lib/stockGuard';
 import { applyOffer, bestOffer, type CounterOffer } from '../lib/offers';
 import {
   cacheGet, cacheSet, discardRefused, localBills, mergeSeries, peekBillNo, retryBill, saveLocalBill, syncOutbox, takeBillNo,
@@ -190,6 +191,45 @@ export default function Pos() {
       .then(setQr).catch(() => setQr(''));
   }, [upiAmount, upiId, data, nextNo]);
 
+  // ---------- bill without stock (owner's switch) ----------
+  const allowNoStock = noStockAllowed(data?.settings);
+  const [switching, setSwitching] = useState(false);
+  // stock on this device, less the bills still waiting to be sent
+  const stockNow = useMemo(() => {
+    const m = new Map((data?.catalogue ?? []).map((r) => [r.variant_id, r.stock_qty]));
+    for (const b of pending) for (const l of b.payload.lines) m.set(l.variant_id, (m.get(l.variant_id) ?? 0) - l.qty);
+    return m;
+  }, [data, pending]);
+  const short = useMemo(() => new Map(shortItems(cart, stockNow).map((s) => [s.variant_id, s])), [cart, stockNow]);
+  async function switchNoStock(on: boolean) {
+    setSwitching(true);
+    const { error } = await supabase.from('setting').upsert({ key: NO_STOCK_KEY, value: on, owner_only: false });
+    setSwitching(false);
+    if (error) { setMsg(`${t('notSaved')}: ${error.message}`); return; }
+    setMsg(on ? t('noStockOnMsg') : t('noStockOffMsg'));
+    setData((d) => {
+      if (!d) return d;
+      const n = { ...d, settings: { ...d.settings, [NO_STOCK_KEY]: on } };
+      void cacheSet('posData', n);
+      return n;
+    });
+  }
+  /** With the switch off: what is short, going by the newest stock and switch when there is internet. */
+  async function stockProblem(): Promise<string | null> {
+    if (allowNoStock) return null;
+    let stock = stockNow;
+    if (navigator.onLine) {
+      const [s, c] = await Promise.all([
+        supabase.from('setting').select('value').eq('key', NO_STOCK_KEY).maybeSingle(),
+        supabase.from('catalogue').select('variant_id,stock_qty').in('variant_id', [...new Set(cart.map((l) => l.variant_id))]),
+      ]);
+      if (!s.error && s.data?.value !== false) return null;
+      if (!c.error) stock = new Map((c.data ?? []).map((r) => [r.variant_id as string, Number(r.stock_qty)]));
+    }
+    const list = shortItems(cart, stock);
+    return list.length ? `${t('notEnoughStock')}: ${shortText(list, t('pcsLeft'))}` : null;
+  }
+
   // ---------- cart ----------
   function addItem(r: CatalogueRow) {
     const qty = returnMode ? -1 : 1;
@@ -334,6 +374,8 @@ export default function Pos() {
     const problem = check();
     if (problem) { setMsg(problem); return; }
     setBusy(true);
+    const noStock = await stockProblem().catch(() => null);
+    if (noStock) { setMsg(noStock); setBusy(false); return; }
     const billNo = await takeBillNo(counterId);
     if (!billNo) { setMsg(t('needOnlineOnce')); setBusy(false); return; }
     const m = mobile.replace(/\D/g, '');
@@ -346,6 +388,7 @@ export default function Pos() {
       payments: calc.net > 0 ? pays.map((p) => ({ mode: p.mode, amount: p.amount, ref: p.ref?.trim() || undefined, staff_id: p.staff_id })) : [],
       buyer: buyer ? { gstin: buyer.gstin.trim().toUpperCase(), name: buyer.name.trim(), address: buyer.address.trim() || undefined } : undefined,
       order_id: order?.id,
+      stock_check: navigator.onLine || undefined,
     };
     const bill: LocalBill = {
       client_uuid: payload.client_uuid, bill_no: billNo, local_bill_no: billNo, status: 'pending', payload, calc,
@@ -435,6 +478,12 @@ export default function Pos() {
           {pending.some((p) => p.status === 'error') && <button className="link" onClick={async () => { for (const p of pending) await retryBill(p); void sync(); }}> · {t('retry')}</button>}
         </span>}
         <div className="grow" />
+        {isOwner ? (
+          <button type="button" role="switch" aria-checked={allowNoStock} className={allowNoStock ? 'switch on' : 'switch'} disabled={!online || switching}
+            title={t('noStockHelp')} onClick={() => void switchNoStock(!allowNoStock)}>
+            <i aria-hidden="true" />{t('billNoStock')}: <b>{allowNoStock ? t('swOn') : t('swOff')}</b>
+          </button>
+        ) : <span className="muted small">{t('billNoStock')}: <b>{allowNoStock ? t('swOn') : t('swOff')}</b></span>}
         {held.length > 0 && <select value="" onChange={(e) => { const h = held.find((x) => x.id === e.target.value); if (h) recall(h); }}>
           <option value="">{t('held')} ({held.length})</option>
           {held.map((h) => <option key={h.id} value={h.id}>{new Date(h.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · {h.cart.length} · {h.mobile || ''}</option>)}
@@ -484,7 +533,8 @@ export default function Pos() {
                 {cart.map((l) => (
                   <tr key={l.key} className={l.qty < 0 ? 'ret' : ''}>
                     <td>{l.qty < 0 && <b className="ret-tag">{t('returnItem')}{l.return_of_bill ? ` · ${l.return_of_bill}` : ''}</b>} {l.name}
-                      <div className="muted small">{[l.size, l.colour].filter(Boolean).join(' / ')} · <span className="mono">{l.sku}</span>{l.mrp > l.unit_price && <> · <s>{rs(l.mrp)}</s></>}</div></td>
+                      <div className="muted small">{[l.size, l.colour].filter(Boolean).join(' / ')} · <span className="mono">{l.sku}</span>{l.mrp > l.unit_price && <> · <s>{rs(l.mrp)}</s></>}</div>
+                      {l.qty > 0 && short.has(l.variant_id) && <div className={allowNoStock ? 'small warn-text' : 'small bad-text'}>⚠ {t('onlyHave')} {Math.max(0, short.get(l.variant_id)!.have)}</div>}</td>
                     <td className="num"><input className="price" inputMode="decimal" defaultValue={l.unit_price / 100} key={l.unit_price}
                       onBlur={(e) => setPrice(l.key, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /></td>
                     <td className="c nowrap">
